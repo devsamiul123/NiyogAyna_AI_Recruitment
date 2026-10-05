@@ -49,5 +49,11 @@ fieldset button { margin-top: 10px; }
 .error { background: #fff0ed; color: #913c30; display: flex; gap: 15px; justify-content: space-between; align-items: center; overflow-wrap: anywhere; }
 .secondary { background: white; color: #913c30; border: 1px solid #e7bbb2; flex-shrink: 0; }
 .secondary:hover { background: #fff9f7; }
+.guest-layout { grid-template-columns: 1fr; place-items: center; }
+.login-panel { max-width: 440px; margin: auto; }
+.account-menu { margin-top: auto; padding-top: 32px; display: grid; gap: 12px; overflow-wrap: anywhere; }
+.account-menu p { margin: 0; }
+.account-menu .pill { justify-self: start; }
+.candidate-note { margin-top: 20px; color: #718079; }
 @media (max-width: 950px) { main { padding: 28px; } .workspace-grid { grid-template-columns: 1fr; } }
 @media (max-width: 680px) { .layout { grid-template-columns: 1fr; } .sidebar { padding: 20px; border-right: 0; border-bottom: 1px solid #e0e8e4; } .tagline { margin-bottom: 18px; } nav { display: flex; flex-wrap: wrap; gap: 4px; } .nav-link { padding: 8px 11px; font-size: 13px; } .sidebar-note { display: none; } main { padding: 25px 20px; } .stats { grid-template-columns: 1fr; gap: 12px; } .panel { padding: 22px; } }

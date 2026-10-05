@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     postgres_db: str = "niyogayna"
     postgres_user: str = "niyogayna"
     postgres_password: SecretStr = SecretStr("")
+    session_hours: int = Field(default=8, ge=1, le=168)
+    session_cookie_secure: bool = False # convert into true in production when protocol is https
 
     @property
     def db_url(self) -> str | URL:

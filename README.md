@@ -81,11 +81,27 @@ Open:
 
 ### 5. Use the application
 
+Create an interviewer account from the running backend. The command prompts for a password (12–128 characters) and confirmation without echoing it:
+
+```bash
+docker compose exec backend python -m app.modules.auth.create_user --email interviewer@example.com --name "Sample Interviewer" --role interviewer
+```
+
+Create a candidate login the same way:
+
+```bash
+docker compose exec backend python -m app.modules.auth.create_user --email candidate@example.com --name "Sample Candidate" --role candidate
+```
+
+Accounts are stored separately from candidate records. There is no public registration or role picker. Sign in at the frontend with the interviewer account, then:
+
 1. Open **Jobs** and save a job title and description.
 2. Open **Candidates**, select that job, and add a synthetic candidate such as `Sample Candidate` with `sample@example.com`.
 3. Open **Interviews**, select that job and candidate, and save a date/time. This creates a database record; a video call is not included yet.
 4. Open **Overview** to see the saved record counts.
 5. Refresh any page or restart the services to confirm records persist.
+
+Use **Sign out** to end the current session. Candidate accounts open their own account page and cannot access hiring records through the UI or API. Interview participation is not implemented yet.
 
 ### 6. View logs when needed
 
@@ -115,7 +131,7 @@ docker compose up --build -d --wait
 
 ### 10. Reset the local database when needed
 
-The first command deletes all local jobs, candidates, and interviews.
+The first command deletes all local jobs, candidates, interviews, accounts, and sessions.
 
 ```bash
 docker compose down -v
@@ -131,6 +147,8 @@ docker compose up --build -d --wait
 | `POSTGRES_PASSWORD` | Set in `.env` | Required database password. |
 | `FRONTEND_PORT` | `8080` | Frontend port on the host. |
 | `BACKEND_PORT` | `8000` | API/docs port on the host. |
+| `SESSION_HOURS` | `8` | Session lifetime in hours (1–168). |
+| `SESSION_COOKIE_SECURE` | `false` | Local HTTP exception; set `true` when serving through HTTPS. |
 
 Compose sets the backend database host to `db`. Credentials are assembled into a database URL without manual URL escaping. For a backend running outside Docker, `DATABASE_URL` can override the connection, for example `postgresql+psycopg://user:password@localhost:5432/niyogayna`. URL-encode reserved characters when writing `DATABASE_URL` manually. Never commit real credentials.
 
@@ -147,6 +165,7 @@ The database volume retains its initial credentials. Changing `.env` does not ch
 | `backend/app/modules/jobs/` | Job model, request/response schemas, and routes. |
 | `backend/app/modules/candidates/` | Candidate model, schemas, and routes. |
 | `backend/app/modules/interviews/` | Interview model, schemas, and routes. |
+| `backend/app/modules/auth/` | Account provisioning, password hashing, session cookies, and role checks. |
 | `backend/migrations/` | Versioned database changes. |
 | `backend/tests/` | Foundation API and persistence checks. |
 | `frontend/src/features/` | Page components grouped by feature. |
@@ -166,6 +185,9 @@ Add future backend modules and frontend feature folders as their WBS tasks begin
 | --- | --- | --- |
 | GET | `/health/live` | Process health. |
 | GET | `/health/ready` | Database connectivity. |
+| POST | `/api/v1/auth/login` | Sign in with email and password. |
+| POST | `/api/v1/auth/logout` | Revoke the current session. |
+| GET | `/api/v1/auth/me` | Read the signed-in account. |
 | GET / POST | `/api/v1/jobs` | List/create basic job records. |
 | GET | `/api/v1/jobs/{id}` | Read a job. |
 | GET / POST | `/api/v1/candidates` | List/create basic candidate records. |
@@ -174,6 +196,10 @@ Add future backend modules and frontend feature folders as their WBS tasks begin
 | GET | `/api/v1/interviews/{id}` | Read an interview. |
 
 Lists accept `offset` and `limit` (default 50, maximum 100). Candidates and interviews support a `job_id` filter. Interview input must include a timezone, such as `2026-10-10T10:00:00+06:00`; the browser converts its local datetime to UTC. An interview's candidate must belong to its selected job. In this foundation, a candidate record belongs to one job.
+
+Hiring routes require an interviewer session. Authentication uses an HttpOnly, SameSite=Strict cookie scoped to `/api`; mutation requests require `X-Requested-With: NiyogAyna`, which the frontend sends automatically. Cross-origin CORS access is disabled. Passwords use salted scrypt hashes, and only hashes of session tokens are stored. Logout revokes the server session; login rotates the current browser session. All API responses use `Cache-Control: no-store`.
+
+Future scoring, ranking, assessment, and report routes must be registered on the protected router in `backend/app/api/router.py`. Candidate participation routes will need separate authorization when implemented.
 
 ## Development and checks
 
@@ -205,6 +231,8 @@ python -m pytest -q
 
 Tests create temporary SQLite databases through the real Alembic migration. Production/Docker always uses PostgreSQL. SQLite checks do not replace a clean-machine Docker run.
 
+For a backend outside Docker, run `alembic upgrade head`, then `python -m app.modules.auth.create_user` with the same account arguments above. Credentials are entered at the prompt; no default accounts are created.
+
 For frontend development, start the Docker services first, then open a second terminal at the project root with Node.js 24 installed:
 
 ```bash
@@ -218,6 +246,7 @@ Open the Vite URL shown in the terminal (normally http://localhost:5173). Vite f
 To check the frontend build:
 
 ```bash
+npm test
 npm run build
 ```
 
@@ -229,7 +258,8 @@ docker compose exec backend alembic current
 
 ## Current limits
 
-- This local foundation has no authentication yet. Host ports bind to loopback; use only synthetic/sample records until access control is implemented in task 1.3.
+- Host ports bind to loopback. Local HTTP uses non-Secure cookies; exposed deployments require HTTPS and `SESSION_COOKIE_SECURE=true`. Use synthetic/sample records for demonstrations.
+- Accounts have interviewer or candidate roles. Candidate login currently provides an account page; interview participation, account recovery, and login throttling are not implemented.
 - No AI keys or external candidate-data services are needed in task 1.2.
 - Data is stored in the PostgreSQL named volume. The reset command deletes that volume.
 - Dependency versions are pinned; commit `frontend/package-lock.json` with the source.
@@ -238,11 +268,12 @@ docker compose exec backend alembic current
 
 ## Verification for this delivery
 
-- Eight backend API checks passed using temporary SQLite databases and the initial migration.
-- Alembic found no differences between the migration and ORM models; PostgreSQL migration SQL generated successfully.
+- Backend API access and regression checks passed using temporary SQLite databases and both Alembic migrations.
+- Alembic found no differences between the migrations and ORM models.
+- Frontend tests cover role redirects, return paths, session restoration, logout failures, and expired-session handling.
 - The frontend production build passed and `npm audit` reported zero vulnerabilities.
-- Compose YAML structure, Docker build file paths, and `<script setup>` usage were checked.
-- Container startup was not executed because Docker is unavailable in the implementation workspace. The browser interaction check was blocked by an unavailable browser download. Verify both locally with the startup and usage steps above.
+- Verification used Python 3.14 and Node.js 24. Docker's Python 3.12 runtime remains unverified.
+- Docker/PostgreSQL startup and browser interaction were not executed. Docker is unavailable in the implementation workspace; verify locally with the startup and usage steps above.
 
 ## Reference documentation
 

@@ -1,0 +1,41 @@
+from datetime import datetime, timedelta, timezone
+from secrets import token_urlsafe
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import delete, select
+from app.core.config import get_settings
+from app.modules.auth.dependencies import COOKIE_NAME, CurrentUser, Database, require_same_origin
+from app.modules.auth.models import AuthSession, User
+from app.modules.auth.schemas import Login, UserRead
+from app.modules.auth.security import hash_password, hash_token, verify_password
+
+router = APIRouter(prefix="/api/v1/auth", tags=["Login and access"])
+dummy_hash = hash_password(token_urlsafe(32))
+
+@router.post("/login", response_model=UserRead, dependencies=[Depends(require_same_origin)])
+def login(payload: Login, request: Request, response: Response, db: Database):
+    user = db.scalar(select(User).where(User.email == str(payload.email)))
+    valid = verify_password(payload.password.get_secret_value(), user.password_hash if user else dummy_hash)
+    if not user or not valid:
+        raise HTTPException(401, "Invalid email or password")
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    token = token_urlsafe(32)
+    previous = request.cookies.get(COOKIE_NAME, "")
+    db.execute(delete(AuthSession).where((AuthSession.expires_at <= now) | (AuthSession.token_hash == hash_token(previous))))
+    db.add(AuthSession(token_hash=hash_token(token), user_id=user.id, expires_at=now + timedelta(hours=settings.session_hours)))
+    db.commit()
+    response.set_cookie(COOKIE_NAME, token, max_age=settings.session_hours * 3600, httponly=True,
+                        secure=settings.session_cookie_secure, samesite="strict", path="/api")
+    return user
+
+@router.get("/me", response_model=UserRead)
+def me(user: CurrentUser):
+    return user
+
+@router.post("/logout", status_code=204, dependencies=[Depends(require_same_origin)])
+def logout(request: Request, response: Response, db: Database):
+    token = request.cookies.get(COOKIE_NAME, "")
+    db.execute(delete(AuthSession).where(AuthSession.token_hash == hash_token(token)))
+    db.commit()
+    response.delete_cookie(COOKIE_NAME, path="/api", httponly=True,
+                           secure=get_settings().session_cookie_secure, samesite="strict")

@@ -22,6 +22,8 @@ services:
       context: ./backend
     environment:
       POSTGRES_HOST: db
+      SESSION_HOURS: ${SESSION_HOURS:-8}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       POSTGRES_DB: ${POSTGRES_DB:-niyogayna}
       POSTGRES_USER: ${POSTGRES_USER:-niyogayna}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}

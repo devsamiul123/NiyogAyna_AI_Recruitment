@@ -1,9 +1,10 @@
 const baseUrl = '/api/v1'
 
-async function request(path, options = {}) {
+export async function request(path, options = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...options.headers },
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'NiyogAyna', ...options.headers },
     signal: AbortSignal.timeout(15000),
   })
   const data = await response.json().catch(() => null)
@@ -12,7 +13,10 @@ async function request(path, options = {}) {
     const message = Array.isArray(detail)
       ? detail.map((item) => `${item.field}: ${item.message}`).join('; ')
       : typeof detail === 'string' ? detail : `Request failed (${response.status})`
-    throw new Error(message)
+    if (response.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('session-expired'))
+    const error = new Error(message)
+    error.status = response.status
+    throw error
   }
   return data
 }
