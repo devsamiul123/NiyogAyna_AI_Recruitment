@@ -32,3 +32,8 @@ def require_interviewer(user: CurrentUser) -> User:
     if user.role != "interviewer":
         raise HTTPException(403, "Interviewer access required")
     return user
+
+def require_admin(user: CurrentUser) -> User:
+    if user.role != "admin":
+        raise HTTPException(403, "Admin access required")
+    return user

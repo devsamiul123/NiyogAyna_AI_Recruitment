@@ -6,6 +6,7 @@ import { useAuth } from '../src/composables/useAuth.js'
 
 const interviewer = { id: 'interviewer-id', role: 'interviewer', email: 'interviewer@example.com', full_name: 'Sample Interviewer' }
 const candidate = { id: 'candidate-id', role: 'candidate', email: 'candidate@example.com', full_name: 'Sample Candidate' }
+const admin = { id: 'admin-id', role: 'admin', email: 'admin@example.com', full_name: 'Sample Admin' }
 const response = (data, status = 200) => new Response(data === null ? null : JSON.stringify(data), { status })
 
 test('route policy restricts direct navigation and validates return paths', () => {
@@ -14,14 +15,29 @@ test('route policy restricts direct navigation and validates return paths', () =
     assert.deepEqual(accessRedirect(null, to), { path: '/login', query: { next: path } })
     assert.equal(accessRedirect(candidate, to), '/candidate')
     assert.equal(accessRedirect(interviewer, to), undefined)
+    assert.equal(accessRedirect(admin, to), '/admin')
   }
   assert.equal(accessRedirect(candidate, { path: '/login', meta: { guest: true } }), '/candidate')
   assert.equal(accessRedirect(interviewer, { path: '/login', meta: { guest: true } }), '/')
   assert.equal(accessRedirect(candidate, { path: '/candidate', meta: {} }), undefined)
   assert.equal(accessRedirect(interviewer, { path: '/candidate', meta: {} }), '/')
+  assert.equal(accessRedirect(admin, { path: '/candidate', meta: {} }), '/admin')
   assert.equal(loginDestination(interviewer, '/jobs'), '/jobs')
   assert.equal(loginDestination(candidate, '/jobs'), '/candidate')
+  assert.equal(loginDestination(admin, '/jobs'), '/admin')
   for (const next of ['https://example.com', '//example.com', '/reports', ['/jobs']]) assert.equal(loginDestination(interviewer, next), '/')
+})
+
+test('registration is public and the admin panel requires the admin role', () => {
+  const register = { path: '/register', meta: { guest: true } }
+  const panel = { path: '/admin', meta: { admin: true } }
+  assert.equal(accessRedirect(null, register), undefined)
+  assert.equal(accessRedirect(candidate, register), '/candidate')
+  assert.equal(accessRedirect(admin, register), '/admin')
+  assert.deepEqual(accessRedirect(null, panel), { path: '/login', query: { next: '/admin' } })
+  assert.equal(accessRedirect(candidate, panel), '/candidate')
+  assert.equal(accessRedirect(interviewer, panel), '/')
+  assert.equal(accessRedirect(admin, panel), undefined)
 })
 
 test('API requests carry cookies and the CSRF header and report expired sessions', async (t) => {

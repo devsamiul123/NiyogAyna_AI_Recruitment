@@ -5,6 +5,8 @@ import CandidatesPage from '../features/candidates/CandidatesPage.vue'
 import InterviewsPage from '../features/interviews/InterviewsPage.vue'
 import LoginPage from '../features/auth/LoginPage.vue'
 import CandidateHomePage from '../features/auth/CandidateHomePage.vue'
+import RegistrationPage from '../features/auth/RegistrationPage.vue'
+import AdminPage from '../features/admin/AdminPage.vue'
 import { clearSession, useAuth } from '../composables/useAuth'
 import { accessRedirect } from '../features/auth/access'
 
@@ -12,6 +14,8 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', component: LoginPage, meta: { guest: true } },
+    { path: '/register', component: RegistrationPage, meta: { guest: true } },
+    { path: '/admin', component: AdminPage, meta: { admin: true } },
     { path: '/candidate', component: CandidateHomePage },
     { path: '/', component: OverviewPage, meta: { interviewer: true } },
     { path: '/jobs', component: JobsPage, meta: { interviewer: true } },

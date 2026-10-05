@@ -26,12 +26,14 @@ async function submit() {
 </script>
 <template>
   <section class="panel login-panel">
-    <header class="page-header"><p class="eyebrow">NIYOGAYNA</p><h1>Sign in</h1><p class="muted">Use the account provided by your administrator.</p></header>
+    <header class="page-header"><p class="eyebrow">NIYOGAYNA</p><h1>Sign in</h1><p class="muted">Sign in to your account.</p></header>
+    <p v-if="route.query.registered === '1'" class="notice" role="status">Your candidate account is ready. Sign in to continue.</p>
     <p v-if="error || sessionError" class="notice error" role="alert">{{ error || sessionError }}</p>
     <form @submit.prevent="submit"><fieldset :disabled="saving">
       <label for="login-email">Email</label><input id="login-email" v-model="form.email" type="email" autocomplete="username" required maxlength="254" />
       <label for="login-password">Password</label><input id="login-password" v-model="form.password" type="password" autocomplete="current-password" required maxlength="128" />
       <button type="submit">{{ saving ? 'Signing in…' : 'Sign in' }}</button>
     </fieldset></form>
+    <p class="candidate-note">New candidate? <RouterLink to="/register">Create an account</RouterLink></p>
   </section>
 </template>

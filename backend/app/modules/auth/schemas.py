@@ -12,9 +12,8 @@ class Login(BaseModel):
     def normalize_email(cls, value):
         return value.strip().lower() if isinstance(value, str) else value
 
-class UserCreate(Login):
+class Registration(Login):
     full_name: str = Field(min_length=1, max_length=200)
-    role: Literal["interviewer", "candidate"]
     password: SecretStr = Field(min_length=12, max_length=128)
 
     @field_validator("full_name", mode="before")
@@ -22,9 +21,15 @@ class UserCreate(Login):
     def normalize_name(cls, value):
         return value.strip() if isinstance(value, str) else value
 
+class UserCreate(Registration):
+    role: Literal["admin", "interviewer", "candidate"]
+
+class StaffCreate(Registration):
+    role: Literal["admin", "interviewer"]
+
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     email: EmailStr
     full_name: str
-    role: Literal["interviewer", "candidate"]
+    role: Literal["admin", "interviewer", "candidate"]

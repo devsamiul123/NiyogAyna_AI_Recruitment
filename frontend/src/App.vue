@@ -11,7 +11,7 @@ const links = computed(() => user.value?.role === 'interviewer' ? [
   { to: '/jobs', label: 'Jobs' },
   { to: '/candidates', label: 'Candidates' },
   { to: '/interviews', label: 'Interviews' },
-] : [{ to: '/candidate', label: 'My account' }])
+] : user.value?.role === 'admin' ? [{ to: '/admin', label: 'Admin panel' }] : [{ to: '/candidate', label: 'My account' }])
 async function signOut() {
   if (signingOut.value) return
   signingOut.value = true

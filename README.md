@@ -81,19 +81,17 @@ Open:
 
 ### 5. Use the application
 
-Create an interviewer account from the running backend. The command prompts for a password (12–128 characters) and confirmation without echoing it:
+Create the first admin account from the running backend. The command prompts for a password (12–128 characters) and confirmation without echoing it:
 
 ```bash
-docker compose exec backend python -m app.modules.auth.create_user --email interviewer@example.com --name "Sample Interviewer" --role interviewer
+docker compose exec backend python -m app.modules.auth.create_admin --email admin@example.com --name "Sample Admin"
 ```
 
-Create a candidate login the same way:
+Sign in at http://localhost:8080/login with the admin account. The **Admin panel** opens at `/admin`; choose **Interviewer** or **Admin**, enter the new account's name, email, and password, then create it. Only admins can open this panel or call its API. Creating another account keeps the current admin signed in. Admin accounts manage staff accounts; interviewer accounts use the hiring workspace.
 
-```bash
-docker compose exec backend python -m app.modules.auth.create_user --email candidate@example.com --name "Sample Candidate" --role candidate
-```
+Candidates register publicly at http://localhost:8080/register, also linked from the sign-in page. Registration always creates a candidate account; it cannot grant staff privileges. After registration, sign in with the new credentials. The terminal command creates admins only; the old `create_user` command has been removed.
 
-Accounts are stored separately from candidate records. There is no public registration or role picker. Sign in at the frontend with the interviewer account, then:
+Login accounts are stored separately from job-linked candidate records. Sign out of the admin account and sign in with an interviewer account, then:
 
 1. Open **Jobs** and save a job title and description.
 2. Open **Candidates**, select that job, and add a synthetic candidate such as `Sample Candidate` with `sample@example.com`.
@@ -166,8 +164,9 @@ The database volume retains its initial credentials. Changing `.env` does not ch
 | `backend/app/modules/candidates/` | Candidate model, schemas, and routes. |
 | `backend/app/modules/interviews/` | Interview model, schemas, and routes. |
 | `backend/app/modules/auth/` | Account provisioning, password hashing, session cookies, and role checks. |
+| `backend/app/modules/admin/` | Admin-only staff account listing and creation. |
 | `backend/migrations/` | Versioned database changes. |
-| `backend/tests/` | Foundation API and persistence checks. |
+| `backend/tests/` | API, access, registration, and migration checks. |
 | `frontend/src/features/` | Page components grouped by feature. |
 | `frontend/src/components/` | Shared UI components. |
 | `frontend/src/composables/` | Reusable Composition API logic. |
@@ -186,8 +185,10 @@ Add future backend modules and frontend feature folders as their WBS tasks begin
 | GET | `/health/live` | Process health. |
 | GET | `/health/ready` | Database connectivity. |
 | POST | `/api/v1/auth/login` | Sign in with email and password. |
+| POST | `/api/v1/auth/register` | Public candidate account registration; no role input accepted. |
 | POST | `/api/v1/auth/logout` | Revoke the current session. |
 | GET | `/api/v1/auth/me` | Read the signed-in account. |
+| GET / POST | `/api/v1/admin/users` | Admin-only listing/creation of admin and interviewer accounts. |
 | GET / POST | `/api/v1/jobs` | List/create basic job records. |
 | GET | `/api/v1/jobs/{id}` | Read a job. |
 | GET / POST | `/api/v1/candidates` | List/create basic candidate records. |
@@ -229,9 +230,24 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Tests create temporary SQLite databases through the real Alembic migration. Production/Docker always uses PostgreSQL. SQLite checks do not replace a clean-machine Docker run.
+These are reusable automated tests for anyone working on the project, including you. Run them after code changes to catch regressions. A nonzero exit code or `FAILED` means a check needs attention; `passed` means the assertions succeeded. Docker and a running API are not needed for either test suite.
 
-For a backend outside Docker, run `alembic upgrade head`, then `python -m app.modules.auth.create_user` with the same account arguments above. Credentials are entered at the prompt; no default accounts are created.
+Backend tests create temporary SQLite databases, run real Alembic migrations, and call FastAPI in-process. Their fixture in `backend/tests/conftest.py` uses sample accounts and overrides the database connection, so tests do not create users in your application database. `test_foundation.py` checks record workflows; `test_auth.py` checks login, sessions, access boundaries, and the admin terminal command; `test_registration.py` checks public registration, admin permissions, staff creation, and upgrade preservation. SQLite checks do not replace a PostgreSQL/Docker run.
+
+To run only registration/admin tests from `backend`:
+
+```bash
+python -m pytest tests/test_registration.py -q
+```
+
+On Windows PowerShell, activation is optional. If script execution is disabled, run the environment directly from `backend`:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+For a backend outside Docker, run `alembic upgrade head`, then `python -m app.modules.auth.create_admin --email admin@example.com --name "Sample Admin"`. Credentials are entered at the prompt; no default accounts are created. Existing installations should rebuild using `docker compose up --build -d --wait`; startup applies the new migration and preserves existing accounts and sessions.
 
 For frontend development, start the Docker services first, then open a second terminal at the project root with Node.js 24 installed:
 
@@ -243,11 +259,17 @@ npm run dev
 
 Open the Vite URL shown in the terminal (normally http://localhost:5173). Vite forwards `/api` to `http://127.0.0.1:8000`. If you changed `BACKEND_PORT`, set `API_PROXY_TARGET` to that API URL before running Vite. Changes to Vue files reload automatically.
 
-To check the frontend build:
+To run frontend tests and check the build from `frontend` (run `npm ci` first if dependencies are missing):
 
 ```bash
 npm test
 npm run build
+```
+
+`frontend/tests/auth.test.js` checks role redirects and session handling. `frontend/tests/registration.test.js` checks registration payloads, password confirmation, role restrictions, and account-creation errors. These use Node's built-in test runner with mocked network requests; they do not open a browser or modify real accounts. On PowerShell with script execution disabled, use `npm.cmd ci`, `npm.cmd test`, and `npm.cmd run build`. To run one frontend test file:
+
+```bash
+node --test tests/registration.test.js
 ```
 
 To inspect the current migration on Docker:
@@ -259,7 +281,7 @@ docker compose exec backend alembic current
 ## Current limits
 
 - Host ports bind to loopback. Local HTTP uses non-Secure cookies; exposed deployments require HTTPS and `SESSION_COOKIE_SECURE=true`. Use synthetic/sample records for demonstrations.
-- Accounts have interviewer or candidate roles. Candidate login currently provides an account page; interview participation, account recovery, and login throttling are not implemented.
+- Accounts have admin, interviewer, or candidate roles. Admins manage staff; candidates register publicly and get an account page. Interview participation, email verification, account recovery, and login throttling are not implemented.
 - No AI keys or external candidate-data services are needed in task 1.2.
 - Data is stored in the PostgreSQL named volume. The reset command deletes that volume.
 - Dependency versions are pinned; commit `frontend/package-lock.json` with the source.
@@ -268,9 +290,9 @@ docker compose exec backend alembic current
 
 ## Verification for this delivery
 
-- Backend API access and regression checks passed using temporary SQLite databases and both Alembic migrations.
+- Backend API access, registration, admin, and regression checks passed using temporary SQLite databases and all Alembic migrations; upgrade checks preserved existing accounts and sessions.
 - Alembic found no differences between the migrations and ORM models.
-- Frontend tests cover role redirects, return paths, session restoration, logout failures, and expired-session handling.
+- Frontend tests cover role redirects, registration payloads, return paths, session restoration, logout failures, and expired-session handling.
 - The frontend production build passed and `npm audit` reported zero vulnerabilities.
 - Verification used Python 3.14 and Node.js 24. Docker's Python 3.12 runtime remains unverified.
 - Docker/PostgreSQL startup and browser interaction were not executed. Docker is unavailable in the implementation workspace; verify locally with the startup and usage steps above.

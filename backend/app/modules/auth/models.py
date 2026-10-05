@@ -6,7 +6,7 @@ from app.db.base import Base, Record
 
 class User(Record, Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("role IN ('interviewer', 'candidate')", name="user_role"),)
+    __table_args__ = (CheckConstraint("role IN ('admin', 'interviewer', 'candidate')", name="user_role"),)
     email: Mapped[str] = mapped_column(String(254), unique=True)
     full_name: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(20))

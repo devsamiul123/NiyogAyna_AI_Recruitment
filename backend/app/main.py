@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.router import router
 from app.db.session import engine, get_db
 from app.modules.auth.router import router as auth_router
+from app.modules.admin.router import router as admin_router
 
 
 @asynccontextmanager
@@ -22,6 +23,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="NiyogAyna API", version="0.1.0", lifespan=lifespan)
 app.include_router(router)
 app.include_router(auth_router)
+app.include_router(admin_router)
 
 @app.middleware("http")
 async def private_api_responses(request, call_next):

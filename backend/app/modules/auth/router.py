@@ -5,11 +5,19 @@ from sqlalchemy import delete, select
 from app.core.config import get_settings
 from app.modules.auth.dependencies import COOKIE_NAME, CurrentUser, Database, require_same_origin
 from app.modules.auth.models import AuthSession, User
-from app.modules.auth.schemas import Login, UserRead
+from app.modules.auth.accounts import AccountExistsError, create_account
+from app.modules.auth.schemas import Login, Registration, UserRead
 from app.modules.auth.security import hash_password, hash_token, verify_password
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Login and access"])
 dummy_hash = hash_password(token_urlsafe(32))
+
+@router.post("/register", response_model=UserRead, status_code=201, dependencies=[Depends(require_same_origin)])
+def register(payload: Registration, db: Database):
+    try:
+        return create_account(db, payload, "candidate")
+    except AccountExistsError as exc:
+        raise HTTPException(409, str(exc)) from None
 
 @router.post("/login", response_model=UserRead, dependencies=[Depends(require_same_origin)])
 def login(payload: Login, request: Request, response: Response, db: Database):

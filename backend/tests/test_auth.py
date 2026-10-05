@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from app.main import app
 from app.api.router import router as hiring_router
 from app.db.session import get_db
-from app.modules.auth import create_user
+from app.modules.auth import create_admin
 from app.modules.auth.dependencies import COOKIE_NAME
 from app.modules.auth.models import AuthSession, User
 from app.modules.auth.schemas import UserCreate
@@ -139,20 +139,20 @@ def test_password_hashing_and_account_validation():
     assert first != second and verify_password(" password with spaces ", first)
     assert not verify_password("password with spaces", first)
     assert not verify_password("anything", "invalid")
-    for values in [{"password": "short"}, {"role": "admin"}, {"full_name": " "}]:
+    for values in [{"password": "short"}, {"role": "owner"}, {"full_name": " "}]:
         with pytest.raises(ValueError):
             UserCreate(**({"email": "sample@example.com", "full_name": "Sample", "role": "candidate", "password": "sample-password-123"} | values))
 
 def test_provisioning_command(db, monkeypatch, capsys):
-    monkeypatch.setattr(create_user, "SessionLocal", sessionmaker(bind=db.bind))
-    monkeypatch.setattr("sys.argv", ["create_user", "--email", " NEW@EXAMPLE.COM ", "--name", " Sample User ", "--role", "candidate"])
-    monkeypatch.setattr(create_user, "getpass", lambda prompt: "sample-password-123")
-    create_user.main()
+    monkeypatch.setattr(create_admin, "SessionLocal", sessionmaker(bind=db.bind))
+    monkeypatch.setattr("sys.argv", ["create_admin", "--email", " NEW@EXAMPLE.COM ", "--name", " Sample User "])
+    monkeypatch.setattr(create_admin, "getpass", lambda prompt: "sample-password-123")
+    create_admin.main()
     user = db.scalar(select(User).where(User.email == "new@example.com"))
-    assert user.full_name == "Sample User" and user.role == "candidate"
+    assert user.full_name == "Sample User" and user.role == "admin"
     assert verify_password("sample-password-123", user.password_hash)
     with pytest.raises(SystemExit) as exc:
-        create_user.main()
+        create_admin.main()
     assert exc.value.code == 1
     output = capsys.readouterr()
     assert "already exists" in output.err and "sample-password-123" not in output.out + output.err

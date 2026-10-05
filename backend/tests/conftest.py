@@ -55,3 +55,11 @@ def db(anonymous_client):
     generator = app.dependency_overrides[get_db]()
     yield next(generator)
     generator.close()
+
+@pytest.fixture
+def admin_client(anonymous_client, db):
+    db.add(User(email="admin@example.com", full_name="Sample Admin", role="admin", password_hash=hash_password("sample-password-123")))
+    db.commit()
+    response = anonymous_client.post("/api/v1/auth/login", json={"email": "admin@example.com", "password": "sample-password-123"})
+    assert response.status_code == 200
+    return anonymous_client
