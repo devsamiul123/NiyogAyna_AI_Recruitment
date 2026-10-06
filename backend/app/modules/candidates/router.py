@@ -9,6 +9,7 @@ from app.db.session import get_db
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.schemas import CandidateCreate, CandidateRead
 from app.modules.jobs.models import Job
+from app.modules.auth.models import User
 
 router = APIRouter(prefix="/candidates", tags=["Candidates"])
 Database = Annotated[Session, Depends(get_db)]
@@ -26,7 +27,13 @@ def list_candidates(db: Database, job_id: UUID | None = None, offset: int = Quer
 def create_candidate(payload: CandidateCreate, db: Database):
     if not db.get(Job, payload.job_id):
         raise HTTPException(404, "Job not found")
-    candidate = Candidate(**payload.model_dump())
+    values = payload.model_dump()
+    if payload.user_id:
+        account = db.get(User, payload.user_id)
+        if not account or account.role != "candidate":
+            raise HTTPException(422, "Choose a candidate account")
+        values.update(email=account.email, full_name=account.full_name)
+    candidate = Candidate(**values)
     db.add(candidate)
     db.commit()
     db.refresh(candidate)

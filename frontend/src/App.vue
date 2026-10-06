@@ -1,22 +1,44 @@
 <script setup>
-const links = [
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuth } from './composables/useAuth'
+const router = useRouter()
+const { user, home, logout } = useAuth()
+const signingOut = ref(false)
+const error = ref('')
+const links = computed(() => user.value?.role === 'interviewer' ? [
   { to: '/', label: 'Overview' },
   { to: '/jobs', label: 'Jobs' },
   { to: '/candidates', label: 'Candidates' },
   { to: '/interviews', label: 'Interviews' },
-]
+  { to: '/ai', label: 'AI workspace' },
+  { to: '/profile', label: 'My profile' },
+] : user.value?.role === 'admin' ? [{ to: '/admin', label: 'Admin panel' }] : [{ to: '/candidate', label: 'My account' }])
+async function signOut() {
+  if (signingOut.value) return
+  signingOut.value = true
+  error.value = ''
+  try {
+    await logout()
+    await router.replace('/login')
+  } catch (exception) {
+    error.value = exception.message || 'Could not sign out. Try again.'
+  } finally {
+    signingOut.value = false
+  }
+}
 </script>
 
 <template>
-  <div class="layout">
-    <aside class="sidebar">
-      <RouterLink to="/" class="brand"><span class="brand-mark">N</span><span>NiyogAyna</span></RouterLink>
+  <div class="layout" :class="{ 'guest-layout': !user }">
+    <aside v-if="user" class="sidebar">
+      <RouterLink :to="home" class="brand"><span class="brand-mark">N</span><span>NiyogAyna</span></RouterLink>
       <p class="tagline">From CV to hiring decision</p>
       <nav aria-label="Main navigation">
         <RouterLink v-for="link in links" :key="link.to" :to="link.to" class="nav-link" exact-active-class="active">{{ link.label }}</RouterLink>
       </nav>
-      <div class="sidebar-note"><span class="status-dot"></span> Application foundation</div>
+      <div class="account-menu"><p>{{ user.full_name }}</p><span class="pill">{{ user.role }}</span><button type="button" :disabled="signingOut" @click="signOut">{{ signingOut ? 'Signing out…' : 'Sign out' }}</button><p v-if="error" class="notice error" role="alert">{{ error }}</p></div>
     </aside>
-    <main><RouterView /></main>
+    <main><RouterView :key="user?.id || 'guest'" /></main>
   </div>
 </template>

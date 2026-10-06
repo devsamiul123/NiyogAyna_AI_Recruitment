@@ -1,5 +1,7 @@
 from contextlib import asynccontextmanager
 from typing import Annotated
+from time import perf_counter
+from uuid import uuid4
 
 from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -10,16 +12,42 @@ from sqlalchemy.orm import Session
 
 from app.api.router import router
 from app.db.session import engine, get_db
+from app.modules.auth.router import router as auth_router
+from app.modules.admin.router import router as admin_router
+from app.core.logging import log_event, setup_logging
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    setup_logging()
+    log_event("SYSTEM", "api_started")
     yield
+    log_event("SYSTEM", "api_stopped")
     engine.dispose()
 
 
 app = FastAPI(title="NiyogAyna API", version="0.1.0", lifespan=lifespan)
 app.include_router(router)
+app.include_router(auth_router)
+app.include_router(admin_router)
+
+@app.middleware("http")
+async def private_api_responses(request, call_next):
+    request_id = str(uuid4())
+    started = perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        log_event("HTTP", "request_failed", request_id=request_id, method=request.method,
+                  route=getattr(request.scope.get("route"), "path", "unmatched"), error_code="internal")
+        raise
+    response.headers["X-Request-ID"] = request_id
+    log_event("HTTP", "request_complete", request_id=request_id, method=request.method,
+              route=getattr(request.scope.get("route"), "path", "unmatched"), status=response.status_code,
+              duration_ms=round((perf_counter() - started) * 1000))
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.exception_handler(RequestValidationError)

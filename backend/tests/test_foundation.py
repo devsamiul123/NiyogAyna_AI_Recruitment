@@ -27,6 +27,7 @@ def test_create_read_and_persist(client):
     assert response.status_code == 201
     interview = response.json()
     with TestClient(app) as restarted_client:
+        restarted_client.cookies.update(client.cookies)
         for resource, record in [("jobs", job), ("candidates", candidate), ("interviews", interview)]:
             assert restarted_client.get(f"/api/v1/{resource}/{record['id']}").json()["id"] == record["id"]
             assert len(restarted_client.get(f"/api/v1/{resource}").json()) == 1

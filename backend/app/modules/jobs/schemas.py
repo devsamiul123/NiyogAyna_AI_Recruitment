@@ -15,4 +15,5 @@ class JobRead(JobCreate):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    owner_id: UUID | None
     created_at: datetime

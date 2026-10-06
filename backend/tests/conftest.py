@@ -11,10 +11,12 @@ from sqlalchemy.orm import Session
 
 from app.main import app
 from app.db.session import get_db
+from app.modules.auth.models import User
+from app.modules.auth.security import hash_password
 
 
 @pytest.fixture
-def client(tmp_path):
+def anonymous_client(tmp_path):
     database = tmp_path / "test.db"
     os.environ["DATABASE_URL"] = f"sqlite:///{database}"
     from app.core.config import get_settings
@@ -31,8 +33,33 @@ def client(tmp_path):
             yield session
 
     app.dependency_overrides[get_db] = database_override
-    with TestClient(app) as test_client:
+    with Session(engine) as db:
+        for role in ["interviewer", "candidate"]:
+            db.add(User(email=f"{role}@example.com", full_name=f"Sample {role}", role=role,
+                        password_hash=hash_password("sample-password-123")))
+        db.commit()
+    with TestClient(app, headers={"X-Requested-With": "NiyogAyna"}) as test_client:
         yield test_client
     app.dependency_overrides.clear()
     engine.dispose()
     get_settings.cache_clear()
+
+@pytest.fixture
+def client(anonymous_client):
+    response = anonymous_client.post("/api/v1/auth/login", json={"email": "interviewer@example.com", "password": "sample-password-123"})
+    assert response.status_code == 200
+    return anonymous_client
+
+@pytest.fixture
+def db(anonymous_client):
+    generator = app.dependency_overrides[get_db]()
+    yield next(generator)
+    generator.close()
+
+@pytest.fixture
+def admin_client(anonymous_client, db):
+    db.add(User(email="admin@example.com", full_name="Sample Admin", role="admin", password_hash=hash_password("sample-password-123")))
+    db.commit()
+    response = anonymous_client.post("/api/v1/auth/login", json={"email": "admin@example.com", "password": "sample-password-123"})
+    assert response.status_code == 200
+    return anonymous_client
