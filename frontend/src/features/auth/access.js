@@ -9,5 +9,5 @@ export function accessRedirect(user, to) {
 }
 export function loginDestination(user, next) {
   if (user?.role === 'admin') return '/admin'
-  return user?.role === 'interviewer' && ['/', '/jobs', '/candidates', '/interviews'].includes(next) ? next : homeFor(user)
+  return user?.role === 'interviewer' && ['/', '/jobs', '/candidates', '/interviews', '/ai', '/profile'].includes(next) ? next : homeFor(user)
 }

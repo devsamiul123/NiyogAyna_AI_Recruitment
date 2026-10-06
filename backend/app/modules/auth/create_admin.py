@@ -5,12 +5,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.db.session import SessionLocal
 from app.modules.auth.accounts import AccountExistsError, create_account
 from app.modules.auth.schemas import Registration
+from app.core.logging import setup_logging
 
 def main():
     parser = ArgumentParser(description="Create a NiyogAyna admin account")
     parser.add_argument("--email", required=True)
     parser.add_argument("--name", required=True)
     args = parser.parse_args()
+    setup_logging("admin_cli")
     password = getpass("Password (12-128 characters): ")
     if password != getpass("Confirm password: "):
         parser.exit(1, "Passwords do not match\n")

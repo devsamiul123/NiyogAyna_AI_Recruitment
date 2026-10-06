@@ -1,0 +1,35 @@
+import json
+import logging
+from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from app.core.config import get_settings
+
+FIELDS = {"request_id", "job_id", "provider", "stage", "status", "attempt", "error_code", "error_type", "duration_ms", "method", "route", "role", "count", "http_status"}
+logger = logging.getLogger("niyogayna")
+
+class JsonFormatter(logging.Formatter):
+    def format(self, record):
+        data = {"timestamp": datetime.fromtimestamp(record.created, timezone.utc).isoformat(), "level": record.levelname,
+                "tag": getattr(record, "tag", "SYSTEM"), "event": record.getMessage()}
+        data.update(getattr(record, "context", {}))
+        return json.dumps(data, ensure_ascii=True)
+
+def setup_logging(component="api"):
+    directory = Path(get_settings().log_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    for handler in logger.handlers[:]:
+        logger.removeHandler(handler)
+        handler.close()
+    handler = RotatingFileHandler(directory / f"{component}.jsonl", maxBytes=5_000_000, backupCount=3, encoding="utf-8")
+    handler.setFormatter(JsonFormatter())
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    for name in ["httpx", "httpcore", "langsmith"]:
+        logging.getLogger(name).setLevel(logging.CRITICAL)
+
+def log_event(tag, event, level=logging.INFO, **context):
+    safe = {key: str(value)[:200] if not isinstance(value, (int, float, bool)) else value
+            for key, value in context.items() if key in FIELDS and value is not None}
+    logger.log(level, event, extra={"tag": tag, "context": safe})

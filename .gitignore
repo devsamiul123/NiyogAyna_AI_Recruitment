@@ -238,6 +238,8 @@ yarn-error.log*
 /backend/data/
 /backend/uploads/
 /backend/media/
+/backend/logs/
+/logs/
 *.sqlite
 *.sqlite3
 *.db

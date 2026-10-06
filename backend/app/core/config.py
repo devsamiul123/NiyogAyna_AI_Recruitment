@@ -16,6 +16,20 @@ class Settings(BaseSettings):
     postgres_password: SecretStr = SecretStr("")
     session_hours: int = Field(default=8, ge=1, le=168)
     session_cookie_secure: bool = False # convert into true in production when protocol is https
+    ollama_base_url: str = "http://localhost:11434"
+    gemini_api_key: SecretStr = SecretStr("")
+    mistral_api_key: SecretStr = SecretStr("")
+    groq_api_key: SecretStr = SecretStr("")
+    openrouter_api_key: SecretStr = SecretStr("")
+    cloudflare_api_token: SecretStr = SecretStr("")
+    cloudflare_account_id: str = Field(default="", pattern=r"^[a-zA-Z0-9]*$")
+    ai_timeout_seconds: int = Field(default=120, ge=5, le=600)
+    ai_max_attempts: int = Field(default=3, ge=1, le=5)
+    ai_retry_base_seconds: float = Field(default=2, ge=0.1, le=30)
+    ai_retry_max_seconds: int = Field(default=120, ge=1, le=600)
+    ai_worker_concurrency: int = Field(default=2, ge=1, le=8)
+    ai_max_pending_jobs: int = Field(default=50, ge=1, le=1000)
+    log_dir: str = "logs"
 
     @property
     def db_url(self) -> str | URL:

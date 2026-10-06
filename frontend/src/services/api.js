@@ -13,7 +13,7 @@ export async function request(path, options = {}) {
     const message = Array.isArray(detail)
       ? detail.map((item) => `${item.field}: ${item.message}`).join('; ')
       : typeof detail === 'string' ? detail : `Request failed (${response.status})`
-    if (response.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('session-expired'))
+    if (response.status === 401 && !['/auth/login', '/auth/register'].includes(path) && !(path === '/auth/me' && !options.method)) window.dispatchEvent(new Event('session-expired'))
     const error = new Error(message)
     error.status = response.status
     throw error

@@ -49,6 +49,15 @@ async function logout() {
   clearSession()
 }
 
+async function updateProfile(payload) {
+  user.value = await request('/auth/me', { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+async function deleteAccount(password) {
+  await request('/auth/me', { method: 'DELETE', body: JSON.stringify({ password }) })
+  clearSession()
+}
+
 export function useAuth() {
-  return { user: readonly(user), sessionError: readonly(sessionError), home, restore, login, logout }
+  return { user: readonly(user), sessionError: readonly(sessionError), home, restore, login, logout, updateProfile, deleteAccount }
 }

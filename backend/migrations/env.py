@@ -3,11 +3,9 @@ from sqlalchemy import create_engine, pool
 
 from app.core.config import get_settings
 from app.db.base import Base
-from app.modules.auth.models import AuthSession, User
-from app.modules.candidates.models import Candidate
-from app.modules.interviews.models import Interview
-from app.modules.jobs.models import Job
+from app.db.models import load_models
 
+load_models()
 target_metadata = Base.metadata
 url = get_settings().db_url
 

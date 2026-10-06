@@ -60,7 +60,7 @@ def test_admin_creates_staff_without_switching_session(admin_client, db, role):
     assert admin_client.cookies.get(COOKIE_NAME) == token
     assert admin_client.get("/api/v1/auth/me").json()["email"] == "admin@example.com"
     users = admin_client.get("/api/v1/admin/users").json()
-    assert {user["email"] for user in users} == {"admin@example.com", "interviewer@example.com", "new@example.com"}
+    assert {user["email"] for user in users} == {"admin@example.com", "candidate@example.com", "interviewer@example.com", "new@example.com"}
     assert all(set(user) == {"id", "email", "full_name", "role"} for user in users)
     assert login(admin_client, email="new@example.com").json()["role"] == role
     assert admin_client.get("/api/v1/admin/users").status_code == (200 if role == "admin" else 403)

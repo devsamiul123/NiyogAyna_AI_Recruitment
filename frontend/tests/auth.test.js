@@ -10,7 +10,7 @@ const admin = { id: 'admin-id', role: 'admin', email: 'admin@example.com', full_
 const response = (data, status = 200) => new Response(data === null ? null : JSON.stringify(data), { status })
 
 test('route policy restricts direct navigation and validates return paths', () => {
-  for (const path of ['/', '/jobs', '/candidates', '/interviews']) {
+  for (const path of ['/', '/jobs', '/candidates', '/interviews', '/ai', '/profile']) {
     const to = { path, meta: { interviewer: true } }
     assert.deepEqual(accessRedirect(null, to), { path: '/login', query: { next: path } })
     assert.equal(accessRedirect(candidate, to), '/candidate')

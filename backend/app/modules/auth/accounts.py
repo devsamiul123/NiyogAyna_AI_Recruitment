@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.modules.auth.models import User
 from app.modules.auth.schemas import Registration
 from app.modules.auth.security import hash_password
+from app.core.logging import log_event
 
 class AccountExistsError(ValueError):
     pass
@@ -20,4 +21,5 @@ def create_account(db: Session, payload: Registration, role: str) -> User:
         db.rollback()
         raise AccountExistsError("An account with that email already exists") from None
     db.refresh(user)
+    log_event("ACCOUNT", "account_created", role=role)
     return user
