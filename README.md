@@ -1,10 +1,10 @@
 # NiyogAyna
 
-Agentic AI Insights From CV To Hiring Decision
+Agentic AI From Job Creation to Hiring Decision
 
 ## Project Overview
 
-NiyogAyna is an AI-assisted recruitment system that helps recruiters evaluate candidates throughout the hiring process. Unlike traditional applicant tracking systems that rely mainly on keyword matching, it uses semantic analysis to compare candidates’ skills and experience with job requirements. It also supports candidate interviews and combines the results to help recruiters identify the best-matched candidates.
+NiyogAyna is an AI-assisted recruitment system designed to support the hiring process from job description creation to candidate assessment. Its planned workflow uses retrieval-augmented generation (RAG) to create job descriptions from company information in PDF and DOCX files, then publish approved descriptions on an external job posting site. Candidates follow an application link to NiyogAyna, sign in or create an account, apply for the selected job, and upload their CV. The system is designed to compare candidates’ skills and experience with job requirements through semantic analysis, support interviews, and combine CV and interview findings to help recruiters make informed hiring decisions.
 
 ## Features
 
