@@ -40,11 +40,13 @@ services:
       AI_RETRY_MAX_SECONDS: ${AI_RETRY_MAX_SECONDS:-120}
       AI_WORKER_CONCURRENCY: ${AI_WORKER_CONCURRENCY:-2}
       AI_MAX_PENDING_JOBS: ${AI_MAX_PENDING_JOBS:-50}
+      DOCUMENT_STORAGE_DIR: /app/data/company_documents
       LOG_DIR: /app/logs
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     volumes:
       - app_logs:/app/logs
+      - company_documents:/app/data/company_documents
     ports:
       - '127.0.0.1:${BACKEND_PORT:-8000}:8000'
     depends_on:
@@ -68,6 +70,7 @@ services:
       - 'host.docker.internal:host-gateway'
     volumes:
       - app_logs:/app/logs
+      - company_documents:/app/data/company_documents
     depends_on:
       backend:
         condition: service_healthy
@@ -95,3 +98,4 @@ networks:
 volumes:
   postgres_data:
   app_logs:
+  company_documents:

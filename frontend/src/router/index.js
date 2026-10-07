@@ -7,6 +7,7 @@ import LoginPage from '../features/auth/LoginPage.vue'
 import CandidateHomePage from '../features/auth/CandidateHomePage.vue'
 import RegistrationPage from '../features/auth/RegistrationPage.vue'
 import AdminPage from '../features/admin/AdminPage.vue'
+import DocumentsPage from '../features/admin/DocumentsPage.vue'
 import AIWorkflowPage from '../features/ai/AIWorkflowPage.vue'
 import ProfilePage from '../features/auth/ProfilePage.vue'
 import { clearSession, useAuth } from '../composables/useAuth'
@@ -18,6 +19,7 @@ const router = createRouter({
     { path: '/login', component: LoginPage, meta: { guest: true } },
     { path: '/register', component: RegistrationPage, meta: { guest: true } },
     { path: '/admin', component: AdminPage, meta: { admin: true } },
+    { path: '/admin/documents', component: DocumentsPage, meta: { admin: true } },
     { path: '/candidate', component: CandidateHomePage },
     { path: '/', component: OverviewPage, meta: { interviewer: true } },
     { path: '/jobs', component: JobsPage, meta: { interviewer: true } },

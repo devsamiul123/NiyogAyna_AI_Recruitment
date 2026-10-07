@@ -13,7 +13,7 @@ const links = computed(() => user.value?.role === 'interviewer' ? [
   { to: '/interviews', label: 'Interviews' },
   { to: '/ai', label: 'AI workspace' },
   { to: '/profile', label: 'My profile' },
-] : user.value?.role === 'admin' ? [{ to: '/admin', label: 'Admin panel' }] : [{ to: '/candidate', label: 'My account' }])
+] : user.value?.role === 'admin' ? [{ to: '/admin', label: 'Accounts' }, { to: '/admin/documents', label: 'Company documents' }] : [{ to: '/candidate', label: 'My account' }])
 async function signOut() {
   if (signingOut.value) return
   signingOut.value = true
@@ -33,7 +33,7 @@ async function signOut() {
   <div class="layout" :class="{ 'guest-layout': !user }">
     <aside v-if="user" class="sidebar">
       <RouterLink :to="home" class="brand"><span class="brand-mark">N</span><span>NiyogAyna</span></RouterLink>
-      <p class="tagline">From CV to hiring decision</p>
+      <p class="tagline">Recruitment workspace</p>
       <nav aria-label="Main navigation">
         <RouterLink v-for="link in links" :key="link.to" :to="link.to" class="nav-link" exact-active-class="active">{{ link.label }}</RouterLink>
       </nav>

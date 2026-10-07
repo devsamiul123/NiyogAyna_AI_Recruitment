@@ -1,0 +1,357 @@
+{
+  "project_name": "NiyogAyna: Agentic AI From Job Creation to Hiring Decision",
+  "modules": [
+    {
+      "module": "1 Application Setup & User Access",
+      "features": [
+        {
+          "feature": "1.1 Project foundation",
+          "tasks": [
+            "tasks[5]{name,hours}:",
+            "1.1.1 Choose product name and positioning (P1.1),1",
+            "1.1.2 Record questions and assumptions (P1.2),1",
+            "1.1.3 Record estimates, order, dependencies and done rules (P1.3),1",
+            "1.1.4 Draw architecture and list risks (P1.4, P1.5),1",
+            "1.1.5 Create repo, README skeleton and .gitignore (P1.6),1"
+          ]
+        },
+        {
+          "feature": "1.2 Application foundation",
+          "tasks": [
+            "tasks[4]{name,hours}:",
+            "1.2.1 Create FastAPI routes and data models,2.5",
+            "1.2.2 Create web pages and connect the API,2.5",
+            "1.2.3 Create tables for jobs, candidates and interviews (N26),2.5",
+            "1.2.4 Run services with Docker Compose (D1, D3),1.5"
+          ]
+        },
+        {
+          "feature": "1.3 Login and access",
+          "tasks": [
+            "tasks[3]{name,hours}:",
+            "1.3.1 Add login and logout,1.5",
+            "1.3.2 Add interviewer and candidate roles (N9),1",
+            "1.3.3 Block candidate access to scores and reports (N9),1.5"
+          ]
+        },
+        {
+          "feature": "1.4 AI workflow and job status",
+          "tasks": [
+            "tasks[3]{name,hours}:",
+            "1.4.1 Build LangGraph flows with shared state,2.5",
+            "1.4.2 Run long AI work in the background (N4),1.5",
+            "1.4.3 Show progress, errors and retries (N4, N6),1.5"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "2 Pre-Interview",
+      "features": [
+        {
+          "feature": "2.1 Admin company documents",
+          "tasks": [
+            "tasks[5]{name,hours}:",
+            "2.1.1 Define document ownership and admin permissions,1.5",
+            "2.1.2 Upload and validate company PDF/DOCX files,2",
+            "2.1.3 Extract text and report processing errors,2.5",
+            "2.1.4 Index documents with sources and scoped retrieval,3",
+            "2.1.5 Delete documents, files and indexed chunks,2"
+          ]
+        },
+        {
+          "feature": "2.2 Job description generation with RAG",
+          "tasks": [
+            "tasks[6]{name,hours}:",
+            "2.2.1 Define validated job sections (F1),2",
+            "2.2.2 Create owned drafts with requirements and model selection,2",
+            "2.2.3 Retrieve company information with source evidence,2",
+            "2.2.4 Generate job sections with async LangGraph,3",
+            "2.2.5 Validate LLM output and handle errors and retries,2",
+            "2.2.6 Save sections, sources, model and status,1.5"
+          ]
+        },
+        {
+          "feature": "2.3 Job dashboard and editing",
+          "tasks": [
+            "tasks[6]{name,hours}:",
+            "2.3.1 List owned jobs with generation status,1.5",
+            "2.3.2 Show job sections in separate input fields,2",
+            "2.3.3 Edit and validate owned job sections (F1),2",
+            "2.3.4 Revise descriptions with prompts and model selection,2.5",
+            "2.3.5 Preview and accept revisions while preserving edits,2",
+            "2.3.6 Set score weights and approve publication (F2),1.5"
+          ]
+        },
+        {
+          "feature": "2.4 CV upload and parsing (F1)",
+          "tasks": [
+            "tasks[4]{name,hours}:",
+            "2.4.1 Define private CV storage and upload validation (N8),1.5",
+            "2.4.2 Upload PDF CVs to owned jobs,1.5",
+            "2.4.3 Extract CV text and report progress and failures,2.5",
+            "2.4.4 Reuse CV upload and parsing for candidate applications,1.5"
+          ]
+        },
+        {
+          "feature": "2.5 Candidate applications",
+          "tasks": [
+            "tasks[5]{name,hours}:",
+            "2.5.1 Create public application links and job status pages,2",
+            "2.5.2 Preserve selected job through login and registration,2",
+            "2.5.3 Create unique account-linked applications for open jobs,2",
+            "2.5.4 Upload application CVs with reusable validation and parsing,2",
+            "2.5.5 Show own submission and status without scores (N9),1.5"
+          ]
+        },
+        {
+          "feature": "2.6 External job publishing",
+          "tasks": [
+            "tasks[5]{name,hours}:",
+            "2.6.1 Configure posting API and map approved job fields,2",
+            "2.6.2 Copy approved descriptions and application links,1",
+            "2.6.3 Publish approved jobs and links asynchronously,3",
+            "2.6.4 Show posting status and prevent retry duplicates,2",
+            "2.6.5 Save posting URLs and flag outdated descriptions,1.5"
+          ]
+        },
+        {
+          "feature": "2.7 Candidate profile (F1)",
+          "tasks": [
+            "tasks[3]{name,hours}:",
+            "2.7.1 Extract CV contact, education, experience and skills,2.5",
+            "2.7.2 Extract certifications and projects,1.5",
+            "2.7.3 Save job-linked profiles with CV evidence,1.5"
+          ]
+        },
+        {
+          "feature": "2.8 Semantic matching (F1)",
+          "tasks": [
+            "tasks[2]{name,hours}:",
+            "2.8.1 Match CV details to approved job requirements,2.5",
+            "2.8.2 Show requirement coverage with CV evidence,1.5"
+          ]
+        },
+        {
+          "feature": "2.9 Candidate scoring (F1, F2)",
+          "tasks": [
+            "tasks[4]{name,hours}:",
+            "2.9.1 Score skills, experience and qualifications from evidence,1.5",
+            "2.9.2 Apply job weights and show score breakdown,1.5",
+            "2.9.3 Explain and save scores with job versions and evidence,1.5",
+            "2.9.4 Rank candidates by comparable scores within a job,1.5"
+          ]
+        },
+        {
+          "feature": "2.10 Admin LangGraph diagrams",
+          "tasks": [
+            "tasks[4]{name,hours}:",
+            "2.10.1 Register LangGraph definitions and versions,1.5",
+            "2.10.2 Render graph images without workflows or runtime data,2",
+            "2.10.3 List, generate, preview and download admin diagrams,2",
+            "2.10.4 Restrict diagram access and handle rendering and new graphs,1.5"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "3 During-Interview",
+      "features": [
+        {
+          "feature": "3.1 Interview sessions (F3)",
+          "tasks": [
+            "tasks[3]{name,hours}:",
+            "3.1.1 Create session for a candidate and job,1.5",
+            "3.1.2 Let both participants join,1.5",
+            "3.1.3 Start, end and save session details,1.5"
+          ]
+        },
+        {
+          "feature": "3.2 Video and audio call (F3)",
+          "tasks": [
+            "tasks[3]{name,hours}:",
+            "3.2.1 Connect both participants video and audio,3",
+            "3.2.2 Add mute, camera and end controls,1.5",
+            "3.2.3 Show device errors and reconnect,1.5"
+          ]
+        },
+        {
+          "feature": "3.3 Live transcript (F4)",
+          "tasks": [
+            "tasks[3]{name,hours}:",
+            "3.3.1 Capture and transcribe both speakers,3",
+            "3.3.2 Label speakers and timestamp each turn,2.5",
+            "3.3.3 Save and reopen transcript,1.5"
+          ]
+        },
+        {
+          "feature": "3.4 Candidate identity and profile [Optional] (F7)",
+          "tasks": [
+            "tasks[3]{name,hours}:",
+            "3.4.1 Get consent and match face or voice (N17),2.5",
+            "3.4.2 Show match confidence or unknown state,1.5",
+            "3.4.3 Show matched profile in the call,1.5"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "4 Post-Interview Analysis",
+      "features": [
+        {
+          "feature": "4.1 Question and answer analysis (F5)",
+          "tasks": [
+            "tasks[4]{name,hours}:",
+            "4.1.1 Group questions, answers and follow-ups,2.5",
+            "4.1.2 Check relevance, accuracy, completeness and clarity,3",
+            "4.1.3 Link each evaluation to transcript evidence,1.5",
+            "4.1.4 Show unexplored job needs,1.5"
+          ]
+        },
+        {
+          "feature": "4.2 CV claim verification [Optional] (F8)",
+          "tasks": [
+            "tasks[2]{name,hours}:",
+            "4.2.1 Compare CV claims with interview statements,2",
+            "4.2.2 Separate contradiction, unsupported and undiscussed flags,1.5"
+          ]
+        },
+        {
+          "feature": "4.3 Interview scoring [Optional] (F9)",
+          "tasks": [
+            "tasks[2]{name,hours}:",
+            "4.3.1 Score technical skill, communication and problem solving,2",
+            "4.3.2 Show all dimensions with transcript evidence,1.5"
+          ]
+        },
+        {
+          "feature": "4.4 Interview quality [Optional] (F10)",
+          "tasks": [
+            "tasks[2]{name,hours}:",
+            "4.4.1 Check question value, coverage and speaking balance,2",
+            "4.4.2 Suggest improvements for the next interview,1.5"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "5 Assessment & Reporting",
+      "features": [
+        {
+          "feature": "5.1 Candidate assessment (F6)",
+          "tasks": [
+            "tasks[3]{name,hours}:",
+            "5.1.1 Combine CV and interview results,2.5",
+            "5.1.2 Show suitability, strengths and gaps,1.5",
+            "5.1.3 Save findings with evidence links,1.5"
+          ]
+        },
+        {
+          "feature": "5.2 Candidate comparison (F6)",
+          "tasks": [
+            "tasks[2]{name,hours}:",
+            "5.2.1 Select candidates from the same job,1",
+            "5.2.2 Compare scores, strengths and job coverage,1.5"
+          ]
+        },
+        {
+          "feature": "5.3 Reports (F6)",
+          "tasks": [
+            "tasks[2]{name,hours}:",
+            "5.3.1 Build candidate report with evidence,1.5",
+            "5.3.2 Print or export one readable format,1.5"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "6 Data Protection & Delivery",
+      "features": [
+        {
+          "feature": "6.1 Candidate data and privacy",
+          "tasks": [
+            "tasks[4]{name,hours}:",
+            "6.1.1 Use sample or synthetic data (N13),1",
+            "6.1.2 Delete candidate and linked records (N19),1.5",
+            "6.1.3 Remove temporary media (N16),1",
+            "6.1.4 Keep data and secrets out of repo and logs (N14, N22),1"
+          ]
+        },
+        {
+          "feature": "6.2 Security and reliability",
+          "tasks": [
+            "tasks[4]{name,hours}:",
+            "6.2.1 Load secrets from env and add .env.example (N7, D4),0.5",
+            "6.2.2 Validate API input and return safe errors (N8, N12),1.5",
+            "6.2.3 Use job-related data for scoring (N20),0.5",
+            "6.2.4 Pin dependencies and keep data after restarts (N11, N26),0.5"
+          ]
+        },
+        {
+          "feature": "6.3 Innovation feature [Required] (F11)",
+          "tasks": [
+            "tasks[4]{name,hours}:",
+            "6.3.1 Define one original feature with input and output (C1, C2),0.5",
+            "6.3.2 Build its API and workflow link (C5, C6),1.5",
+            "6.3.3 Build its screen and live result (C5, C8),1.5",
+            "6.3.4 Write 300–500-word rationale (C3, P2.4),0.5"
+          ]
+        },
+        {
+          "feature": "6.4 End-to-end verification",
+          "tasks": [
+            "tasks[4]{name,hours}:",
+            "6.4.1 Process 20 CVs and record runtime (N1),1.5",
+            "6.4.2 Run call with CV work in background (N5),0.5",
+            "6.4.3 Check failures, roles, deletion and restart,1.5",
+            "6.4.4 Verify clean one-command Docker startup (D2, D6),0.5"
+          ]
+        },
+        {
+          "feature": "6.5 Documentation and submission",
+          "tasks": [
+            "tasks[5]{name,hours}:",
+            "6.5.1 Finish README with setup, usage and limits (G2, P2.3),1.5",
+            "6.5.2 Save final architecture under docs (P2.6),0.5",
+            "6.5.3 Update planned versus actual WBS (P2.5),0.5",
+            "6.5.4 Add privacy note and demo slides (P2.7, P2.9),0.5",
+            "6.5.5 Tag release and present system (G8, P2.8),0.5"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "7 Risk Analysis",
+      "features": [
+        {
+          "feature": "7.1 Project development risk assessment and mitigation",
+          "tasks": [
+            "tasks[8]{name,hours}:",
+            "7.1.1 Assess provider availability and quota risks in 1.4.2 background AI work,1",
+            "7.1.2 Assess authorization and record ownership risks in 1.3.2 user roles and 2.5.3 account-linked applications,1",
+            "7.1.3 Assess CV parsing and candidate extraction accuracy risks in 2.4.3 CV text extraction and 2.7.1 candidate profile extraction,1",
+            "7.1.4 Assess matching consistency and scoring bias risks in 2.8.1 semantic matching and 2.9.1 evidence-based scoring,1",
+            "7.1.5 Assess connectivity and device risks in 3.2.1 video and audio calls,1",
+            "7.1.6 Assess transcription and speaker attribution risks in 3.3.1 transcription and 3.3.2 speaker labels,1",
+            "7.1.7 Assess incomplete cleanup and secret exposure risks in 6.1.2 linked-record deletion and 6.1.4 data and secret protection,1",
+            "7.1.8 Assess environment and expanded delivery schedule risks in 6.4.4 Docker startup and 6.5.3 planned versus actual WBS,1"
+          ]
+        },
+        {
+          "feature": "7.2 Pre-Interview workflow risk assessment and mitigation",
+          "tasks": [
+            "tasks[8]{name,hours}:",
+            "7.2.1 Assess malicious or unreadable document risks in 2.1.2 admin document upload and 2.1.3 text extraction,1",
+            "7.2.2 Assess confidential data leakage and document prompt injection risks in 2.1.4 scoped indexing and 2.2.3 company information retrieval,1",
+            "7.2.3 Assess stale index and deleted-source evidence risks in 2.1.5 document deletion and 2.2.6 saved source references,1",
+            "7.2.4 Assess unsupported claims and incompatible structured output across models in 2.2.4 generation and 2.2.5 schema validation,1",
+            "7.2.5 Assess lost edits and outdated approvals or scores in 2.3.4 prompted revision, 2.3.5 revision acceptance and 2.9.3 versioned scores,1",
+            "7.2.6 Assess posting API restrictions and duplicate or outdated publication risks in 2.6.1 API configuration, 2.6.4 publication retries and 2.6.5 outdated posting flags,1",
+            "7.2.7 Assess lost job context and unauthorized CV access risks in 2.5.2 login return handling and 2.5.4 application CV upload,1",
+            "7.2.8 Assess diagram rendering dependencies and sensitive data exposure risks in 2.10.2 graph image generation and 2.10.4 admin-only access,1"
+          ]
+        }
+      ]
+    }
+  ]
+}

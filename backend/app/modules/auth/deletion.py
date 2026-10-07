@@ -1,10 +1,11 @@
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, or_, select, update
 from app.core.logging import log_event
 from app.modules.ai.models import AIJob, AIJobEvent
 from app.modules.auth.models import AuthSession, User
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
 from app.modules.jobs.models import Job
+from app.modules.documents.models import CompanyDocument
 
 def delete_account(db, user):
     db.scalar(select(User).where(User.id == user.id).with_for_update())
@@ -17,6 +18,7 @@ def delete_account(db, user):
     db.execute(delete(AIJobEvent).where(AIJobEvent.job_id.in_(ai_ids)))
     db.execute(delete(AIJob).where(AIJob.owner_id == user.id))
     db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    db.execute(update(CompanyDocument).where(CompanyDocument.uploaded_by == user.id).values(uploaded_by=None))
     role = user.role
     db.delete(user)
     db.commit()

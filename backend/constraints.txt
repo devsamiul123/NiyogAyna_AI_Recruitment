@@ -58,3 +58,6 @@ uuid_utils==0.17.1
 websockets==16.1.1
 xxhash==4.0.1
 zstandard==0.25.0
+pypdf==6.19.0
+defusedxml==0.7.1
+python-multipart==0.0.32

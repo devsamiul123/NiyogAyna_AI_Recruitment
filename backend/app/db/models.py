@@ -1,5 +1,5 @@
 from importlib import import_module
 
 def load_models():
-    for module in ["auth", "jobs", "candidates", "interviews", "ai"]:
+    for module in ["auth", "jobs", "candidates", "interviews", "ai", "documents"]:
         import_module(f"app.modules.{module}.models")

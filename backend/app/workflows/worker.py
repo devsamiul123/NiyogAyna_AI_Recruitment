@@ -13,6 +13,7 @@ from app.integrations.ai import Providers
 from app.modules.ai.models import AIJob, WorkerHeartbeat
 from app.modules.ai.service import record_update
 from app.workflows.graph import build_graph
+from app.modules.documents.worker import DocumentWorker
 
 class JobRemoved(Exception):
     pass
@@ -144,7 +145,10 @@ async def main():
             pass
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10), follow_redirects=False) as client:
-            await Worker(SessionLocal, Providers(client, settings), settings).run(stop)
+            await asyncio.gather(
+                Worker(SessionLocal, Providers(client, settings), settings).run(stop),
+                DocumentWorker(SessionLocal).run(stop),
+            )
     finally:
         engine.dispose()
 

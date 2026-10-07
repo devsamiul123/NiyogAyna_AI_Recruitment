@@ -4,7 +4,7 @@ export async function request(path, options = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
     ...options,
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'NiyogAyna', ...options.headers },
+    headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-Requested-With': 'NiyogAyna', ...options.headers },
     signal: AbortSignal.timeout(15000),
   })
   const data = await response.json().catch(() => null)
