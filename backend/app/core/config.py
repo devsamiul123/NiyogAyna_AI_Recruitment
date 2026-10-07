@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     openrouter_api_key: SecretStr = SecretStr("")
     cloudflare_api_token: SecretStr = SecretStr("")
     cloudflare_account_id: str = Field(default="", pattern=r"^[a-zA-Z0-9]*$")
+    ai_include_legacy_gemini_models: bool = False
     ai_timeout_seconds: int = Field(default=120, ge=5, le=600)
     ai_max_attempts: int = Field(default=3, ge=1, le=5)
     ai_retry_base_seconds: float = Field(default=2, ge=0.1, le=30)

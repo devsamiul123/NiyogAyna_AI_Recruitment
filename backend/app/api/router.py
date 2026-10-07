@@ -4,9 +4,11 @@ from app.modules.auth.dependencies import require_interviewer
 from app.modules.candidates.router import router as candidates_router
 from app.modules.interviews.router import router as interviews_router
 from app.modules.jobs.router import router as jobs_router
+from app.modules.jobs.generation_router import router as generation_router
 from app.modules.ai.router import router as ai_router
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_interviewer)])
+router.include_router(generation_router)
 router.include_router(jobs_router)
 router.include_router(candidates_router)
 router.include_router(interviews_router)

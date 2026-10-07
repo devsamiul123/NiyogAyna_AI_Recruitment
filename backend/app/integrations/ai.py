@@ -1,13 +1,23 @@
 import asyncio
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+import json
 from decimal import Decimal, InvalidOperation
 from email.utils import parsedate_to_datetime
 from time import monotonic, perf_counter
 from urllib.parse import quote
 import httpx
+from fastapi import Depends
+from sqlalchemy.orm import Session, sessionmaker
+from app.db.session import get_db
 from app.core.config import get_settings
 from app.core.logging import log_event
+from app.integrations.model_catalog import collapse_aliases, distinct_models, eligible
+from app.modules.ai.models import UnavailableModel
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 MODEL_ID = re.compile(r"^[a-zA-Z0-9@][a-zA-Z0-9_./:@+-]{0,199}$")
 LABELS = {"ollama": "Ollama (local)", "gemini": "Gemini", "mistral": "Mistral", "groq": "Groq", "openrouter": "OpenRouter (free models)", "cloudflare": "Cloudflare Workers AI"}
@@ -59,10 +69,76 @@ def free_model(model):
     except (InvalidOperation, TypeError):
         return False
 
+async def stream_events(response, ndjson=False):
+    buffer, parts, total, event_size = "", [], 0, 0
+
+    async def lines():
+        nonlocal buffer, total
+        async for chunk in response.aiter_text():
+            total += len(chunk)
+            if total > 2_000_000:
+                raise ProviderError("provider_response", "Provider stream exceeds processing limits")
+            buffer += chunk
+            while "\n" in buffer:
+                line, buffer = buffer.split("\n", 1)
+                if len(line) > 100000:
+                    raise ProviderError("provider_response", "Provider stream event exceeds processing limits")
+                yield line.rstrip("\r")
+            if len(buffer) > 100000:
+                raise ProviderError("provider_response", "Provider stream event exceeds processing limits")
+        if buffer:
+            yield buffer
+
+    async for line in lines():
+        if ndjson:
+            if line.strip():
+                yield line.strip()
+        elif line.startswith("data:"):
+            part = line[5:].lstrip()
+            event_size += len(part)
+            if event_size > 100000:
+                raise ProviderError("provider_response", "Provider stream event exceeds processing limits")
+            parts.append(part)
+        elif not line.strip() and parts:
+            yield "\n".join(parts)
+            parts, event_size = [], 0
+        elif line.startswith("{") and not parts:
+            yield line
+    if parts:
+        yield "\n".join(parts)
+
 class Providers:
-    def __init__(self, client, settings=None):
+    def __init__(self, client, settings=None, sessions=None):
         self.client, self.settings = client, settings or get_settings()
         self.cache = {}
+        self.sessions = sessions
+        self.unavailable = {}
+
+    def credential_scope(self, provider):
+        base, headers = configuration(self.settings, provider)
+        return sha256((base + json.dumps(headers, sort_keys=True)).encode()).hexdigest()
+
+    def blocked_models(self, provider):
+        blocked = {model for (name, model), expires in self.unavailable.items() if name == provider and expires > monotonic()}
+        if self.sessions:
+            with self.sessions() as db:
+                blocked.update(db.scalars(select(UnavailableModel.model).where(
+                    UnavailableModel.credential_scope == self.credential_scope(provider), UnavailableModel.provider == provider,
+                    UnavailableModel.expires_at > datetime.now(timezone.utc),
+                )))
+        return blocked
+
+    def block_model(self, provider, model):
+        self.unavailable[provider, model] = monotonic() + 1800
+        self.cache.pop(provider, None)
+        if self.sessions:
+            with self.sessions() as db:
+                key = self.credential_scope(provider), provider, model
+                insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+                expires = datetime.now(timezone.utc) + timedelta(minutes=30)
+                statement = insert(UnavailableModel).values(credential_scope=key[0], provider=provider, model=model, expires_at=expires)
+                db.execute(statement.on_conflict_do_update(index_elements=["credential_scope", "provider", "model"], set_={"expires_at": expires}))
+                db.commit()
 
     async def request(self, provider, method, path, **options):
         base, headers = configuration(self.settings, provider)
@@ -104,40 +180,57 @@ class Providers:
     async def load_models(self, provider, refresh=False):
         cached = self.cache.get(provider)
         if cached and not refresh and monotonic() - cached[0] < 300:
-            return cached[1]
+            blocked = await asyncio.to_thread(self.blocked_models, provider)
+            return [item for item in cached[1] if item["id"] not in blocked]
         models = []
         if provider == "ollama":
             data = await self.request(provider, "GET", "/api/tags", timeout=10)
-            models = [{"id": item.get("name"), "label": item.get("name")} for item in data.get("models", [])
-                      if not item.get("remote_host") and not item.get("remote_model") and not item.get("name", "").endswith(("-cloud", ":cloud"))]
+            semaphore = asyncio.Semaphore(4)
+            async def local_model(item):
+                name = item.get("name", "")
+                if not MODEL_ID.fullmatch(name) or item.get("remote_host") or item.get("remote_model") or name.endswith(("-cloud", ":cloud")) or not eligible(provider, item, self.settings):
+                    return None
+                async with semaphore:
+                    try:
+                        metadata = await self.request(provider, "POST", "/api/show", json={"model": name}, timeout=5)
+                    except ProviderError:
+                        return None
+                if "completion" not in metadata.get("capabilities", []):
+                    return None
+                return {"id": name, "label": name}
+            models = [item for item in await asyncio.gather(*(local_model(item) for item in data.get("models", [])[:100])) if item]
         elif provider == "gemini":
             token = ""
             for _ in range(10):
                 data = await self.request(provider, "GET", "/models", params={"pageSize": 1000, "pageToken": token}, timeout=10)
                 models.extend({"id": item.get("name", "").removeprefix("models/"), "label": item.get("displayName", item.get("name"))}
-                              for item in data.get("models", []) if "generateContent" in item.get("supportedGenerationMethods", []))
+                              for item in data.get("models", []) if eligible(provider, item, self.settings))
                 token = data.get("nextPageToken")
                 if not token:
                     break
         elif provider == "cloudflare":
             for page in range(1, 11):
-                data = await self.request(provider, "GET", "/models/search", params={"task": "Text Generation", "page": page, "per_page": 100}, timeout=10)
+                data = await self.request(provider, "GET", "/models/search", params={"task": "Text Generation", "hide_experimental": "true", "include_deprecated": "false", "page": page, "per_page": 100}, timeout=10)
                 items = data.get("result", [])
-                models.extend({"id": item.get("name"), "label": item.get("name")} for item in items)
+                models.extend({"id": item.get("name"), "label": item.get("name")} for item in items if eligible(provider, item, self.settings))
                 if len(items) < 100:
                     break
         else:
             data = await self.request(provider, "GET", "/models", timeout=10)
-            for item in data.get("data", []):
+            cards = [item for item in data.get("data", []) if isinstance(item.get("id"), str) and MODEL_ID.fullmatch(item["id"]) and eligible(provider, item, self.settings)]
+            if provider == "mistral":
+                cards = collapse_aliases(cards)
+            for item in cards:
                 model = item.get("id", "")
-                if provider == "openrouter" and (not free_model(item) or "text" not in item.get("architecture", {}).get("output_modalities", ["text"])):
+                if not eligible(provider, item, self.settings):
                     continue
-                if provider == "mistral" and not item.get("capabilities", {}).get("completion_chat", True):
+                if provider == "openrouter" and (not free_model(item) or "text" not in item.get("architecture", {}).get("output_modalities", [])):
                     continue
                 if provider == "groq" and (not item.get("active", True) or any(word in model.lower() for word in ["whisper", "tts", "embedding"])):
                     continue
                 models.append({"id": model, "label": item.get("name", model)})
-        result = sorted({item["id"]: item for item in models if isinstance(item.get("id"), str) and MODEL_ID.fullmatch(item["id"])}.values(), key=lambda item: item["id"])
+        blocked = await asyncio.to_thread(self.blocked_models, provider)
+        result = distinct_models([item for item in models if isinstance(item.get("id"), str) and MODEL_ID.fullmatch(item["id"]) and item["id"] not in blocked])
         self.cache[provider] = (monotonic(), result)
         log_event("AI_MODEL", "models_loaded", provider=provider, count=len(result))
         return result
@@ -172,7 +265,77 @@ class Providers:
             raise ProviderError("provider_response", "Provider did not return a usable text response")
         return result
 
-async def get_providers():
+    async def stream_text(self, provider, model, prompt, max_tokens=4096, schema=None):
+        if model not in {item["id"] for item in await self.models(provider)}:
+            raise ProviderError("model_unavailable", "Selected model is unavailable; refresh and choose another model")
+        base, headers = configuration(self.settings, provider)
+        if provider == "ollama":
+            path = "/api/generate"
+            payload = {"model": model, "prompt": prompt, "stream": True, "format": schema or "json", "options": {"num_predict": max_tokens, "temperature": 0.2}}
+        elif provider == "gemini":
+            path = f"/models/{quote(model, safe='')}:streamGenerateContent?alt=sse"
+            payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": max_tokens, "responseMimeType": "application/json", "temperature": 0.2}}
+        elif provider == "cloudflare":
+            path = f"/run/{quote(model, safe='/@')}"
+            payload = {"prompt": prompt, "max_tokens": max_tokens, "stream": True}
+        else:
+            path = "/chat/completions"
+            payload = {"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens, "stream": True}
+        total = 0
+        try:
+            async with self.client.stream("POST", base + path, headers=headers, json=payload) as response:
+                if response.status_code >= 400:
+                    body = (await response.aread())[:20000].decode(errors="replace").casefold()
+                    unavailable = response.status_code == 404 or response.status_code == 400 and "model" in body and any(word in body for word in ["not found", "not supported", "decommission", "retired", "does not support"])
+                    if unavailable:
+                        await asyncio.to_thread(self.block_model, provider, model)
+                        raise ProviderError("model_unavailable", "Provider rejected this model; choose another model (hidden for 30 minutes)")
+                    delay = retry_delay(response.headers.get("Retry-After"))
+                    retryable = response.status_code in {408, 429, 500, 502, 503, 504} and delay <= self.settings.ai_retry_max_seconds
+                    code = "rate_limit" if response.status_code == 429 else "provider_auth" if response.status_code in {401, 403} else "provider_http"
+                    raise ProviderError(code, "Provider rejected the generation request", retryable, delay)
+                async for content in stream_events(response, ndjson=provider == "ollama"):
+                    if content == "[DONE]":
+                        break
+                    try:
+                        data = json.loads(content)
+                        if data.get("error") or data.get("success") is False:
+                            raise ProviderError("provider_response", "Provider interrupted generation", True)
+                        if provider == "ollama":
+                            text = data.get("response", "")
+                            finished = data.get("done_reason")
+                        elif provider == "gemini":
+                            candidates = data.get("candidates", [])
+                            candidate = candidates[0] if candidates else {}
+                            text = "".join(part.get("text", "") for part in candidate.get("content", {}).get("parts", []) if not part.get("thought"))
+                            finished = candidate.get("finishReason")
+                        elif provider == "cloudflare":
+                            text = data.get("response", data.get("result", {}).get("response", ""))
+                            finished = None
+                        else:
+                            choices = data.get("choices", [])
+                            choice = choices[0] if choices else {}
+                            text = choice.get("delta", {}).get("content") or ""
+                            if isinstance(text, list):
+                                text = "".join(part.get("text", "") for part in text if isinstance(part, dict))
+                            finished = choice.get("finish_reason")
+                        if finished in {"length", "MAX_TOKENS"}:
+                            raise ProviderError("response_truncated", "Model output exceeded its limit; retry with a shorter description", True)
+                        if not isinstance(text, str):
+                            raise ValueError()
+                        total += len(text)
+                        if total > 50000:
+                            raise ProviderError("provider_response", "Model output exceeds the structured job limit")
+                        if text:
+                            yield text
+                    except (ValueError, KeyError, TypeError, AttributeError, IndexError):
+                        raise ProviderError("provider_response", "Provider returned an invalid stream") from None
+        except httpx.TimeoutException:
+            raise ProviderError("timeout", "Provider response timed out", True) from None
+        except httpx.RequestError:
+            raise ProviderError("connection", "Provider connection was interrupted", True) from None
+
+async def get_providers(db: Session = Depends(get_db)):
     settings = get_settings()
     async with httpx.AsyncClient(timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10), follow_redirects=False) as client:
-        yield Providers(client, settings)
+        yield Providers(client, settings, sessionmaker(bind=db.get_bind(), expire_on_commit=False))

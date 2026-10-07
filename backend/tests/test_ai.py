@@ -49,11 +49,13 @@ def test_provider_catalog_and_generation(provider):
     extra_models = []
     def respond(request):
         calls.append(request)
+        if request.url.path == "/api/show":
+            return httpx.Response(200, json={"capabilities": ["completion"]})
         if request.method == "GET":
             data = {"ollama": {"models": [{"name": "sample-model"}, {"name": "sample-cloud:cloud", "remote_host": "https://ollama.com"}, *extra_models]}, "gemini": {"models": [{"name": "models/sample-model", "supportedGenerationMethods": ["generateContent"]}]},
-                    "cloudflare": {"success": True, "result": [{"name": "@cf/sample-model"}]},
-                    "openrouter": {"data": [{"id": "sample-model:free", "pricing": {"prompt": "0", "completion": "0"}}, {"id": "paid-model", "pricing": {"prompt": "1", "completion": "1"}}]}}
-            return httpx.Response(200, json=data.get(provider, {"data": [{"id": "sample-model"}]}))
+                    "cloudflare": {"success": True, "result": [{"name": "@cf/sample-model", "task": {"name": "Text Generation"}}]},
+                    "openrouter": {"data": [{"id": "sample-model:free", "architecture": {"output_modalities": ["text"], "input_modalities": ["text"]}, "pricing": {"prompt": "0", "completion": "0"}}, {"id": "paid-model", "pricing": {"prompt": "1", "completion": "1"}}]}}
+            return httpx.Response(200, json=data.get(provider, {"data": [{"id": "sample-model", "capabilities": {"completion_chat": True}}]}))
         payload = json.loads(request.content)
         assert "max_tokens" in payload or "generationConfig" in payload or "options" in payload
         data = {"ollama": {"response": "answer"}, "gemini": {"candidates": [{"content": {"parts": [{"text": "answer"}]}}]}, "cloudflare": {"success": True, "result": {"response": "answer"}}}
@@ -64,7 +66,7 @@ def test_provider_catalog_and_generation(provider):
             models = await providers.models(provider)
             assert len(models) == 1
             assert await providers.generate(provider, models[0]["id"], "sample prompt") == "answer"
-            assert len(calls) == 2
+            assert len(calls) == (3 if provider == "ollama" else 2)
             if provider == "gemini":
                 assert calls[-1].headers["x-goog-api-key"] == "private-key"
                 assert "private-key" not in str(calls[-1].url)
@@ -75,7 +77,7 @@ def test_provider_catalog_and_generation(provider):
             if provider == "ollama":
                 extra_models.append({"name": "new-model"})
                 assert await providers.generate(provider, "new-model", "prompt") == "answer"
-                assert len(calls) == 4
+                assert len(calls) == 7
     asyncio.run(check())
 
 @pytest.mark.parametrize("status,code,retryable", [(401, "provider_auth", False), (403, "provider_auth", False), (400, "provider_http", False), (429, "rate_limit", True), (503, "provider_http", True)])

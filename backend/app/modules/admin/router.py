@@ -44,6 +44,8 @@ def assign_job(job_id: UUID, payload: JobOwnerUpdate, db: Database):
     job = db.get(Job, job_id)
     if not job:
         raise HTTPException(404, "Job not found")
+    if job.generation_status in {"queued", "running", "retry_wait"}:
+        raise HTTPException(409, "Wait for generation to finish before changing the job owner")
     if payload.owner_id:
         account = db.get(User, payload.owner_id)
         if not account or account.role != "interviewer":

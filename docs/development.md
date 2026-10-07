@@ -31,6 +31,7 @@ From `backend`:
 ```bash
 python -m pytest -q
 python -m pytest tests/test_documents.py -q
+python -m pytest tests/test_job_generation.py tests/test_model_catalog.py -q
 python -m pip check
 ```
 
@@ -53,6 +54,16 @@ python tests/manual_ollama_check.py --model qwen2.5:0.5b
 ```
 
 This uses a temporary database, the real graph, and a separate worker. It does not modify application accounts.
+
+For a real structured job check with an installed local model, run `python tests/manual_job_check.py --model llama3.2:latest` from `backend`. It uses synthetic company policies, a temporary database and a separate worker that exits after one job, then cleans up. The check requires all four policy-provided job details to survive generation. Model capability/schema quality may differ; failures return a nonzero exit code.
+
+## Job generation
+
+Open **Jobs**, provide a title and role requirements, choose ready company documents (or search all), select a provider/model, and generate a draft. Click a job title to open structured sections, company references, progress and generation metadata. `/ai` redirects to Jobs. Apply migration 0007 and restart both API and worker; Compose startup applies it automatically.
+
+`POST /api/v1/jobs/generate` returns 202. Owner-scoped `/jobs/{id}/detail`, `/generation`, `/events` and `/retry` expose the saved draft or processing state. Lists return summaries, not full descriptions. Existing manual record APIs remain; the basic PATCH editor rejects generated jobs to preserve version consistency. Future structured editing/revisions belong to Feature 2.3.
+
+Generation uses only the submitted request and retrieved private company excerpts; it does not search the web. Retrieval covers the role and company job-detail policies. Non-null details must quote the request or cited evidence; the prompt gives explicit request values precedence. Unambiguous colon-labeled request values and explicit default/current-role policies cannot be omitted; conflicting policies are left for review. Native Ollama schemas also constrain these recognized values. Generation normally uses one call for all sections. Strict validation and citation checks can trigger bounded repair; no partial output becomes a saved job. Provider streams update real received-character counts, while the percentage remains stage-based. See [model discovery and progress](model-discovery.md) for catalogs, legacy Gemini access and provider limits.
 
 ## Company document behavior
 

@@ -11,6 +11,9 @@ class AIJob(Record, Base):
         CheckConstraint("progress >= 0 AND progress <= 100", name="ai_job_progress"),
     )
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    workflow: Mapped[str] = mapped_column(String(30), default="text")
+    target_job_id: Mapped[UUID | None] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    output_chars: Mapped[int] = mapped_column(Integer, default=0)
     provider: Mapped[str] = mapped_column(String(20))
     model: Mapped[str] = mapped_column(String(200))
     prompt: Mapped[str] = mapped_column(Text)
@@ -38,3 +41,11 @@ class WorkerHeartbeat(Base):
     __tablename__ = "worker_heartbeats"
     name: Mapped[str] = mapped_column(String(30), primary_key=True)
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class UnavailableModel(Base):
+    __tablename__ = "unavailable_models"
+    credential_scope: Mapped[str] = mapped_column(String(64), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(20), primary_key=True)
+    model: Mapped[str] = mapped_column(String(200), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -16,6 +16,9 @@ class AIJobRead(BaseModel):
     id: UUID
     provider: Provider
     model: str
+    workflow: str
+    target_job_id: UUID | None
+    output_chars: int
     status: str
     stage: str
     progress: int

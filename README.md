@@ -9,9 +9,9 @@ Built with **Vue 3**, **FastAPI**, **LangGraph**, and **PostgreSQL**. Docker Com
 - Role-based access for administrators, interviewers, and candidates.
 - Account management and basic job, candidate, and interview records.
 - Admin company document library: PDF/DOCX upload, background processing, source-linked search, and deletion.
-- Interviewer AI workspace with model selection, progress, and retries.
+- Unified Jobs workspace: source-backed structured drafts, model selection, live workflow activity, and click-through details.
 
-Structured job generation, CV screening, video interviews, scoring, and reports are planned. See [implementation progress](docs/progress.md) for exact scope.
+Structured editing/revisions, CV screening, video interviews, scoring, and reports are planned. See [implementation progress](docs/progress.md) for exact scope.
 
 ## Quick start
 
@@ -37,12 +37,12 @@ Open the [application](http://localhost:8080) or [API documentation](http://loca
 | Role | Workspace |
 | --- | --- |
 | Administrator | Manage staff/accounts and account links. Open **Company documents** to upload, search, retry, or delete company files. |
-| Interviewer | Manage job/candidate/interview records, edit owned jobs, and use the AI workspace. |
+| Interviewer | Create source-backed drafts in **Jobs**, open job details, and manage candidate/interview records. Basic manual jobs retain their editor. |
 | Candidate | Register publicly and manage your own profile. Job applications and interview participation are planned. |
 
-Company documents support files up to **10 MB**. Scanned PDFs need OCR, which is not included. Search uses local keyword matching with page/paragraph references; document text is not automatically sent to an AI provider.
+Company documents support files up to **10 MB**. Scanned PDFs need OCR, which is not included. Search uses local keyword matching with page/paragraph references. Job generation sends the requirements and retrieved excerpts to the selected provider; ordinary document processing stays local.
 
-For AI requests, configure provider credentials in `.env`, or run Ollama locally with an installed model. Docker uses `http://host.docker.internal:11434`; local development uses `http://localhost:11434`.
+For job generation, configure provider credentials in `.env`, or run Ollama locally with an installed model. Docker uses `http://host.docker.internal:11434`; local development uses `http://localhost:11434`.
 
 ## Development
 
@@ -69,4 +69,4 @@ Keep secrets out of Git. Exposed deployments require HTTPS and `SESSION_COOKIE_S
 
 ## Project documentation
 
-[Design and limits](docs/foundation.md) · [Progress](docs/progress.md) · [Work breakdown](docs/wbs.json) · [Development](docs/development.md)
+[Design and limits](docs/foundation.md) · [Progress](docs/progress.md) · [Work breakdown](docs/wbs.json) · [Development](docs/development.md) · [Model discovery](docs/model-discovery.md)

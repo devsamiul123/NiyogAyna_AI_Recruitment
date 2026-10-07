@@ -72,6 +72,6 @@ def retry(job_id: UUID, user: CurrentUser, db: Database):
     if changed.rowcount != 1:
         raise HTTPException(409, "AI job is already being retried")
     record_update(db, job, "Retry requested", status="queued", stage="queued", progress=0, attempts=0,
-                  result=None, error_code=None, error_message=None, next_retry_at=None, max_attempts=get_settings().ai_max_attempts)
+                  result=None, output_chars=0, error_code=None, error_message=None, next_retry_at=None, max_attempts=get_settings().ai_max_attempts)
     db.refresh(job)
     return job

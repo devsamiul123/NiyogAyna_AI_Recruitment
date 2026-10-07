@@ -11,9 +11,19 @@ class JobCreate(BaseModel):
     description: str = Field(min_length=1, max_length=10000)
 
 
-class JobRead(JobCreate):
+class JobSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    title: str
+    generation_status: str
+    generation_stage: str
+    generation_progress: int
+    generation_error: str | None
+    current_version: int
     id: UUID
     owner_id: UUID | None
     created_at: datetime
+
+
+class JobRead(JobSummary):
+    description: str

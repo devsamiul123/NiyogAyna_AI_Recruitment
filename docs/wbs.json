@@ -84,35 +84,35 @@
           ]
         },
         {
-          "feature": "2.4 CV upload and parsing (F1)",
+          "feature": "2.4 Candidate applications",
+          "tasks": [
+            "tasks[5]{name,hours}:",
+            "2.4.1 Create public application links and job status pages,2",
+            "2.4.2 Preserve selected job through login and registration,2",
+            "2.4.3 Create unique account-linked applications for open jobs,2",
+            "2.4.4 Upload application CVs with reusable validation and parsing,2",
+            "2.4.5 Show own submission and status without scores (N9),1.5"
+          ]
+        },
+        {
+          "feature": "2.5 External job publishing",
+          "tasks": [
+            "tasks[5]{name,hours}:",
+            "2.5.1 Configure posting API and map approved job fields,2",
+            "2.5.2 Copy approved descriptions and application links,1",
+            "2.5.3 Publish approved jobs and links asynchronously,3",
+            "2.5.4 Show posting status and prevent retry duplicates,2",
+            "2.5.5 Save posting URLs and flag outdated descriptions,1.5"
+          ]
+        },
+        {
+          "feature": "2.6 CV upload and parsing (F1)",
           "tasks": [
             "tasks[4]{name,hours}:",
-            "2.4.1 Define private CV storage and upload validation (N8),1.5",
-            "2.4.2 Upload PDF CVs to owned jobs,1.5",
-            "2.4.3 Extract CV text and report progress and failures,2.5",
-            "2.4.4 Reuse CV upload and parsing for candidate applications,1.5"
-          ]
-        },
-        {
-          "feature": "2.5 Candidate applications",
-          "tasks": [
-            "tasks[5]{name,hours}:",
-            "2.5.1 Create public application links and job status pages,2",
-            "2.5.2 Preserve selected job through login and registration,2",
-            "2.5.3 Create unique account-linked applications for open jobs,2",
-            "2.5.4 Upload application CVs with reusable validation and parsing,2",
-            "2.5.5 Show own submission and status without scores (N9),1.5"
-          ]
-        },
-        {
-          "feature": "2.6 External job publishing",
-          "tasks": [
-            "tasks[5]{name,hours}:",
-            "2.6.1 Configure posting API and map approved job fields,2",
-            "2.6.2 Copy approved descriptions and application links,1",
-            "2.6.3 Publish approved jobs and links asynchronously,3",
-            "2.6.4 Show posting status and prevent retry duplicates,2",
-            "2.6.5 Save posting URLs and flag outdated descriptions,1.5"
+            "2.6.1 Define private CV storage and upload validation (N8),1.5",
+            "2.6.2 Upload PDF CVs to owned jobs,1.5",
+            "2.6.3 Extract CV text and report progress and failures,2.5",
+            "2.6.4 Reuse CV upload and parsing for candidate applications,1.5"
           ]
         },
         {
@@ -328,8 +328,8 @@
           "tasks": [
             "tasks[8]{name,hours}:",
             "7.1.1 Assess provider availability and quota risks in 1.4.2 background AI work,1",
-            "7.1.2 Assess authorization and record ownership risks in 1.3.2 user roles and 2.5.3 account-linked applications,1",
-            "7.1.3 Assess CV parsing and candidate extraction accuracy risks in 2.4.3 CV text extraction and 2.7.1 candidate profile extraction,1",
+            "7.1.2 Assess authorization and record ownership risks in 1.3.2 user roles and 2.4.3 account-linked applications,1",
+            "7.1.3 Assess CV parsing and candidate extraction accuracy risks in 2.6.3 CV text extraction and 2.7.1 candidate profile extraction,1",
             "7.1.4 Assess matching consistency and scoring bias risks in 2.8.1 semantic matching and 2.9.1 evidence-based scoring,1",
             "7.1.5 Assess connectivity and device risks in 3.2.1 video and audio calls,1",
             "7.1.6 Assess transcription and speaker attribution risks in 3.3.1 transcription and 3.3.2 speaker labels,1",
@@ -346,8 +346,8 @@
             "7.2.3 Assess stale index and deleted-source evidence risks in 2.1.5 document deletion and 2.2.6 saved source references,1",
             "7.2.4 Assess unsupported claims and incompatible structured output across models in 2.2.4 generation and 2.2.5 schema validation,1",
             "7.2.5 Assess lost edits and outdated approvals or scores in 2.3.4 prompted revision, 2.3.5 revision acceptance and 2.9.3 versioned scores,1",
-            "7.2.6 Assess posting API restrictions and duplicate or outdated publication risks in 2.6.1 API configuration, 2.6.4 publication retries and 2.6.5 outdated posting flags,1",
-            "7.2.7 Assess lost job context and unauthorized CV access risks in 2.5.2 login return handling and 2.5.4 application CV upload,1",
+            "7.2.6 Assess posting API restrictions and duplicate or outdated publication risks in 2.5.1 API configuration, 2.5.4 publication retries and 2.5.5 outdated posting flags,1",
+            "7.2.7 Assess lost job context and unauthorized CV access risks in 2.4.2 login return handling and 2.4.4 application CV upload,1",
             "7.2.8 Assess diagram rendering dependencies and sensitive data exposure risks in 2.10.2 graph image generation and 2.10.4 admin-only access,1"
           ]
         }
