@@ -19,6 +19,7 @@ from app.modules.auth.security import hash_password
 def anonymous_client(tmp_path):
     database = tmp_path / "test.db"
     os.environ["DOCUMENT_STORAGE_DIR"] = str(tmp_path / "documents")
+    os.environ["CV_STORAGE_DIR"] = str(tmp_path / "cvs")
     os.environ["DATABASE_URL"] = f"sqlite:///{database}"
     from app.core.config import get_settings
     get_settings.cache_clear()

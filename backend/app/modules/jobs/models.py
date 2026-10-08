@@ -23,6 +23,7 @@ class Job(Record, Base):
     approved_version: Mapped[int | None] = mapped_column(Integer)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     jd_details: Mapped[dict | None] = mapped_column(JSON)
+    intake_status: Mapped[str] = mapped_column(String(20), default="draft", server_default="draft")
 
 
 class JobVersion(Record, Base):

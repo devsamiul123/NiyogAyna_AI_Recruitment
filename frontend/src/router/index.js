@@ -9,6 +9,10 @@ import RegistrationPage from '../features/auth/RegistrationPage.vue'
 import AdminPage from '../features/admin/AdminPage.vue'
 import DocumentsPage from '../features/admin/DocumentsPage.vue'
 import ProfilePage from '../features/auth/ProfilePage.vue'
+import PublishingPage from '../features/publishing/PublishingPage.vue'
+import ApplyPage from '../features/applications/ApplyPage.vue'
+import CandidateJobsPage from '../features/applications/CandidateJobsPage.vue'
+import ApplicationsPage from '../features/applications/ApplicationsPage.vue'
 import { clearSession, useAuth } from '../composables/useAuth'
 import { accessRedirect } from '../features/auth/access'
 
@@ -20,11 +24,17 @@ const router = createRouter({
     { path: '/admin', component: AdminPage, meta: { admin: true } },
     { path: '/admin/documents', component: DocumentsPage, meta: { admin: true } },
     { path: '/candidate', component: CandidateHomePage },
+    { path: '/apply', component: ApplyPage, meta: { public: true } },
+    { path: '/candidate/jobs', component: CandidateJobsPage, meta: { candidate: true } },
+    { path: '/candidate/jobs/:jobId', component: CandidateJobsPage, meta: { candidate: true } },
+    { path: '/candidate/applications', component: ApplicationsPage, meta: { candidate: true } },
+    { path: '/candidate/applications/:applicationId', component: ApplicationsPage, meta: { candidate: true } },
     { path: '/', component: OverviewPage, meta: { interviewer: true } },
     { path: '/jobs', component: JobsPage, meta: { interviewer: true } },
     { path: '/jobs/new', component: JobsPage, meta: { interviewer: true, jobView: 'create' } },
     { path: '/jobs/:jobId/edit', component: JobsPage, meta: { interviewer: true, jobView: 'edit' } },
     { path: '/jobs/:jobId/weights', component: JobsPage, meta: { interviewer: true, jobView: 'weights' } },
+    { path: '/jobs/:jobId/publish', component: PublishingPage, meta: { interviewer: true } },
     { path: '/jobs/:jobId', component: JobsPage, meta: { interviewer: true } },
     { path: '/candidates', component: CandidatesPage, meta: { interviewer: true } },
     { path: '/interviews', component: InterviewsPage, meta: { interviewer: true } },
@@ -39,14 +49,14 @@ router.beforeEach(async (to) => {
   try {
     await restore()
   } catch {
-    if (!to.meta.guest) return '/login'
+    if (!to.meta.guest && !to.meta.public) return { path: '/login', query: { next: to.fullPath } }
   }
   return accessRedirect(user.value, to)
 })
 
 window.addEventListener('session-expired', () => {
   clearSession()
-  router.replace('/login')
+  router.replace({ path: '/login', query: { next: router.currentRoute.value.fullPath } })
 })
 
 export default router

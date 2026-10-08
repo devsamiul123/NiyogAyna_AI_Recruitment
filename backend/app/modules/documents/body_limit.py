@@ -8,7 +8,10 @@ class DocumentBodyLimit:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"].rstrip("/") != "/api/v1/admin/documents":
+        path = scope.get("path", "").rstrip("/")
+        document_upload = path == "/api/v1/admin/documents"
+        cv_upload = path.startswith("/api/v1/candidate/applications/") and path.endswith("/cv")
+        if scope["type"] != "http" or scope["method"] != "POST" or not (document_upload or cv_upload):
             await self.app(scope, receive, send)
             return
         limit = MAX_FILE_BYTES + 64 * 1024

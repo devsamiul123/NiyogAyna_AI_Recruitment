@@ -17,6 +17,8 @@ from app.modules.admin.router import router as admin_router
 from app.core.logging import log_event, setup_logging
 from app.modules.documents.router import router as documents_router
 from app.modules.documents.body_limit import DocumentBodyLimit
+from app.modules.publishing.router import router as publishing_router
+from app.modules.applications.router import router as applications_router, public_router as application_links_router
 
 
 @asynccontextmanager
@@ -33,6 +35,9 @@ app.include_router(router)
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(documents_router)
+app.include_router(publishing_router)
+app.include_router(applications_router)
+app.include_router(application_links_router)
 app.add_middleware(DocumentBodyLimit)
 
 @app.middleware("http")

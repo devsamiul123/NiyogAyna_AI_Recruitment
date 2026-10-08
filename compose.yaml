@@ -42,12 +42,22 @@ services:
       AI_WORKER_CONCURRENCY: ${AI_WORKER_CONCURRENCY:-2}
       AI_MAX_PENDING_JOBS: ${AI_MAX_PENDING_JOBS:-50}
       DOCUMENT_STORAGE_DIR: /app/data/company_documents
+      CV_STORAGE_DIR: /app/data/cvs
+      APPLICATION_BASE_URL: ${APPLICATION_BASE_URL:-http://localhost:8080}
+      BLUESKY_SERVICE_URL: ${BLUESKY_SERVICE_URL:-https://bsky.social}
+      BLUESKY_IDENTIFIER: ${BLUESKY_IDENTIFIER:-}
+      BLUESKY_APP_PASSWORD: ${BLUESKY_APP_PASSWORD:-}
+      BLOGGER_BLOG_ID: ${BLOGGER_BLOG_ID:-}
+      BLOGGER_CLIENT_ID: ${BLOGGER_CLIENT_ID:-}
+      BLOGGER_CLIENT_SECRET: ${BLOGGER_CLIENT_SECRET:-}
+      BLOGGER_REFRESH_TOKEN: ${BLOGGER_REFRESH_TOKEN:-}
       LOG_DIR: /app/logs
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     volumes:
       - app_logs:/app/logs
       - company_documents:/app/data/company_documents
+      - candidate_cvs:/app/data/cvs
     ports:
       - '127.0.0.1:${BACKEND_PORT:-8000}:8000'
     depends_on:
@@ -72,6 +82,7 @@ services:
     volumes:
       - app_logs:/app/logs
       - company_documents:/app/data/company_documents
+      - candidate_cvs:/app/data/cvs
     depends_on:
       backend:
         condition: service_healthy
@@ -100,3 +111,4 @@ volumes:
   postgres_data:
   app_logs:
   company_documents:
+  candidate_cvs:

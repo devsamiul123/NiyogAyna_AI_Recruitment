@@ -10,8 +10,9 @@ Built with **Vue 3**, **FastAPI**, **LangGraph**, and **PostgreSQL**. Docker Com
 - Account management and basic job, candidate, and interview records.
 - Admin company document library: PDF/DOCX upload, background processing, source-linked search, and deletion.
 - Jobs workspace: complete JD generation, missing/recommended information, manual title/body editing, repeatable regeneration, version history, separate score weights and publication approval.
+- Blogger/Bluesky publishing with application links, candidate job browsing and private PDF CV submissions.
 
-CV screening, external posting, video interviews, scoring, and reports are planned. See [implementation progress](docs/progress.md) for exact scope.
+Bulk CV imports, CV screening, video interviews, scoring and reports are planned. See [implementation progress](docs/progress.md) for exact scope.
 
 ## Quick start
 
@@ -37,12 +38,14 @@ Open the [application](http://localhost:8080) or [API documentation](http://loca
 | Role | Workspace |
 | --- | --- |
 | Administrator | Manage staff/accounts and account links. Open **Company documents** to upload, search, retry, or delete company files. |
-| Interviewer | Create source-backed drafts in **Jobs**, open job details, and manage candidate/interview records. Basic manual jobs retain their editor. |
-| Candidate | Register publicly and manage your own profile. Job applications and interview participation are planned. |
+| Interviewer | Create/refine JDs, approve weights and use **Publish & applications** to open intake, publish and access owned applications/CVs. Manage candidate/interview records. |
+| Candidate | Register/sign in, browse **Open jobs**, apply with a PDF CV, follow **My applications** and manage your profile. |
 
 Company documents support files up to **10 MB**. Scanned PDFs need OCR, which is not included. Search uses local keyword matching with page/paragraph references. Job generation sends the requirements and retrieved excerpts to the selected provider; ordinary document processing stays local.
 
 For job generation, configure provider credentials in `.env`, or run Ollama locally with an installed model. Docker uses `http://host.docker.internal:11434`; local development uses `http://localhost:11434`.
+
+For publishing, configure the canonical `APPLICATION_BASE_URL` and Bluesky app-password or Blogger OAuth settings in `.env`. Blogger posts the full JD; Bluesky posts its title and application link. See [platform setup](docs/development.md#platform-configuration). Live publication requires valid platform permissions; automated checks use synthetic responses.
 
 ## Development
 

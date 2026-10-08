@@ -61,6 +61,7 @@ class JobSummary(BaseModel):
     id: UUID
     owner_id: UUID | None
     created_at: datetime
+    intake_status: str
 
 
 class JobRead(JobSummary):

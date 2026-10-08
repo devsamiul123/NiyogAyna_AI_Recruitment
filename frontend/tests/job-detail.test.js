@@ -246,6 +246,7 @@ function pageRouter() {
     { path: '/jobs/new', component, meta: { jobView: 'create' } },
     { path: '/jobs/:jobId/edit', component, meta: { jobView: 'edit' } },
     { path: '/jobs/:jobId/weights', component, meta: { jobView: 'weights' } },
+    { path: '/jobs/:jobId/publish', component },
     { path: '/jobs/:jobId', component },
   ] })
 }

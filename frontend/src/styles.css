@@ -143,6 +143,13 @@ input::file-selector-button { border: 0; border-radius: 4px; padding: 5px 10px; 
 .text-error { color: #913c30; }
 .jd-detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
 .jd-main-column, .jd-workflow-column { min-width: 0; }
+.publishing-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 24px; align-items: start; }
+.posting-preview { min-height: 320px; line-height: 1.7; }
+.section-heading { margin-top: 32px; }
+.linked-job { border-color: #6087cb; box-shadow: 0 0 0 2px #e4edff; }
+.application-panel { max-width: 850px; }
+.application-panel progress { width: 100%; margin: 16px 0; }
+@media (max-width: 900px) { .publishing-layout { grid-template-columns: 1fr; } }
 .jd-workflow-column { display: grid; gap: 20px; }
 .jd-paper { padding: 38px 42px; border-radius: 12px; }
 .jd-document-header { border-bottom: 1px solid #e8edf4; padding-bottom: 26px; margin-bottom: 28px; }

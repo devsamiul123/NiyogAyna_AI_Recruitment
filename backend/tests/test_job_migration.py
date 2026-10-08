@@ -82,6 +82,7 @@ def test_manual_history_migration_backfills_markers_and_preserves_new_entries(tm
             db.commit()
         with pytest.raises(RuntimeError, match="new manual update history exists"):
             command.downgrade(config, "0010_jd_request_history")
+        command.upgrade(config, "head")
         with Session(engine) as db:
             assert len(db.query(JobManualUpdate).all()) == 2
         with engine.connect() as db:
@@ -148,6 +149,7 @@ def test_request_history_migration_moves_current_recommendations_without_deletin
             db.commit()
         with pytest.raises(RuntimeError, match="request-only JD updates"):
             command.downgrade(config, "0009_jd_document_output")
+        command.upgrade(config, "head")
         with Session(engine) as db:
             assert db.get(Job, job_id).description == "Updated latest body"
             assert db.get(Job, job_id).jd_details["missing_information"] == information

@@ -2,7 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '../../composables/useAuth'
-import { loginDestination } from './access'
+import { candidateReturn, loginDestination } from './access'
 const { user, sessionError, login } = useAuth()
 const route = useRoute()
 const router = useRouter()
@@ -34,6 +34,6 @@ async function submit() {
       <label for="login-password">Password</label><input id="login-password" v-model="form.password" type="password" autocomplete="current-password" required maxlength="128" />
       <button type="submit">{{ saving ? 'Signing in…' : 'Sign in' }}</button>
     </fieldset></form>
-    <p class="candidate-note">New candidate? <RouterLink to="/register">Create an account</RouterLink></p>
+    <p class="candidate-note">New candidate? <RouterLink :to="{ path: '/register', query: candidateReturn(route.query.next) ? { next: candidateReturn(route.query.next) } : {} }">Create an account</RouterLink></p>
   </section>
 </template>

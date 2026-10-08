@@ -17,6 +17,9 @@ from app.modules.documents.worker import DocumentWorker
 from app.modules.jobs.generation import GenerationContext, GenerationStopped
 from app.modules.jobs.models import Job
 from app.workflows.job_description import build_job_graph
+from app.integrations.publishing import PostingPlatforms
+from app.modules.publishing.worker import PostingWorker
+from app.modules.applications.worker import ApplicationWorker
 
 class JobRemoved(Exception):
     pass
@@ -159,6 +162,8 @@ async def main():
             await asyncio.gather(
                 Worker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
                 DocumentWorker(SessionLocal).run(stop),
+                PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),
+                ApplicationWorker(SessionLocal).run(stop),
             )
     finally:
         engine.dispose()

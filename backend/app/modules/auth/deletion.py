@@ -12,6 +12,13 @@ def delete_account(db, user):
     job_ids = select(Job.id).where(Job.owner_id == user.id)
     candidate_ids = select(Candidate.id).where(or_(Candidate.user_id == user.id, Candidate.job_id.in_(job_ids)))
     ai_ids = select(AIJob.id).where(AIJob.owner_id == user.id)
+    from app.modules.applications.models import JobApplication
+    from app.modules.applications.service import schedule_application_cleanup
+    from app.modules.publishing.models import JobPosting
+    from app.modules.publishing.service import schedule_posting_cleanup
+    schedule_application_cleanup(db, or_(JobApplication.user_id == user.id, JobApplication.job_id.in_(job_ids), JobApplication.candidate_id.in_(candidate_ids)))
+    schedule_posting_cleanup(db, job_ids)
+    db.execute(delete(JobPosting).where(JobPosting.job_id.in_(job_ids)))
     db.execute(delete(Interview).where(or_(Interview.candidate_id.in_(candidate_ids), Interview.job_id.in_(job_ids))))
     db.execute(delete(Candidate).where(Candidate.id.in_(candidate_ids)))
     db.execute(delete(JobVersion).where(JobVersion.job_id.in_(job_ids)))

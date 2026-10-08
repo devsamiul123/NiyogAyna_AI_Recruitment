@@ -170,6 +170,7 @@ onUnmounted(stop)
           <p v-if="activeStatuses.has(job.generation_status)" class="muted field-help job-card-progress">{{ job.generation_progress }}% · {{ job.generation_stage }}</p>
         </div>
         <div class="actions job-card-actions" @click.stop>
+          <RouterLink :to="'/jobs/' + job.id + '/publish'" class="button secondary">Publish &amp; applications</RouterLink>
           <RouterLink :to="'/jobs/' + job.id + '/weights'" class="button secondary">Score weights</RouterLink>
           <RouterLink v-if="job.current_version" :to="'/jobs/' + job.id + '/edit'" class="button secondary">Edit</RouterLink>
           <button v-else class="secondary" disabled>Edit</button>
@@ -180,7 +181,7 @@ onUnmounted(stop)
     <div v-if="deleteTarget" class="jobs-delete-overlay" @click.self="!deleting && (deleteTarget = null)" @keydown.esc="!deleting && (deleteTarget = null)">
       <section ref="deleteDialog" class="panel jobs-delete-panel" role="alertdialog" aria-modal="true" aria-labelledby="delete-job-heading" aria-describedby="delete-job-description" @keydown.tab="trapDeletionFocus">
         <h2 id="delete-job-heading">Delete {{ deleteTarget.title }}?</h2>
-        <p id="delete-job-description">This removes the job, its version and generation history, and linked candidate/interview records.</p>
+        <p id="delete-job-description">This removes the job, history, applications and linked candidate/interview records. The worker removes private CVs and attempts to remove linked external posts.</p>
         <p v-if="deleteError" class="notice error" role="alert">{{ deleteError }}</p>
         <div class="actions">
           <button class="danger" :disabled="deleting" @click="deleteJob">{{ deleting ? 'Deleting…' : 'Confirm deletion' }}</button>

@@ -21,6 +21,8 @@ def check_version(job, base_version):
 
 def clear_approval(job):
     job.approved_version, job.approved_at = None, None
+    if job.intake_status == "open":
+        job.intake_status = "closed"
 
 
 def next_version(db, job):
@@ -43,6 +45,13 @@ def ensure_idle(db, job):
 
 
 def delete_job_records(db, job):
+    from app.modules.applications.models import JobApplication
+    from app.modules.applications.service import schedule_application_cleanup
+    from app.modules.publishing.models import JobPosting
+    from app.modules.publishing.service import schedule_posting_cleanup
+    schedule_application_cleanup(db, JobApplication.job_id == job.id)
+    schedule_posting_cleanup(db, [job.id])
+    db.execute(delete(JobPosting).where(JobPosting.job_id == job.id))
     requests = select(AIJob.id).where(AIJob.target_job_id == job.id)
     db.execute(delete(Interview).where(Interview.job_id == job.id))
     db.execute(delete(Candidate).where(Candidate.job_id == job.id))

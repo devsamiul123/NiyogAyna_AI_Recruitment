@@ -31,6 +31,15 @@ class Settings(BaseSettings):
     ai_worker_concurrency: int = Field(default=2, ge=1, le=8)
     ai_max_pending_jobs: int = Field(default=50, ge=1, le=1000)
     document_storage_dir: str = "data/company_documents"
+    cv_storage_dir: str = "data/cvs"
+    application_base_url: str = "http://localhost:8080"
+    bluesky_service_url: str = "https://bsky.social"
+    bluesky_identifier: str = ""
+    bluesky_app_password: SecretStr = SecretStr("")
+    blogger_blog_id: str = Field(default="", pattern=r"^\d*$")
+    blogger_client_id: str = ""
+    blogger_client_secret: SecretStr = SecretStr("")
+    blogger_refresh_token: SecretStr = SecretStr("")
     log_dir: str = "logs"
 
     @property
