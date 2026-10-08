@@ -74,13 +74,12 @@
         {
           "feature": "2.3 Job dashboard and editing",
           "tasks": [
-            "tasks[6]{name,hours}:",
-            "2.3.1 List owned jobs with generation status,1.5",
-            "2.3.2 Show job sections in separate input fields,2",
-            "2.3.3 Edit and validate owned job sections (F1),2",
-            "2.3.4 Revise descriptions with prompts and model selection,2.5",
-            "2.3.5 Preview and accept revisions while preserving edits,2",
-            "2.3.6 Set score weights and approve publication (F2),1.5"
+            "tasks[5]{name,hours}:",
+            "2.3.1 Edit validate and delete owned JD title and body (F1),3",
+            "2.3.2 Optionally revise edited JDs with prompts and provider/model selection,4",
+            "2.3.3 Save versioned JD prompts and provider/model details newest first,3",
+            "2.3.4 Show expandable JD errors and full progress messages newest first,2",
+            "2.3.5 Add validated score weight fields and approve publication (F2),2"
           ]
         },
         {
@@ -345,7 +344,7 @@
             "7.2.2 Assess confidential data leakage and document prompt injection risks in 2.1.4 scoped indexing and 2.2.3 company information retrieval,1",
             "7.2.3 Assess stale index and deleted-source evidence risks in 2.1.5 document deletion and 2.2.6 saved source references,1",
             "7.2.4 Assess unsupported claims and incompatible structured output across models in 2.2.4 generation and 2.2.5 schema validation,1",
-            "7.2.5 Assess lost edits and outdated approvals or scores in 2.3.4 prompted revision, 2.3.5 revision acceptance and 2.9.3 versioned scores,1",
+            "7.2.5 Assess lost edits and outdated approvals or scores in 2.3.1 editing and 2.3.2 revisions and 2.3.5 approval and 2.9.3 versioned scores,1",
             "7.2.6 Assess posting API restrictions and duplicate or outdated publication risks in 2.5.1 API configuration, 2.5.4 publication retries and 2.5.5 outdated posting flags,1",
             "7.2.7 Assess lost job context and unauthorized CV access risks in 2.4.2 login return handling and 2.4.4 application CV upload,1",
             "7.2.8 Assess diagram rendering dependencies and sensitive data exposure risks in 2.10.2 graph image generation and 2.10.4 admin-only access,1"

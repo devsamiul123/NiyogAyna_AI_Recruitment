@@ -108,38 +108,94 @@ input::file-selector-button { border: 0; border-radius: 4px; padding: 5px 10px; 
 @media (max-width: 950px) { .search-row { grid-template-columns: 1fr; } }
 @media (max-width: 680px) { .sidebar { position: static; height: auto; } .upload-row { grid-template-columns: 1fr; } .data-table { min-width: 620px; } }
 
-.job-workspace { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 18px; align-items: start; }
-.job-workspace-detail { grid-template-columns: 260px minmax(0, 1fr); }
-.job-workspace-detail .recent-jobs { grid-column: 1; }
-.job-detail-container { grid-column: 2; min-width: 0; }
-.job-list-scroll { max-height: calc(100vh - 215px); overflow-y: auto; }
-.job-row { display: block; padding: 12px; border-radius: 6px; }
-.job-row strong { display: block; }
-.job-row small { display: block; margin-top: 4px; font-size: 12px; color: #64748b; }
-.job-detail-scroll { max-height: calc(100vh - 350px); min-height: 180px; overflow-y: auto; padding-right: 10px; margin-top: 16px; }
-.job-section { margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid #e8edf4; overflow-wrap: anywhere; }
-.job-section ul { margin: 8px 0 0; padding-left: 20px; }
-.job-section li { margin-bottom: 6px; }
-.job-section-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
-.job-facts { display: grid; grid-template-columns: 150px 1fr; margin: 0; gap: 6px 12px; }
-.job-facts dt { text-transform: capitalize; color: #64748b; }
-.job-facts dd { margin: 0; }
-.field-help { font-size: 12px; margin: 0; }
-.workflow-meter { height: 8px; overflow: hidden; background: #e8edf4; border-radius: 10px; margin: 14px 0 6px; }
-.workflow-meter > div { height: 100%; background: #2456a6; transition: width .7s ease; }
-.meter-active { background-image: linear-gradient(100deg, transparent 20%, #ffffff40 50%, transparent 80%); background-size: 150px 100%; animation: workflow-activity 1.8s linear infinite; }
-.workflow-caption { display: flex; justify-content: space-between; font-size: 12px; color: #526176; margin-bottom: 8px; }
-.workflow-steps { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 12px 0; font-size: 11px; color: #64748b; }
-.workflow-steps li { border: 1px solid #e2e8f0; border-radius: 4px; padding: 4px 7px; }
-.workflow-steps .complete { background: #e5f3ed; color: #216044; }
-.workflow-steps .current { background: #eaf0fa; color: #2456a6; border-color: #8eaed9; }
-.job-section summary { cursor: pointer; color: #2456a6; font-weight: 600; margin-bottom: 8px; }
-@keyframes workflow-activity { to { background-position: 150px 0; } }
-@media (prefers-reduced-motion: reduce) { .workflow-meter > div { transition: none; animation: none; } }
-@media (max-width: 1000px) { .job-workspace { grid-template-columns: 1fr; } .job-detail-container { grid-column: 1; } .job-workspace-detail .recent-jobs { display: none; } .job-detail-scroll { max-height: 65vh; } }
-@media (max-width: 680px) { .job-section-grid { grid-template-columns: 1fr; } .job-facts { grid-template-columns: 100px 1fr; } }
-
-.job-page-heading { display: flex; align-items: center; gap: 14px; }
-.job-back-arrow { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 36px; height: 36px; color: #334155; background: none; border: 0; padding: 0; }
-.job-back-arrow:hover { color: #2456a6; }
-.job-back-arrow:focus-visible { outline: 2px solid #2456a6; outline-offset: 3px; border-radius: 4px; }
+.jobs-header { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.jobs-back { display: inline-flex; align-items: center; gap: 8px; color: #526176; font-weight: 600; padding: 8px 0; }
+.jobs-back:hover { color: #2456a6; }
+.jobs-library-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; gap: 12px; }
+.jobs-library-heading h2 { margin: 0; }
+.jobs-card-list { display: grid; gap: 14px; }
+.job-card { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px; background: white; border: 1px solid #dce2eb; border-radius: 12px; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+.job-card:hover { border-color: #a5bad8; box-shadow: 0 4px 18px #21395808; }
+.job-card h2 { font-size: 18px; margin-bottom: 8px; }
+.job-card h2 a { color: #24364e; }
+.job-card-content { min-width: 0; overflow-wrap: anywhere; }
+.job-card .pill { margin-top: 10px; }
+.job-card-actions { margin: 0; flex-shrink: 0; align-items: center; }
+.job-card-actions .button, .job-card-actions button { font-size: 13px; }
+.job-card-progress { margin-top: 8px; }
+.jobs-empty { padding: 48px; text-align: center; }
+.jobs-empty p { margin-bottom: 24px; }
+.jobs-delete-overlay { position: fixed; inset: 0; z-index: 30; background: #172d5080; display: grid; place-items: center; padding: 24px; }
+.jobs-delete-panel { width: 100%; max-width: 520px; padding: 28px; border-radius: 12px; border-color: #d7aaa5; box-shadow: 0 20px 80px #172d5030; }
+.text-button { background: none; color: #2456a6; border: 0; padding: 5px 8px; }
+.text-button:hover { background: #eaf0fa; }
+.delete-button { color: #a63f36; }
+.delete-button:hover { background: #fff0ed; }
+.job-form-screen { max-width: 900px; margin: 0 auto; padding: 32px; border-radius: 12px; }
+.job-form-screen > .muted { margin-bottom: 26px; }
+.job-form-screen form { margin-top: 22px; }
+.job-form-screen textarea { line-height: 1.65; }
+.jd-model-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: end; }
+.jd-model-grid label { display: block; margin-bottom: 8px; }
+.jd-model-grid .model-heading label { margin-bottom: 8px; }
+.jd-model-grid .model-heading button { margin: 0 0 6px; min-height: 28px; }
+.field-help { font-size: 12px; line-height: 1.6; }
+.text-error { color: #913c30; }
+.jd-detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+.jd-main-column, .jd-workflow-column { min-width: 0; }
+.jd-workflow-column { display: grid; gap: 20px; }
+.jd-paper { padding: 38px 42px; border-radius: 12px; }
+.jd-document-header { border-bottom: 1px solid #e8edf4; padding-bottom: 26px; margin-bottom: 28px; }
+.jd-document-header .eyebrow { display: inline-block; margin-right: 12px; }
+.jd-document-header .pill { vertical-align: middle; margin-bottom: 8px; }
+.jd-document-header h1 { font-size: clamp(25px, 2.5vw, 34px); line-height: 1.3; margin-top: 12px; overflow-wrap: anywhere; }
+.jd-document { font-size: 15px; line-height: 1.85; color: #334155; overflow-wrap: anywhere; }
+.jd-document h2 { margin: 28px 0 12px; font-size: 19px; line-height: 1.4; color: #172d50; }
+.jd-document h3, .jd-document h4 { margin: 22px 0 10px; font-size: 16px; line-height: 1.5; color: #24364e; }
+.jd-document p { margin-bottom: 16px; white-space: pre-wrap; }
+.jd-document ul { padding-left: 22px; margin: 0 0 20px; }
+.jd-document li { padding-left: 4px; margin: 8px 0; }
+.jd-awaiting { padding: 32px 0; }
+.jd-recommendations { padding: 24px; background: #f8faff; border: 1px solid #e0e8f4; border-radius: 12px; }
+.jd-recommendations h2 { margin-bottom: 8px; }
+.jd-recommendations ul { margin: 14px 0 0; padding-left: 18px; }
+.jd-recommendations li { margin-top: 9px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.jd-source-note { margin-top: 22px; font-size: 12px; color: #64748b; }
+.jd-source-note summary, .jd-progress-messages summary, .jd-request-history summary { cursor: pointer; font-weight: 600; }
+.jd-refinement { margin-top: 24px; padding: 28px 32px; border-radius: 12px; background: #edf3fc; border: 1px solid #d4e0f3; }
+.refinement-heading { display: flex; gap: 14px; margin-bottom: 18px; }
+.refinement-heading .eyebrow { margin-bottom: 6px; }
+.refinement-heading h2 { margin-bottom: 8px; font-size: 18px; }
+.refinement-mark { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; background: #fff; color: #2456a6; border-radius: 9px; font-size: 26px; }
+.jd-refinement .actions { align-items: center; }
+.jd-refinement textarea { line-height: 1.65; }
+.jd-workflow, .jd-history { border-radius: 12px; padding: 24px; }
+.jd-workflow .model-heading h2 { margin: 0; }
+.jd-workflow > .muted { font-size: 12px; margin-top: 8px; }
+.workflow-attempts { margin-top: 10px; color: #526176; font-size: 12px; font-weight: 600; }
+.jd-workflow .job-progress { height: 6px; margin: 18px 0 16px; }
+.jd-execution-steps { list-style: none; padding: 0; margin: 0 0 20px; display: grid; gap: 14px; }
+.jd-execution-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 10px; font-size: 13px; align-items: center; color: #64748b; }
+.step-number { grid-row: span 2; display: grid; place-items: center; border-radius: 50%; background: #f1f5f9; width: 28px; height: 28px; font-size: 12px; font-weight: 600; }
+.jd-execution-steps small { font-size: 11px; color: #8290a2; }
+.jd-execution-steps .complete .step-number { background: #e5f3ed; color: #216044; }
+.jd-execution-steps .current { color: #2456a6; font-weight: 600; }
+.jd-execution-steps .current .step-number { background: #2456a6; color: white; }
+.jd-errors { color: #913c30; background: #fff0ed; border-radius: 8px; padding: 12px; margin: 14px 0; font-size: 13px; overflow-wrap: anywhere; }
+.jd-progress-messages { border-top: 1px solid #e8edf4; padding-top: 18px; margin-top: 20px; font-size: 12px; }
+.jd-progress-messages ol { padding-left: 20px; }
+.jd-progress-messages li { padding: 10px 0; overflow-wrap: anywhere; }
+.jd-progress-messages small { color: #64748b; font-size: 11px; }
+.jd-request-history { border-top: 1px solid #e8edf4; padding-top: 18px; font-size: 13px; }
+.jd-request-history .record { margin-top: 12px; }
+.legacy-preview { margin-top: 20px; }
+.approval-panel { margin-top: 32px; padding-top: 26px; border-top: 1px solid #e8edf4; }
+.weight-row { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 16px 0; border-bottom: 1px solid #eef2f7; }
+.weight-row > div { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.weight-row input { width: 100px; }
+.weight-row label { margin: 0; }
+@media (min-width: 1450px) { .jd-detail-layout { grid-template-columns: minmax(0, 1fr) 370px; } }
+@media (max-width: 1100px) { .jd-detail-layout { grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; } .jd-paper { padding: 28px; } .job-card { flex-wrap: wrap; gap: 16px; } }
+@media (max-width: 900px) { .jd-detail-layout { grid-template-columns: 1fr; } .jd-workflow-column { grid-template-columns: 1fr; align-items: start; } }
+@media (max-width: 680px) { .jobs-header { align-items: start; } .jobs-header > .button { max-width: 160px; text-align: center; } .job-card, .job-form-screen, .jd-paper, .jd-refinement { padding: 22px; } .jd-model-grid, .jd-workflow-column { grid-template-columns: 1fr; } .job-card-actions { flex-wrap: wrap; } .jd-recommendations { padding: 18px; } .weight-row { align-items: start; } }
+@media (prefers-reduced-motion: reduce) { .job-card { transition: none; } }

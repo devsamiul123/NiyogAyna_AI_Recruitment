@@ -9,9 +9,9 @@ Built with **Vue 3**, **FastAPI**, **LangGraph**, and **PostgreSQL**. Docker Com
 - Role-based access for administrators, interviewers, and candidates.
 - Account management and basic job, candidate, and interview records.
 - Admin company document library: PDF/DOCX upload, background processing, source-linked search, and deletion.
-- Unified Jobs workspace: source-backed structured drafts, model selection, live workflow activity, and click-through details.
+- Jobs workspace: complete JD generation, missing/recommended information, manual title/body editing, repeatable regeneration, version history, separate score weights and publication approval.
 
-Structured editing/revisions, CV screening, video interviews, scoring, and reports are planned. See [implementation progress](docs/progress.md) for exact scope.
+CV screening, external posting, video interviews, scoring, and reports are planned. See [implementation progress](docs/progress.md) for exact scope.
 
 ## Quick start
 

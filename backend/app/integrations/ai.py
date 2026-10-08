@@ -21,6 +21,9 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 MODEL_ID = re.compile(r"^[a-zA-Z0-9@][a-zA-Z0-9_./:@+-]{0,199}$")
 LABELS = {"ollama": "Ollama (local)", "gemini": "Gemini", "mistral": "Mistral", "groq": "Groq", "openrouter": "OpenRouter (free models)", "cloudflare": "Cloudflare Workers AI"}
+CLOUDFLARE_JSON_MODELS = {"@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3-8b-instruct",
+                          "@cf/meta/llama-3.1-8b-instruct", "@hf/nousresearch/hermes-2-pro-mistral-7b",
+                          "@hf/thebloke/deepseek-coder-6.7b-instruct-awq", "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b"}
 
 class ProviderError(Exception):
     def __init__(self, code, message, retryable=False, retry_after=0):
@@ -69,6 +72,68 @@ def free_model(model):
     except (InvalidOperation, TypeError):
         return False
 
+
+def generation_error(response, settings, content):
+    status = response.status_code
+    body = content.decode(errors="replace").casefold()
+    delay = retry_delay(response.headers.get("Retry-After"))
+    retryable = status in {408, 429, 500, 502, 503, 504} and delay <= settings.ai_retry_max_seconds
+    if status == 401:
+        return ProviderError("provider_auth", "Provider credentials were rejected; check the configured API key")
+    if status == 402:
+        return ProviderError("provider_billing", "Provider credits or billing are required; check the provider account or choose another provider")
+    if status == 403:
+        return ProviderError("provider_auth", "Provider access was denied; check account permissions and model access")
+    if status == 429:
+        return ProviderError("rate_limit", "Provider rate limit or quota was reached; wait or check the provider account", retryable, delay)
+    if status in {400, 422}:
+        unsupported = any(word in body for word in ["not supported", "does not support", "unsupported", "not available", "not allowed", "unknown", "unrecognized"])
+        if any(word in body for word in ["json_validate_failed", "json mode couldn't be met", "failed to generate json"]):
+            return ProviderError("invalid_sections", "Provider could not generate valid JSON; retry or choose another model", True)
+        if unsupported and any(word in body for word in ["response_format", "responseformat", "responsemimetype", "responsejsonschema", "json mode", "json_schema", "structured output"]):
+            return ProviderError("unsupported_format", "Selected model does not support the requested JSON format")
+        if unsupported and "stream" in body:
+            return ProviderError("unsupported_stream", "Selected model does not support streaming")
+        if any(word in body for word in ["context_length_exceeded", "context length", "context window", "too many tokens", "maximum context"]):
+            return ProviderError("context_limit", "Request exceeds this model's context limit; shorten requirements or select fewer documents")
+    if status == 404 or status in {400, 422} and "model" in body and any(word in body for word in ["not found", "does not exist", "decommission", "retired", "model_not_supported", "model is not supported"]):
+        return ProviderError("model_unavailable", "Provider rejected this model; choose another model (hidden for 30 minutes)")
+    if status in {400, 422}:
+        return ProviderError("provider_http", "Provider rejected the request parameters (HTTP " + str(status) + "); choose another model or check provider limits")
+    return ProviderError("provider_http", "Provider generation failed (HTTP " + str(status) + "); retry later", retryable, delay)
+
+
+def gemini_schema(schema):
+    allowed = {"$defs", "$ref", "type", "title", "description", "enum", "items", "minItems", "maxItems", "minimum", "maximum", "anyOf", "properties", "additionalProperties", "required"}
+    result = {}
+    for key, value in schema.items():
+        if key == "const":
+            result["enum"] = [value]
+        elif key in {"properties", "$defs"}:
+            result[key] = {name: gemini_schema(item) for name, item in value.items()}
+        elif key in allowed:
+            if isinstance(value, dict):
+                result[key] = gemini_schema(value)
+            elif isinstance(value, list):
+                result[key] = [gemini_schema(item) if isinstance(item, dict) else item for item in value]
+            else:
+                result[key] = value
+    return result
+
+
+async def bounded_body(response, limit, truncate=False):
+    parts, total = [], 0
+    async for chunk in response.aiter_bytes():
+        if total + len(chunk) > limit:
+            if truncate:
+                parts.append(chunk[:limit - total])
+                break
+            raise ProviderError("provider_response", "Provider response exceeds processing limits")
+        parts.append(chunk)
+        total += len(chunk)
+    return b"".join(parts)
+
+
 async def stream_events(response, ndjson=False):
     buffer, parts, total, event_size = "", [], 0, 0
 
@@ -113,6 +178,7 @@ class Providers:
         self.cache = {}
         self.sessions = sessions
         self.unavailable = {}
+        self.model_parameters = {}
 
     def credential_scope(self, provider):
         base, headers = configuration(self.settings, provider)
@@ -228,6 +294,7 @@ class Providers:
                     continue
                 if provider == "groq" and (not item.get("active", True) or any(word in model.lower() for word in ["whisper", "tts", "embedding"])):
                     continue
+                self.model_parameters[provider, model] = item.get("supported_parameters") or []
                 models.append({"id": model, "label": item.get("name", model)})
         blocked = await asyncio.to_thread(self.blocked_models, provider)
         result = distinct_models([item for item in models if isinstance(item.get("id"), str) and MODEL_ID.fullmatch(item["id"]) and item["id"] not in blocked])
@@ -271,29 +338,93 @@ class Providers:
         base, headers = configuration(self.settings, provider)
         if provider == "ollama":
             path = "/api/generate"
-            payload = {"model": model, "prompt": prompt, "stream": True, "format": schema or "json", "options": {"num_predict": max_tokens, "temperature": 0.2}}
+            payload = {"model": model, "prompt": prompt, "stream": True, "options": {"num_predict": max_tokens, "temperature": 0.2}}
+            if schema:
+                payload["format"] = schema
         elif provider == "gemini":
             path = f"/models/{quote(model, safe='')}:streamGenerateContent?alt=sse"
-            payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": max_tokens, "responseMimeType": "application/json", "temperature": 0.2}}
+            payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.2}}
+            if schema:
+                payload["generationConfig"]["responseMimeType"] = "application/json"
+                payload["generationConfig"]["responseJsonSchema"] = gemini_schema(schema)
         elif provider == "cloudflare":
             path = f"/run/{quote(model, safe='/@')}"
             payload = {"prompt": prompt, "max_tokens": max_tokens, "stream": True}
+            if schema and model in CLOUDFLARE_JSON_MODELS:
+                payload = {"messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens, "stream": False,
+                           "response_format": {"type": "json_schema", "json_schema": schema}}
         else:
             path = "/chat/completions"
             payload = {"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens, "stream": True}
+            if schema and (provider in {"mistral", "groq"} or "response_format" in self.model_parameters.get((provider, model), [])):
+                payload["response_format"] = {"type": "json_object"}
+            if provider == "groq" and model.startswith(("qwen/", "deepseek-r1")):
+                payload["reasoning_format"] = "hidden"
+        for _ in range(3):
+            received = False
+            try:
+                async for text in self.generation_response(provider, model, base, headers, path, payload):
+                    received = True
+                    yield text
+                return
+            except ProviderError as exc:
+                if received:
+                    raise
+                if exc.code == "unsupported_format" and "response_format" in payload:
+                    payload.pop("response_format")
+                elif exc.code == "unsupported_format" and "responseMimeType" in payload.get("generationConfig", {}):
+                    config = payload["generationConfig"]
+                    if config.pop("responseJsonSchema", None) is None:
+                        config.pop("responseMimeType")
+                elif exc.code == "unsupported_stream" and payload.get("stream"):
+                    payload["stream"] = False
+                else:
+                    raise
+                log_event("AI_MODEL", "generation_compatibility_retry", provider=provider, error_code=exc.code)
+        raise ProviderError("provider_http", "Selected model rejected compatible request formats; choose another model")
+
+    async def generation_response(self, provider, model, base, headers, path, payload):
         total = 0
+        started, status, error_code = perf_counter(), None, None
         try:
             async with self.client.stream("POST", base + path, headers=headers, json=payload) as response:
+                status = response.status_code
                 if response.status_code >= 400:
-                    body = (await response.aread())[:20000].decode(errors="replace").casefold()
-                    unavailable = response.status_code == 404 or response.status_code == 400 and "model" in body and any(word in body for word in ["not found", "not supported", "decommission", "retired", "does not support"])
-                    if unavailable:
+                    body = await bounded_body(response, 20000, truncate=True)
+                    error = generation_error(response, self.settings, body)
+                    if error.code == "model_unavailable":
                         await asyncio.to_thread(self.block_model, provider, model)
-                        raise ProviderError("model_unavailable", "Provider rejected this model; choose another model (hidden for 30 minutes)")
-                    delay = retry_delay(response.headers.get("Retry-After"))
-                    retryable = response.status_code in {408, 429, 500, 502, 503, 504} and delay <= self.settings.ai_retry_max_seconds
-                    code = "rate_limit" if response.status_code == 429 else "provider_auth" if response.status_code in {401, 403} else "provider_http"
-                    raise ProviderError(code, "Provider rejected the generation request", retryable, delay)
+                    raise error
+                if payload.get("stream") is False:
+                    body = await bounded_body(response, 200000)
+                    try:
+                        data = json.loads(body)
+                        if data.get("error") or data.get("success") is False:
+                            raise ProviderError("provider_response", "Provider returned an unsuccessful generation response")
+                        if provider == "cloudflare":
+                            text = data.get("result", {}).get("response")
+                            if isinstance(text, dict):
+                                text = json.dumps(text)
+                            finished = None
+                        else:
+                            choice = data.get("choices", [])[0]
+                            message = choice.get("message", {})
+                            if message.get("refusal"):
+                                raise ProviderError("provider_safety", "Provider safety filters blocked generation; review the requirements or choose another model")
+                            text = message.get("content")
+                            if isinstance(text, list):
+                                text = "".join(part.get("text", "") for part in text if isinstance(part, dict))
+                            finished = choice.get("finish_reason")
+                        if finished == "length":
+                            raise ProviderError("response_truncated", "Model output exceeded its limit; retry with a shorter description", True)
+                        if finished == "content_filter":
+                            raise ProviderError("provider_safety", "Provider safety filters blocked generation; review the requirements or choose another model")
+                        if not isinstance(text, str) or not text.strip() or len(text) > 50000:
+                            raise ValueError()
+                    except (ValueError, KeyError, TypeError, AttributeError, IndexError):
+                        raise ProviderError("provider_response", "Provider did not return a usable job description") from None
+                    yield text
+                    return
                 async for content in stream_events(response, ndjson=provider == "ollama"):
                     if content == "[DONE]":
                         break
@@ -315,25 +446,39 @@ class Providers:
                         else:
                             choices = data.get("choices", [])
                             choice = choices[0] if choices else {}
+                            if choice.get("delta", {}).get("refusal"):
+                                raise ProviderError("provider_safety", "Provider safety filters blocked generation; review the requirements or choose another model")
                             text = choice.get("delta", {}).get("content") or ""
                             if isinstance(text, list):
                                 text = "".join(part.get("text", "") for part in text if isinstance(part, dict))
                             finished = choice.get("finish_reason")
                         if finished in {"length", "MAX_TOKENS"}:
                             raise ProviderError("response_truncated", "Model output exceeded its limit; retry with a shorter description", True)
+                        if finished in {"content_filter", "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT"} or provider == "gemini" and data.get("promptFeedback", {}).get("blockReason"):
+                            raise ProviderError("provider_safety", "Provider safety filters blocked generation; review the requirements or choose another model")
                         if not isinstance(text, str):
                             raise ValueError()
                         total += len(text)
                         if total > 50000:
-                            raise ProviderError("provider_response", "Model output exceeds the structured job limit")
+                            raise ProviderError("provider_response", "Model output exceeds the job description limit")
                         if text:
                             yield text
                     except (ValueError, KeyError, TypeError, AttributeError, IndexError):
                         raise ProviderError("provider_response", "Provider returned an invalid stream") from None
+                if total == 0:
+                    raise ProviderError("provider_response", "Provider returned no job description; retry or choose another model", True)
         except httpx.TimeoutException:
+            error_code = "timeout"
             raise ProviderError("timeout", "Provider response timed out", True) from None
         except httpx.RequestError:
+            error_code = "connection"
             raise ProviderError("connection", "Provider connection was interrupted", True) from None
+        except ProviderError as exc:
+            error_code = exc.code
+            raise
+        finally:
+            log_event("AI_MODEL", "provider_generation", provider=provider, http_status=status, error_code=error_code,
+                      duration_ms=round((perf_counter() - started) * 1000))
 
 async def get_providers(db: Session = Depends(get_db)):
     settings = get_settings()

@@ -11,7 +11,7 @@ from app.modules.auth.models import AuthSession, User
 from app.modules.auth.security import hash_password
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
-from app.modules.jobs.models import Job
+from app.modules.jobs.models import Job, JobManualUpdate
 from test_ai import new_job, worker
 from test_auth import login
 from test_foundation import make_candidate, make_job
@@ -117,6 +117,9 @@ def test_admin_deletes_interviewer_and_related_content(admin_client, db):
     account = db.scalar(select(User).where(User.role == "interviewer"))
     account_id = account.id
     job, record, interview = attach_application(admin_client, db, candidate_user(db))
+    assert admin_client.patch(f"/api/v1/jobs/{job['id']}", json={"title": "Updated", "description": "Updated body"}).status_code == 200
+    manual_id = db.scalar(select(JobManualUpdate.id).where(JobManualUpdate.job_id == UUID(job["id"])))
+    assert manual_id is not None
     ai = new_job(admin_client)
     unrelated = Job(title="Legacy", description="Keep this", owner_id=None)
     db.add(unrelated)
@@ -127,6 +130,7 @@ def test_admin_deletes_interviewer_and_related_content(admin_client, db):
     assert admin_client.delete(f"/api/v1/admin/users/{account_id}").status_code == 204
     db.expire_all()
     assert db.get(User, account_id) is None
+    assert db.get(JobManualUpdate, manual_id) is None
     for model, record_id in [(Job, job["id"]), (Candidate, record["id"]), (Interview, interview["id"]), (AIJob, ai["id"])]:
         assert db.get(model, UUID(record_id)) is None
     assert db.get(Job, unrelated_id)

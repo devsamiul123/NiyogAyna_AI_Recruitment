@@ -17,6 +17,10 @@ class AIJob(Record, Base):
     provider: Mapped[str] = mapped_column(String(20))
     model: Mapped[str] = mapped_column(String(200))
     prompt: Mapped[str] = mapped_column(Text)
+    base_version: Mapped[int | None] = mapped_column(Integer)
+    result_version: Mapped[int | None] = mapped_column(Integer)
+    input_title: Mapped[str | None] = mapped_column(String(200))
+    input_description: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
     stage: Mapped[str] = mapped_column(String(30), default="queued")
     progress: Mapped[int] = mapped_column(Integer, default=0)
@@ -36,6 +40,9 @@ class AIJobEvent(Record, Base):
     progress: Mapped[int] = mapped_column(Integer)
     attempt: Mapped[int] = mapped_column(Integer)
     message: Mapped[str] = mapped_column(String(300))
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    error_message: Mapped[str | None] = mapped_column(String(300))
+    output_chars: Mapped[int] = mapped_column(Integer, default=0)
 
 class WorkerHeartbeat(Base):
     __tablename__ = "worker_heartbeats"

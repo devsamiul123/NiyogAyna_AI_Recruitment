@@ -64,6 +64,21 @@ def events(job_id: UUID, user: CurrentUser, db: Database, offset: int = Query(0,
 @router.post("/jobs/{job_id}/retry", response_model=AIJobRead, status_code=202)
 def retry(job_id: UUID, user: CurrentUser, db: Database):
     job = owned_job(db, job_id, user.id)
+    if job.target_job_id:
+        from app.modules.jobs.models import JobVersion
+        from app.modules.jobs.service import owned_job as owned_target, check_version, ensure_idle
+        target = owned_target(db, job.target_job_id, user.id)
+        latest = db.scalar(select(AIJob.id).where(AIJob.target_job_id == target.id)
+                           .order_by(AIJob.created_at.desc(), AIJob.id.desc()).limit(1))
+        if latest != job.id or job.workflow == "job_description" and target.current_version:
+            raise HTTPException(409, "Only the latest failed request for this JD can be retried")
+        if job.workflow == "job_revision":
+            check_version(target, job.base_version)
+            if db.scalar(select(JobVersion.id).where(JobVersion.job_id == target.id, JobVersion.status == "pending").limit(1)):
+                raise HTTPException(409, "Resolve the pending revision before retrying")
+        ensure_idle(db, target)
+        if job.workflow == "job_revision":
+            job.input_title, job.input_description = target.title, target.description
     if job.status != "failed":
         raise HTTPException(409, "Only failed AI jobs can be retried")
     if db.scalar(select(func.count()).select_from(AIJob).where(AIJob.status.in_(ACTIVE))) >= get_settings().ai_max_pending_jobs:

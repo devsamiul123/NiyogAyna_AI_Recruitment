@@ -25,11 +25,13 @@ def test_streaming_adapter_text_and_request_format(provider):
         payload = json.loads(request.content)
         if request.url.path == "/api/show":
             return httpx.Response(200, json={"capabilities": ["completion"]})
+        assert "format" not in payload and "response_format" not in payload
+        assert "responseJsonSchema" not in payload.get("generationConfig", {})
         if provider == "ollama":
             chunks = [{"response": "{", "done": False}, {"response": "}", "done": True}]
             body = "\n".join(json.dumps(item) for item in chunks)
         elif provider == "gemini":
-            assert payload["generationConfig"]["responseMimeType"] == "application/json"
+            assert "responseMimeType" not in payload["generationConfig"]
             assert payload["generationConfig"]["maxOutputTokens"] == 4096
             chunks = [{"candidates": [{"content": {"parts": [{"text": text}]}}]} for text in ["{", "}"]]
             body = "\n\n".join("data: " + json.dumps(item) for item in chunks)
@@ -149,4 +151,197 @@ def test_mistral_circular_aliases_keep_one_eligible_model_per_family():
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
             models = await Providers(client, settings()).models("mistral")
             assert [model["id"] for model in models] == ["mistral-small-2506", "standalone"]
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("status,body,code,retryable", [
+    (401, "private key", "provider_auth", False),
+    (403, "private account", "provider_auth", False),
+    (402, "private billing", "provider_billing", False),
+    (429, "private quota", "rate_limit", True),
+    (503, "private upstream", "provider_http", True),
+    (400, "context_length_exceeded private prompt", "context_limit", False),
+    (400, "json_validate_failed private output", "invalid_sections", True),
+    (400, "model was decommissioned private identifier", "model_unavailable", False),
+    (400, "bad parameter private data", "provider_http", False),
+])
+def test_generation_http_errors_are_specific_safe_and_do_not_hide_access_failures(status, body, code, retryable):
+    def respond(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "sample"}]})
+        return httpx.Response(status, json={"error": {"message": body}}, headers={"Retry-After": "1"})
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            adapter = Providers(client, settings())
+            with pytest.raises(ProviderError) as exc:
+                async for text in adapter.stream_text("groq", "sample", "JSON job"):
+                    pass
+            assert exc.value.code == code and exc.value.retryable is retryable
+            assert "private" not in str(exc.value)
+            assert bool(adapter.blocked_models("groq")) is (code == "model_unavailable")
+    asyncio.run(check())
+
+
+def test_unsupported_json_parameter_falls_back_without_hiding_model():
+    payloads = []
+    def respond(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "sample", "capabilities": {"completion_chat": True}}]})
+        payloads.append(json.loads(request.content))
+        if len(payloads) == 1:
+            return httpx.Response(400, json={"error": "This model does not support response_format"})
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"{}"}}]}\n\ndata: [DONE]\n\n')
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            adapter = Providers(client, settings())
+            assert "".join([text async for text in adapter.stream_text("mistral", "sample", "JSON job", schema={"type": "object"})]) == "{}"
+            assert payloads[0]["response_format"] == {"type": "json_object"}
+            assert "response_format" not in payloads[1]
+            assert not adapter.blocked_models("mistral")
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("content", ["{}", [{"type": "text", "text": "{}"}]])
+def test_unsupported_stream_uses_complete_response(content):
+    payloads = []
+    def respond(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "sample"}]})
+        payloads.append(json.loads(request.content))
+        if len(payloads) == 1:
+            return httpx.Response(400, json={"error": "Streaming is not supported for this model"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}, "finish_reason": "stop"}]})
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            adapter = Providers(client, settings())
+            assert "".join([text async for text in adapter.stream_text("groq", "sample", "JSON job")]) == "{}"
+            assert [payload["stream"] for payload in payloads] == [True, False]
+            assert not adapter.blocked_models("groq")
+    asyncio.run(check())
+
+
+def test_cloudflare_json_schema_uses_nonstreaming_and_accepts_object_response():
+    model = "@cf/meta/llama-3.1-8b-instruct"
+    schema = {"type": "object", "properties": {"company_overview": {"type": "string"}}}
+    def respond(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"result": [{"name": model, "task": {"name": "Text Generation"}}]})
+        payload = json.loads(request.content)
+        assert payload["stream"] is False
+        assert payload["response_format"] == {"type": "json_schema", "json_schema": schema}
+        return httpx.Response(200, json={"success": True, "result": {"response": {"company_overview": "Company builds software."}}})
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            raw = "".join([text async for text in Providers(client, settings()).stream_text("cloudflare", model, "JSON job", schema=schema)])
+            assert json.loads(raw) == {"company_overview": "Company builds software."}
+    asyncio.run(check())
+
+
+def test_gemini_native_schema_compatibility_retry_retains_json_mode():
+    schema = {"type": "object", "properties": {"location": {"type": "string", "const": "Dhaka", "maxLength": 500}}, "required": ["location"]}
+    payloads = []
+    def respond(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"models": [{"name": "sample", "supportedGenerationMethods": ["generateContent"]}]})
+        payloads.append(json.loads(request.content))
+        if len(payloads) == 1:
+            return httpx.Response(400, json={"error": "responseJsonSchema is not supported by this model"})
+        return httpx.Response(200, text='data: {"candidates":[{"content":{"parts":[{"text":"{}"}]}}]}\n\n')
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            adapter = Providers(client, settings())
+            assert "".join([text async for text in adapter.stream_text("gemini", "sample", "JSON job", schema=schema)]) == "{}"
+            assert payloads[0]["generationConfig"]["responseJsonSchema"]["properties"]["location"] == {"type": "string", "enum": ["Dhaka"]}
+            assert "responseJsonSchema" not in payloads[1]["generationConfig"]
+            assert payloads[1]["generationConfig"]["responseMimeType"] == "application/json"
+            assert not adapter.blocked_models("gemini")
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("parameters,uses_json", [([], False), (["response_format"], True)])
+def test_openrouter_json_format_follows_catalog_capabilities(parameters, uses_json):
+    def respond(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "sample:free", "supported_parameters": parameters,
+                "pricing": {"prompt": "0", "completion": "0"}, "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]}}]})
+        payload = json.loads(request.content)
+        assert ("response_format" in payload) is uses_json
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"{}"}}]}\n\ndata: [DONE]\n\n')
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            assert "".join([text async for text in Providers(client, settings()).stream_text("openrouter", "sample:free", "JSON job", schema={"type": "object"})]) == "{}"
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("model,hides_reasoning", [("qwen/qwen3.8-27b", True), ("openai/gpt-oss-20b", False)])
+def test_groq_json_mode_keeps_reasoning_separate_without_unsupported_gpt_oss_parameter(model, hides_reasoning):
+    def respond(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": model}]})
+        payload = json.loads(request.content)
+        assert payload["response_format"] == {"type": "json_object"}
+        assert (payload.get("reasoning_format") == "hidden") is hides_reasoning
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"{}","reasoning":"private reasoning"}}]}\n\ndata: [DONE]\n\n')
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            assert "".join([text async for text in Providers(client, settings()).stream_text("groq", model, "JSON job", schema={"type": "object"})]) == "{}"
+    asyncio.run(check())
+
+
+def test_complete_response_limits_and_safety_failures():
+    model = "@cf/meta/llama-3.1-8b-instruct"
+    async def check():
+        for body, code in [({"result": {"response": "x" * 200001}}, "provider_response"), ({"result": {"response": "x" * 50001}}, "provider_response")]:
+            def respond(request):
+                if request.method == "GET":
+                    return httpx.Response(200, json={"result": [{"name": model, "task": {"name": "Text Generation"}}]})
+                return httpx.Response(200, json=body)
+            async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+                with pytest.raises(ProviderError) as exc:
+                    async for text in Providers(client, settings()).stream_text("cloudflare", model, "JSON job", schema={"type": "object"}):
+                        pass
+                assert exc.value.code == code
+        def blocked(request):
+            if request.method == "GET":
+                return httpx.Response(200, json={"models": [{"name": "sample", "supportedGenerationMethods": ["generateContent"]}]})
+            return httpx.Response(200, text='data: {"promptFeedback":{"blockReason":"SAFETY"}}\n\n')
+        async with httpx.AsyncClient(transport=httpx.MockTransport(blocked)) as client:
+            with pytest.raises(ProviderError) as exc:
+                async for text in Providers(client, settings()).stream_text("gemini", "sample", "JSON job"):
+                    pass
+            assert exc.value.code == "provider_safety" and not exc.value.retryable
+    asyncio.run(check())
+
+
+def test_stream_generation_logs_only_safe_metadata(monkeypatch):
+    records = []
+    monkeypatch.setattr("app.integrations.ai.log_event", lambda tag, event, **values: records.append({"event": event, **values}))
+    def respond(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "sample"}]})
+        return httpx.Response(429, json={"error": "private-key private-prompt private-output"})
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            with pytest.raises(ProviderError):
+                async for text in Providers(client, settings()).stream_text("groq", "sample", "private-prompt"):
+                    pass
+    asyncio.run(check())
+    assert "private" not in json.dumps(records)
+    generation = [record for record in records if record["event"] == "provider_generation"]
+    assert generation[0]["http_status"] == 429 and generation[0]["error_code"] == "rate_limit"
+
+
+@pytest.mark.parametrize("body,code", [('data: [DONE]\n\n', "provider_response"),
+    ('data: {"choices":[{"delta":{"refusal":"private refusal"}}]}\n\n', "provider_safety")])
+def test_empty_stream_and_refusal_have_specific_safe_failures(body, code):
+    def respond(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "sample"}]})
+        return httpx.Response(200, text=body)
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            with pytest.raises(ProviderError) as exc:
+                async for text in Providers(client, settings()).stream_text("groq", "sample", "JSON job"):
+                    pass
+            assert exc.value.code == code and "private" not in str(exc.value)
     asyncio.run(check())

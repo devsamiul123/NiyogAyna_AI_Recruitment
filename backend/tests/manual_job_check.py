@@ -72,16 +72,15 @@ asyncio.run(check())
                     if process.poll() is not None:
                         raise RuntimeError("Worker exited before completion")
                     time.sleep(0.5)
-                expected_details = {"location": "Dhaka", "employment_type": "Full-time", "workplace": "Hybrid", "salary": "BDT 80,000-100,000 per month"}
-                normalize = lambda value: " ".join(value.casefold().split()).rstrip(".") if value else None
-                policy_details_verified = bool(detail.get("sections")) and {key: normalize(value) for key, value in detail["sections"]["job_details"].items()} == {key: normalize(value) for key, value in expected_details.items()}
-                stages = [event["stage"] for event in client.get("/api/v1/jobs/" + job_id + "/events").json()]
+                expected = ["Dhaka", "Full-time", "Hybrid", "80,000", "100,000"]
+                policy_details_verified = all(value.casefold() in detail.get("description", "").casefold() for value in expected)
+                stages = [event["stage"] for event in reversed(client.get("/api/v1/jobs/" + job_id + "/events").json())]
                 print({"status": detail["generation_status"], "progress": detail["generation_progress"], "attempts": detail["generation"]["attempts"],
                        "output_chars": detail["generation"]["output_chars"], "version": detail["current_version"], "stages": list(dict.fromkeys(stages)),
-                       "error_code": detail["generation"]["error_code"], "policy_details_verified": policy_details_verified})
-                if detail["generation_status"] != "succeeded" or not detail["sections"] or not detail["sources"] or not policy_details_verified:
-                    print({"synthetic_policy_details": detail["sections"]["job_details"] if detail["sections"] else None})
-                    raise RuntimeError("Structured draft verification failed")
+                       "error_code": detail["generation"]["error_code"], "policy_details_verified": policy_details_verified,
+                       "recommendation_count": len(detail.get("missing_information", []))})
+                if detail["generation_status"] != "succeeded" or not detail["description"] or not detail["sources"] or not policy_details_verified:
+                    raise RuntimeError("Complete JD verification failed")
         finally:
             if process:
                 try:

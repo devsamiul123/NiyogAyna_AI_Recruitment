@@ -47,7 +47,9 @@ class Worker:
             record_update(db, job, "AI worker started", status="running", stage="prepare", progress=5)
             target = db.get(Job, job.target_job_id) if job.target_job_id else None
             return {"workflow": job.workflow, "target_job_id": str(job.target_job_id) if job.target_job_id else None,
-                    "owner_id": job.owner_id, "title": target.title if target else "", "job_id": str(job.id), "provider": job.provider, "model": job.model, "prompt": job.prompt,
+                    "owner_id": job.owner_id, "title": job.input_title or (target.title if target else ""), "job_id": str(job.id), "provider": job.provider, "model": job.model,
+                    "prompt": job.input_description if job.workflow == "job_revision" else job.prompt,
+                    "revision_prompt": job.prompt if job.workflow == "job_revision" else None,
                     "attempts": job.attempts, "max_attempts": job.max_attempts}
 
     def update(self, job_id, message, **changes):
@@ -71,8 +73,8 @@ class Worker:
         async def report(message, **changes):
             await asyncio.to_thread(self.update, state["job_id"], message, **changes)
         try:
-            if state.get("workflow") == "job_description":
-                context = GenerationContext(self.sessions, state["target_job_id"], state["owner_id"])
+            if state.get("workflow") in {"job_description", "job_revision"}:
+                context = GenerationContext(self.sessions, state["target_job_id"], state["owner_id"], state["job_id"])
                 graph = build_job_graph(self.providers, report, context, self.settings, self.sleep)
             else:
                 graph = build_graph(self.providers, report, self.settings, self.sleep)

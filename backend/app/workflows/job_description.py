@@ -2,19 +2,20 @@ import asyncio
 import random
 from datetime import datetime, timedelta, timezone
 from time import monotonic
-from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
-from pydantic import ValidationError
 from app.integrations.ai import ProviderError
-from app.modules.jobs.generation import EvidenceError, compose_prompt, generation_schema, validate_sections
+from app.core.logging import log_event
+from app.modules.jobs.generation import EvidenceError
+from app.modules.jobs.document_output import DocumentOutputError, compose_document_prompt, compose_information_prompt, parse_document, parse_information
 from app.workflows.state import AIState
 
 
 class JobDescriptionState(AIState, total=False):
     title: str
     sources: list[dict]
-    sections: dict
-    repair_fields: list[str]
+    document: dict
+    feedback: str | None
+    revision_prompt: str | None
 
 
 def build_job_graph(providers, report, context, settings, sleep=asyncio.sleep):
@@ -32,24 +33,24 @@ def build_job_graph(providers, report, context, settings, sleep=asyncio.sleep):
             return {"error_code": "no_evidence", "error_message": str(exc)}
 
     async def compose(state):
-        await report("Preparing the structured job prompt", stage="compose", progress=30)
-        return {"prepared_prompt": compose_prompt(state["title"], state["prompt"], state["sources"])}
+        await report("Preparing the complete JD prompt", stage="compose", progress=30)
+        return {"prepared_prompt": compose_document_prompt(state["title"], state["prompt"], state["sources"], state.get("revision_prompt"))}
 
     async def generate(state):
         attempt = state["attempts"] + 1
-        await report("Generating job sections", status="running", stage="generate", progress=35, attempts=attempt,
+        await report("Writing the complete job description", status="running", stage="generate", progress=35, attempts=attempt,
                      output_chars=0, error_code=None, error_message=None, next_retry_at=None)
-        prompt = compose_prompt(state["title"], state["prompt"], state["sources"], state["repair_fields"]) if state.get("repair_fields") else state["prepared_prompt"]
+        prompt = compose_document_prompt(state["title"], state["prompt"], state["sources"], state.get("revision_prompt"), state.get("feedback")) if state.get("feedback") else state["prepared_prompt"]
         try:
             async with asyncio.timeout(settings.ai_timeout_seconds):
                 if hasattr(providers, "stream_text"):
                     output, last_report = [], monotonic()
                     count = 0
-                    async for delta in providers.stream_text(state["provider"], state["model"], prompt, schema=generation_schema(state["prompt"], state["sources"], state["title"])):
+                    async for delta in providers.stream_text(state["provider"], state["model"], prompt):
                         output.append(delta)
                         count += len(delta)
                         if monotonic() - last_report >= 0.75:
-                            await report("Receiving job sections", stage="generate", output_chars=count)
+                            await report("Receiving the job description", stage="generate", output_chars=count)
                             last_report = monotonic()
                     result = "".join(output)
                     await report("Model output received", stage="generate", progress=80, output_chars=count)
@@ -62,16 +63,37 @@ def build_job_graph(providers, report, context, settings, sleep=asyncio.sleep):
             return {"attempts": attempt, "error_code": exc.code, "error_message": exc.message, "retryable": exc.retryable, "retry_after": exc.retry_after}
 
     async def validate(state):
-        await report("Validating sections and company references", stage="validate", progress=85)
+        await report("Preparing the completed job description", stage="validate", progress=82)
         try:
-            sections = validate_sections(state["result"], state["sources"], state["prompt"], state["title"])
-            return {"sections": sections, "error_code": None, "repair_fields": []}
-        except ValidationError as exc:
-            fields = list(dict.fromkeys(".".join(map(str, error["loc"])) or "JSON object" for error in exc.errors()))[:10]
-        except EvidenceError as exc:
-            fields = [str(exc)]
-        return {"error_code": "invalid_sections", "error_message": "Model output could not be validated against the required structure or provided evidence; retry or choose another model",
-                "retryable": True, "retry_after": 0, "repair_fields": fields}
+            document = parse_document(state["result"], state["title"])
+            return {"document": document, "error_code": None, "feedback": None}
+        except DocumentOutputError as exc:
+            return {"error_code": "invalid_document", "error_message": str(exc),
+                    "retryable": True, "retry_after": 0, "feedback": str(exc)}
+
+    async def recommend(state):
+        await report("Reviewing missing or recommended information separately", stage="recommend", progress=85)
+        prompt = compose_information_prompt(state["title"], state["document"]["description"], state["prompt"],
+                                            state["sources"], state.get("revision_prompt"))
+        document = dict(state["document"])
+        try:
+            async with asyncio.timeout(settings.ai_timeout_seconds):
+                if hasattr(providers, "stream_text"):
+                    parts = []
+                    async for delta in providers.stream_text(state["provider"], state["model"], prompt, max_tokens=768):
+                        parts.append(delta)
+                    raw = "".join(parts)
+                else:
+                    raw = await providers.generate(state["provider"], state["model"], prompt)
+            document["missing_information"] = parse_information(raw)
+            document["information_status"] = "generated"
+            await report("Short missing-information suggestions prepared", stage="recommend", progress=90)
+        except Exception as exc:
+            log_event("WORKFLOW", "job_information_unavailable", job_id=state["job_id"], error_type=type(exc).__name__)
+            document["missing_information"] = [{"kind": "recommended", "message": "Review unconfirmed details before publication."}]
+            document["information_status"] = "unavailable"
+            await report("Suggestions unavailable; keeping the completed JD", stage="recommend", progress=90)
+        return {"document": document}
 
     def after_generate(state):
         if not state.get("error_code"):
@@ -88,12 +110,12 @@ def build_job_graph(providers, report, context, settings, sleep=asyncio.sleep):
         return {"result": None}
 
     async def complete(state):
-        await report("Saving validated job draft", stage="save", progress=95)
+        await report("Saving the complete JD and version history", stage="save", progress=95)
         try:
-            await asyncio.to_thread(context.save, state["sections"], state["sources"], state["provider"], state["model"], state["job_id"])
+            await asyncio.to_thread(context.save, state["document"], state["sources"], state["provider"], state["model"], state["job_id"])
             return {"status": "succeeded", "progress": 100}
         except EvidenceError as exc:
-            await report("Company evidence changed", status="failed", stage="failed", error_code="evidence_changed", error_message=str(exc))
+            await report("The JD could not be saved", status="failed", stage="failed", error_code="save_conflict", error_message=str(exc))
             return {"status": "failed"}
 
     async def fail(state):
@@ -102,14 +124,15 @@ def build_job_graph(providers, report, context, settings, sleep=asyncio.sleep):
         return {"status": "failed"}
 
     builder = StateGraph(JobDescriptionState)
-    for name, node in [("prepare", prepare), ("retrieve", retrieve), ("compose", compose), ("generate", generate), ("validate", validate), ("retry", retry), ("complete", complete), ("fail", fail)]:
+    for name, node in [("prepare", prepare), ("retrieve", retrieve), ("compose", compose), ("generate", generate), ("validate", validate), ("recommend", recommend), ("retry", retry), ("complete", complete), ("fail", fail)]:
         builder.add_node(name, node)
     builder.add_edge(START, "prepare")
     builder.add_edge("prepare", "retrieve")
     builder.add_conditional_edges("retrieve", lambda state: "fail" if state.get("error_code") else "compose")
     builder.add_edge("compose", "generate")
     builder.add_conditional_edges("generate", after_generate)
-    builder.add_conditional_edges("validate", lambda state: "complete" if not state.get("error_code") else "retry" if state["attempts"] < state["max_attempts"] else "fail")
+    builder.add_conditional_edges("validate", lambda state: "recommend" if not state.get("error_code") else "retry" if state["attempts"] < state["max_attempts"] else "fail")
+    builder.add_edge("recommend", "complete")
     builder.add_edge("retry", "generate")
     builder.add_edge("complete", END)
     builder.add_edge("fail", END)
