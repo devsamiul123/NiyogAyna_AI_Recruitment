@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     ai_retry_max_seconds: int = Field(default=120, ge=1, le=600)
     ai_worker_concurrency: int = Field(default=2, ge=1, le=8)
     ai_max_pending_jobs: int = Field(default=50, ge=1, le=1000)
+    cv_embedding_model: str = "nomic-embed-text:latest"
+    cv_embedding_timeout_seconds: int = Field(default=120, ge=5, le=600)
     document_storage_dir: str = "data/company_documents"
     cv_storage_dir: str = "data/cvs"
     application_base_url: str = "http://localhost:8080"

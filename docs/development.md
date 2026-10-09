@@ -71,7 +71,7 @@ Generation uses submitted role information/current saved JD, new corrections and
 
 ## 2.4 Job publishing and candidate applications
 
-Feature 2.4 is implemented for Blogger and Bluesky. Migration 0012 adds intake state, posting/application/CV records and durable cleanup queues. Feature 2.5 combines CV collection, bulk parsing and candidate profiles; matching, scoring and graph diagrams are 2.6, 2.7 and 2.8.
+Feature 2.4 is implemented for Blogger and Bluesky. Migration 0012 adds intake state, posting/application/CV records and durable cleanup queues. Feature 2.5 combines CV collection, bulk parsing and candidate profiles; semantic matching/scoring are combined under 2.6 and graph diagrams are 2.7.
 
 The candidate journey is: external job post -> application link -> candidate login or registration if required -> open-job list -> selected job -> Apply -> CV attachment -> submission status. The interviewer can also import multiple CVs into a selected owned job from the interviewer panel through Feature 2.5.
 
@@ -111,7 +111,7 @@ After a platform successfully publishes the current JD version, its publish butt
 
 ### Dependencies and acceptance checks
 
-Reuse 1.3 authentication, 1.4 worker/deadline/retry settings and 2.3 approval/version checks. The candidate CV path supplies the shared storage/parser dependency; bulk import and profiles use 2.5; matching and scoring remain under 2.6–2.7. Run `python -m pytest tests/test_publishing_applications.py tests/test_application_migration.py -q` for synthetic protocol/API/cleanup checks. Frontend tests compile and exercise the Vue application/publishing screens and role/return-path rules.
+Reuse 1.3 authentication, 1.4 worker/deadline/retry settings and 2.3 approval/version checks. The candidate CV path supplies the shared storage/parser dependency; bulk import and profiles use 2.5; matching and scoring use the combined Feature 2.6. Run `python -m pytest tests/test_publishing_applications.py tests/test_application_migration.py -q` for synthetic protocol/API/cleanup checks. Frontend tests compile and exercise the Vue application/publishing screens and role/return-path rules.
 
 `tests/manual_application_check.py` verifies an isolated PostgreSQL database named `niyogayna_feature24_check`, never the application database. Mount tests at `/checks`: `seed` creates synthetic accounts; `serve` starts the API; `verify --url http://127.0.0.1:8000` checks posting formats, fake-platform fresh workers, concurrent Apply requests, real PDF extraction, 0600 CV files and cleanup. Its `post` mode uses a synthetic adapter and its `cv` mode invokes the real parser in a fresh worker process. Live posting credentials are neither needed nor used.
 
@@ -123,7 +123,7 @@ Open **CV library** in interviewer navigation and choose an owned job. Candidate
 
 Processing limits apply to the next text or AI batch: integer timeout_seconds 5–600 (default 120) and max_attempts 1–5 (default 3). The timeout applies separately to every CV attempt, so total elapsed time can exceed it when retries/backoff occur. Batches retain their original settings. Cancel CV stops one unfinished file and continues; Cancel batch stops remaining unfinished files and advances the FIFO queue. Saved results survive cancellation. Parser cancellation kills its subprocess tree; model cancellation closes the stream, but a remote provider may already have performed/billed work. One separate worker process is supported; work persists across navigation, logout and restart.
 
-Apply migration 0014 and rebuild backend, worker and frontend. Stop/restart services only after active work has drained. Existing source text, completed profiles and batch history are preserved; obsolete combined pending batches are cancelled during migration. Legacy profile facts remain readable, while new summaries use eight nullable strings: personal_info, skills, education, experience, projects, certifications, extracurricular, others. Missing fields and non-CV content can produce null values. Summaries can paraphrase and require review against retained source sections; separate name/email/skill extraction, matching and scoring remain future features 2.6–2.7. Cloud models receive saved CV text. Imports/generated CVs never create login accounts.
+Apply migration 0014 and rebuild backend, worker and frontend. Stop/restart services only after active work has drained. Existing source text, completed profiles and batch history are preserved; obsolete combined pending batches are cancelled during migration. Legacy profile facts remain readable, while new summaries use eight nullable strings: personal_info, skills, education, experience, projects, certifications, extracurricular, others. Missing fields and non-CV content can produce null values. Summaries can paraphrase and require review against retained source sections; Feature 2.6 implements matching, scoring and separate reviewed contacts; normalized individual skills remain outside this scope. Cloud models receive saved CV text. Imports/generated CVs never create login accounts.
 
 Docker installs Tesseract English/Bengali data. Local workers need Tesseract on PATH; optional CV_TESSERACT_COMMAND selects the executable and CV_OCR_LANGUAGES defaults to eng+ben. PDF pages with images are rendered for OCR; DOCX body/header/footer text and embedded raster images are read. See the [Tesseract installation guide](https://tesseract-ocr.github.io/tessdoc/Installation.html) and [PDFium API](https://pypdfium2.readthedocs.io/en/stable/python_api.html). Original page/paragraph/image references and text/OCR methods are retained.
 
@@ -155,3 +155,31 @@ docker compose down
 The `postgres_data`, `company_documents`, `candidate_cvs` and `app_logs` named volumes persist across normal shutdown. API and worker share the document/CV volumes; the backend image prepares ownership for the non-root application user. Nginx permits 101 MB on CV workspace requests and 11 MB elsewhere for multipart overhead; API validation enforces file and aggregate limits. Back up the database and private documents/CVs together. Changing ports or environment settings requires restarting services; update `APPLICATION_BASE_URL` to the candidate-facing origin. Exposed deployments require HTTPS and secure session cookies.
 
 Latest verification and remaining environment limits are recorded in [progress.md](progress.md).
+
+
+## Semantic search and scoring
+
+Compose builds PostgreSQL 17 Alpine with pgvector 0.8.7; migration 0015 enables the extension and preserves existing CV text/profiles. Local PostgreSQL installations must install pgvector before running this migration. Install the embedding model on the Ollama host:
+
+~~~bash
+ollama pull nomic-embed-text
+docker compose up --build -d
+~~~
+
+CV_EMBEDDING_MODEL defaults to nomic-embed-text:latest; CV_EMBEDDING_TIMEOUT_SECONDS defaults to 120. Embeddings must have 768 dimensions. API and worker use OLLAMA_BASE_URL; model digest and CV content revision identify reusable vectors. Changing dimensions requires a separate schema migration.
+
+Approve the job and save its weights, extract CV text, then use step 4 in CV Library, or Semantic beside an individual CV. The approved job description supplies the query automatically; there are no semantic query/threshold inputs. Matching/close thresholds are 72%/60%; View retains requirement evidence. Semantic matching indexes source sections and existing job-related summaries. Latest per-CV results survive later single/batch runs; unchanged completed CVs are excluded, failed CVs use explicit retries, and individual/batch cancellation advances the queue. Analyze with AI is optional before search; scoring generates missing summaries only for selected candidates. Later uploads and changed summaries require an explicit new search.
+
+Open Scoring & ranking: Choose candidates to score contains only eligible, unscored CVs. Use Score CV for one, or select a batch up to 100 and score it with the chosen provider/model and attempt limits. Completed candidates appear in Ranked candidates and leave the waiting list. Persistent queues run independently of the browser session. Scores use original evidence and saved weights; the page separates model/version cohorts and shows contact review, full summaries and supporting quotations. Missing contact fields remain nullable; manually reviewed fields are preserved. CSV export contains contacts and scores, with formula-leading fields escaped. Email delivery is outside this feature.
+
+Owner-only routes under /api/v1/screening/jobs/{job_id} provide the workspace, POST /search (optional cv_ids and retry_failed; job query only), POST /search/{id}/cancel, POST /search/{id}/items/{item_id}/cancel, GET /shortlist, GET /files/{cv_id}/match, POST /score, GET /batches, POST /batches/{id}/cancel, GET /ranking, GET /ranking/export, GET /results/{item_id} and PATCH /files/{cv_id}/contact. Mutations require the existing authenticated session and X-Requested-With: NiyogAyna header. Candidate APIs never expose contacts, summaries, evidence or ranking data.
+
+~~~bash
+cd backend
+python -m pytest tests/test_screening.py tests/test_cvs.py tests/test_cv_profiles.py tests/test_cv_failures.py tests/test_cv_phases.py tests/test_application_migration.py -q
+cd ../frontend
+npm test
+npm run build
+~~~
+
+tests/manual_screening_check.py refuses any database except niyogayna_feature26_check. Mount tests at /checks with PYTHONPATH=/app; seed creates six fictional PDF/DOCX CVs with real native extraction. serve runs an isolated API/worker with real Ollama embeddings and a deterministic fictional scorer. exercise checks PostgreSQL queue concurrency, completion after logout, unmatched rejection, export and cascading deletion of its temporary job; verify checks saved vectors and ranked contacts. Live Gemini contact/scoring validation used fictional input only. Other providers/models and real-world scoring accuracy require further checks.

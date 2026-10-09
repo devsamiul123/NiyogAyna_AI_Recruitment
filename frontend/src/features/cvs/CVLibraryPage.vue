@@ -3,11 +3,42 @@ import './cvs.css'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCVWorkspace } from '../../composables/useCVWorkspace.js'
+import '../screening/screening.css'
+import { useScreening } from '../../composables/useScreening.js'
 import ExtractionBatch from './ExtractionBatch.vue'
 import { dateLabel, fileSize, stageLabel, statusLabel } from './status.js'
 const route = useRoute()
 const router = useRouter()
 const cv = useCVWorkspace()
+const semantic = useScreening()
+const {
+  data: semanticData,
+  busy: semanticBusy,
+  error: semanticError,
+  notice: semanticNotice,
+  connectionError: semanticConnection,
+  matchDetail,
+} = semantic
+const semanticStates = computed(() => new Map((semanticData.value?.file_states || []).map((item) => [item.cv_id, item])))
+const semanticQueue = computed(() => semanticData.value?.active_searches || [])
+const canSemantic = computed(() => !semanticBusy.value && semanticData.value?.job.approved)
+const semanticLabel = (item) =>
+  item?.stale
+    ? 'Refresh needed'
+    : { matching: 'Match', close: 'Close match', unmatched: 'Unmatched' }[item?.label] ||
+      { queued: 'Semantic queued', running: 'Matching CV', failed: 'Semantic needs attention' }[item?.status] ||
+      'Not matched yet'
+async function processSemantic(file = null, retryFailed = false) {
+  if (!canSemantic.value) return
+  const result = await semantic.search({
+    ...(file ? { cv_ids: [file.id] } : {}),
+    retry_failed: retryFailed || !!semanticStates.value.get(file?.id)?.retryable,
+  })
+  if (result) await cv.refresh()
+}
+async function viewFile(file) {
+  await Promise.all([cv.showDetail(file.id), semantic.showMatch(file.id)])
+}
 const {
   jobs,
   workspace,
@@ -36,7 +67,16 @@ const jobSearch = ref('')
 const filter = ref('')
 const offset = ref(0)
 const historyOffset = ref(0)
-const categories = ['personal_info', 'skills', 'education', 'experience', 'projects', 'certifications', 'extracurricular', 'others']
+const categories = [
+  'personal_info',
+  'skills',
+  'education',
+  'experience',
+  'projects',
+  'certifications',
+  'extracurricular',
+  'others',
+]
 const timeoutSeconds = ref(120)
 const maxAttempts = ref(3)
 const settingsValid = computed(
@@ -119,7 +159,7 @@ async function selectJob() {
   if (fileInput.value) fileInput.value.value = ''
   offset.value = historyOffset.value = 0
   search.value = filter.value = ''
-  await cv.selectJob(route.params.jobId)
+  await Promise.all([cv.selectJob(route.params.jobId), semantic.load(route.params.jobId)])
 }
 function filterFiles() {
   offset.value = 0
@@ -142,13 +182,16 @@ onMounted(async () => {
   await cv.load()
   if (stopped) return
   provider.value =
-    providers.value.find((item) => item.configured && item.local)?.id || providers.value.find((item) => item.configured)?.id || 'ollama'
+    providers.value.find((item) => item.configured && item.local)?.id ||
+    providers.value.find((item) => item.configured)?.id ||
+    'ollama'
   await Promise.all([chooseProvider(), selectJob()])
 })
 onUnmounted(() => {
   stopped = true
   clearTimeout(searchTimer)
   cv.stop()
+  semantic.stop()
 })
 </script>
 
@@ -189,7 +232,9 @@ onUnmounted(() => {
                 <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z" />
               </svg>
             </span>
-            <span class="cv-caption">{{ job.intake_status === 'open' ? 'Applications open' : 'Interviewer uploads available' }}</span>
+            <span class="cv-caption">{{
+              job.intake_status === 'open' ? 'Applications open' : 'Interviewer uploads available'
+            }}</span>
           </div>
           <h2>{{ job.title }}</h2>
           <p class="cv-collection-total">
@@ -247,7 +292,8 @@ onUnmounted(() => {
           </div>
         </div>
         <p class="cv-caption">
-          These settings apply to the next text or AI batch. A timed-out attempt can retry up to this limit. You can cancel while it runs.
+          These settings apply to the next text or AI batch. A timed-out attempt can retry up to this limit. You can cancel while
+          it runs.
         </p>
         <p v-if="!settingsValid" class="cv-text-error">Use 5–600 seconds and 1–5 whole-number attempts.</p>
       </section>
@@ -285,7 +331,9 @@ onUnmounted(() => {
           <div class="cv-upload-footer">
             <span class="cv-caption">
               {{
-                files.length ? fileSize(files.reduce((total, file) => total + file.size, 0)) + ' selected' : 'Private to you and this job'
+                files.length
+                  ? fileSize(files.reduce((total, file) => total + file.size, 0)) + ' selected'
+                  : 'Private to you and this job'
               }}
             </span>
             <button :disabled="busy || !files.length" @click="upload">{{ busy ? 'Please wait…' : 'Upload CVs' }}</button>
@@ -301,7 +349,8 @@ onUnmounted(() => {
           </details>
           <details v-if="uploadResults" class="cv-upload-results" open>
             <summary>
-              {{ uploadResults.stored }} stored · {{ uploadResults.duplicates }} duplicates · {{ uploadResults.rejected }} rejected
+              {{ uploadResults.stored }} stored · {{ uploadResults.duplicates }} duplicates ·
+              {{ uploadResults.rejected }} rejected
             </summary>
             <ul>
               <li v-for="(result, index) in uploadResults.results" :key="index">
@@ -330,8 +379,8 @@ onUnmounted(() => {
             <span v-if="stored && !busy">{{ Math.min(stored, 100) }} CV{{ stored === 1 ? '' : 's' }} →</span>
           </button>
           <p class="cv-caption cv-extract-note">
-            Each batch includes up to 100 waiting CVs. Later uploads wait for your next click. Text extraction continues when you leave or
-            sign out. AI analysis starts only when you click the next step.
+            Each batch includes up to 100 waiting CVs. Later uploads wait for your next click. Text extraction continues when you
+            leave or sign out. AI analysis starts only when you click the next step.
           </p>
         </section>
       </div>
@@ -340,7 +389,9 @@ onUnmounted(() => {
           <span class="cv-section-number">03</span>
           <div>
             <h2>Analyze with AI</h2>
-            <p class="cv-caption">Turn saved text into eight simple text categories. This step is optional and runs separately.</p>
+            <p class="cv-caption">
+              Turn saved text into eight simple text categories. This step is optional and runs separately.
+            </p>
           </div>
           <span class="cv-badge cv-state-text_ready">{{ analysisWaiting }} ready for AI</span>
         </div>
@@ -349,7 +400,9 @@ onUnmounted(() => {
             <div>
               <label for="cv-provider">AI provider</label>
               <select id="cv-provider" v-model="provider" :disabled="busy" @change="chooseProvider()">
-                <option v-for="item in providers" :key="item.id" :value="item.id" :disabled="!item.configured">{{ item.label }}</option>
+                <option v-for="item in providers" :key="item.id" :value="item.id" :disabled="!item.configured">
+                  {{ item.label }}
+                </option>
               </select>
             </div>
             <div>
@@ -378,7 +431,11 @@ onUnmounted(() => {
               Analyze saved text
               <span v-if="analysisWaiting">· {{ Math.min(analysisWaiting, 100) }} CVs</span>
             </button>
-            <button class="secondary" :disabled="!canAnalyze || !workspace.stats.analysis_failed" @click="process('analysis', null, true)">
+            <button
+              class="secondary"
+              :disabled="!canAnalyze || !workspace.stats.analysis_failed"
+              @click="process('analysis', null, true)"
+            >
               Retry failed AI · {{ Math.min(workspace.stats.analysis_failed, 100) }}
             </button>
             <button
@@ -391,9 +448,69 @@ onUnmounted(() => {
           </div>
         </div>
         <p class="cv-caption cv-next-step">
-          Next: review the saved text, then analyze it with your chosen model. New uploads wait for text extraction. Each action queues up
-          to 100 eligible CVs. Completed steps cannot be run again.
+          Next: use semantic matching to compare CVs with the job description, then score the matches. Each action queues up to
+          100 eligible CVs. Completed steps cannot be run again.
         </p>
+      </section>
+      <section class="panel cv-semantic-panel">
+        <div class="cv-section-heading">
+          <span class="cv-section-number">04</span>
+          <div>
+            <h2>Semantic matching</h2>
+            <p class="cv-caption">Compare saved CV content with this job description automatically.</p>
+          </div>
+          <RouterLink class="button secondary" :to="'/scoring/' + workspace.job.id">Scoring &amp; ranking →</RouterLink>
+        </div>
+        <p v-if="semanticError || semanticConnection" class="notice error" role="alert">
+          {{ semanticError || semanticConnection }}
+        </p>
+        <p v-if="semanticNotice" class="notice" role="status">{{ semanticNotice }}</p>
+        <p v-if="semanticData && !semanticData.job.approved" class="notice">
+          Save job weights and approve the job description before matching.
+        </p>
+        <div class="cv-semantic-summary">
+          <span
+            ><strong>{{ semanticData?.waiting_semantic || 0 }}</strong> waiting to match</span
+          >
+          <span
+            ><strong>{{ semanticData?.eligible_ids.length || 0 }}</strong> matched or close</span
+          >
+          <span
+            ><strong>{{ semanticQueue.length }}</strong> active batches</span
+          >
+        </div>
+        <div class="cv-analysis-actions">
+          <button :disabled="!canSemantic || !semanticData?.waiting_semantic" @click="processSemantic()">
+            {{ semanticQueue.length ? 'Queue latest semantic batch' : 'Semantic matching' }} ·
+            {{ Math.min(semanticData?.waiting_semantic || 0, 100) }}
+          </button>
+          <button
+            class="secondary"
+            :disabled="!canSemantic || !semanticData?.semantic_failed"
+            @click="processSemantic(null, true)"
+          >
+            Retry failed semantic · {{ semanticData?.semantic_failed || 0 }}
+          </button>
+        </div>
+        <p class="cv-caption">
+          Up to 100 waiting CVs per batch. Use Semantic beside a CV to match it individually. New files wait for your next click.
+        </p>
+        <div v-if="semanticQueue.length" class="cv-semantic-queue" aria-live="polite">
+          <article v-for="(batch, index) in semanticQueue" :key="batch.id">
+            <div class="cv-section-heading">
+              <strong>{{ batch.status === 'running' ? 'Matching CVs' : 'Queued batch ' + (index + 1) }}</strong
+              ><span>{{ batch.progress }}% · {{ batch.total }} CVs</span
+              ><button class="secondary" :disabled="semanticBusy" @click="semantic.cancelSearch(batch.id)">
+                Cancel semantic batch
+              </button>
+            </div>
+            <progress :value="batch.progress" max="100" aria-label="Semantic matching batch progress"></progress>
+            <p class="cv-caption">
+              {{ batch.counts.matching + batch.counts.close + batch.counts.unmatched }} processed · {{ batch.counts.failed }} need
+              attention · {{ batch.counts.cancelled }} cancelled
+            </p>
+          </article>
+        </div>
       </section>
       <div class="cv-content-grid">
         <div class="cv-files-column">
@@ -414,7 +531,11 @@ onUnmounted(() => {
               <label class="cv-visually-hidden" for="cv-file-status">CV status</label>
               <select id="cv-file-status" v-model="filter" @change="filterFiles">
                 <option value="">All statuses</option>
-                <option v-for="status in ['stored', 'text_ready', 'queued', 'running', 'ready', 'failed']" :key="status" :value="status">
+                <option
+                  v-for="status in ['stored', 'text_ready', 'queued', 'running', 'ready', 'failed']"
+                  :key="status"
+                  :value="status"
+                >
                   {{ statusLabel(status) }}
                 </option>
               </select>
@@ -442,11 +563,23 @@ onUnmounted(() => {
                     </td>
                     <td>
                       <span class="cv-source">
-                        {{ file.source === 'candidate' ? 'Candidate' : file.source === 'synthetic' ? 'Synthetic test' : 'Interviewer' }}
+                        {{
+                          file.source === 'candidate'
+                            ? 'Candidate'
+                            : file.source === 'synthetic'
+                              ? 'Synthetic test'
+                              : 'Interviewer'
+                        }}
                       </span>
                     </td>
                     <td>
                       <span class="cv-badge" :class="'cv-state-' + file.status">{{ statusLabel(file.status) }}</span>
+                      <span class="scr-badge cv-semantic-badge" :class="'scr-' + semanticStates.get(file.id)?.label">{{
+                        semanticLabel(semanticStates.get(file.id))
+                      }}</span>
+                      <small v-if="semanticStates.get(file.id)?.error_message" class="cv-text-error">{{
+                        semanticStates.get(file.id).error_message
+                      }}</small>
                       <small v-if="file.synthetic_details" class="cv-caption">
                         {{ file.synthetic_details.intended_match }} ·
                         {{ file.synthetic_details.image_based ? 'image-based' : 'native text' }}
@@ -462,8 +595,25 @@ onUnmounted(() => {
                     </td>
                     <td>
                       <div class="actions">
-                        <button class="secondary" :aria-label="'View data for ' + file.filename" @click="cv.showDetail(file.id)">
+                        <button class="secondary" :aria-label="'View data for ' + file.filename" @click="viewFile(file)">
                           View
+                        </button>
+                        <button
+                          class="secondary"
+                          :disabled="!canSemantic || !semanticStates.get(file.id)?.can_run"
+                          :title="semanticLabel(semanticStates.get(file.id))"
+                          :aria-label="'Semantic match ' + file.filename"
+                          @click="processSemantic(file)"
+                        >
+                          Semantic
+                        </button>
+                        <button
+                          v-if="['queued', 'running'].includes(semanticStates.get(file.id)?.status)"
+                          class="secondary"
+                          :disabled="semanticBusy"
+                          @click="semantic.cancelMatch(semanticStates.get(file.id).search_id, semanticStates.get(file.id).id)"
+                        >
+                          Cancel semantic
                         </button>
                         <button
                           v-if="file.status === 'failed'"
@@ -510,7 +660,11 @@ onUnmounted(() => {
             </div>
             <div v-else class="cv-empty">
               <h3>{{ workspace.stats.total ? 'No CVs match your filters' : 'Your collection is ready' }}</h3>
-              <p>{{ workspace.stats.total ? 'Try another filename or status.' : 'Upload CVs above, or wait for candidates to apply.' }}</p>
+              <p>
+                {{
+                  workspace.stats.total ? 'Try another filename or status.' : 'Upload CVs above, or wait for candidates to apply.'
+                }}
+              </p>
             </div>
             <div v-if="workspace.file_count > 25" class="cv-pagination">
               <span>{{ offset + 1 }}–{{ Math.min(offset + 25, workspace.file_count) }} of {{ workspace.file_count }}</span>
@@ -543,6 +697,15 @@ onUnmounted(() => {
                     : 'Extracted content will appear here after processing.'
                 }}
               </p>
+              <section v-if="matchDetail" class="cv-semantic-evidence">
+                <h3>{{ semanticLabel(matchDetail) }} · {{ Math.round((matchDetail.similarity || 0) * 100) }}% relevance</h3>
+                <p v-if="matchDetail.stale" class="notice">CV or job content changed. Run Semantic again.</p>
+                <details v-for="(row, index) in matchDetail.coverage" :key="index">
+                  <summary>{{ row.requirement }}</summary>
+                  <p class="cv-caption">{{ row.location }} · {{ Math.round(row.similarity * 100) }}% similarity</p>
+                  <blockquote>{{ row.quote }}</blockquote>
+                </details>
+              </section>
               <template v-if="detail.profile">
                 <p v-if="emptyProfile" class="notice">
                   AI found no CV information. Review the original file; it may contain no relevant CV content.
@@ -550,7 +713,12 @@ onUnmounted(() => {
                 <p class="cv-caption cv-profile-note">
                   AI summaries may contain errors. Review the original CV and saved text. Missing information is left empty.
                 </p>
-                <details v-for="category in categories" :key="category" class="cv-profile-category" :open="category === 'personal_info'">
+                <details
+                  v-for="category in categories"
+                  :key="category"
+                  class="cv-profile-category"
+                  :open="category === 'personal_info'"
+                >
                   <summary>{{ category.replace('_', ' ').replace(/^./, (value) => value.toUpperCase()) }}</summary>
                   <p class="cv-summary-text">
                     {{

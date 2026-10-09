@@ -13,6 +13,7 @@ import PublishingPage from '../features/publishing/PublishingPage.vue'
 import ApplyPage from '../features/applications/ApplyPage.vue'
 import CandidateJobsPage from '../features/applications/CandidateJobsPage.vue'
 import SyntheticCVPage from '../features/cvs/SyntheticCVPage.vue'
+import ScoringPage from '../features/screening/ScoringPage.vue'
 import CVLibraryPage from '../features/cvs/CVLibraryPage.vue'
 import ApplicationsPage from '../features/applications/ApplicationsPage.vue'
 import { clearSession, useAuth } from '../composables/useAuth'
@@ -39,6 +40,8 @@ const router = createRouter({
     { path: '/jobs/:jobId/publish', component: PublishingPage, meta: { interviewer: true } },
     { path: '/jobs/:jobId', component: JobsPage, meta: { interviewer: true } },
     { path: '/synthetic-cvs', component: SyntheticCVPage, meta: { interviewer: true } },
+    { path: '/scoring', component: ScoringPage, meta: { interviewer: true } },
+    { path: '/scoring/:jobId', component: ScoringPage, meta: { interviewer: true } },
     { path: '/cv-library', component: CVLibraryPage, meta: { interviewer: true } },
     { path: '/cv-library/:jobId', component: CVLibraryPage, meta: { interviewer: true } },
     { path: '/candidates', component: CandidatesPage, meta: { interviewer: true } },

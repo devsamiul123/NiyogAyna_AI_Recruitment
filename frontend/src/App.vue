@@ -10,6 +10,7 @@ const links = computed(() => user.value?.role === 'interviewer' ? [
   { to: '/', label: 'Overview' },
   { to: '/jobs', label: 'Jobs' },
   { to: '/cv-library', label: 'CV library' },
+  { to: '/scoring', label: 'Scoring & ranking' },
   { to: '/synthetic-cvs', label: 'Synthetic CVs' },
   { to: '/candidates', label: 'Candidates' },
   { to: '/interviews', label: 'Interviews' },
@@ -36,7 +37,7 @@ async function signOut() {
       <RouterLink :to="home" class="brand"><span class="brand-mark">N</span><span>NiyogAyna</span></RouterLink>
       <p class="tagline">Recruitment workspace</p>
       <nav aria-label="Main navigation">
-        <RouterLink v-for="link in links" :key="link.to" :to="link.to" class="nav-link" :class="{ active: link.to === '/cv-library' && router.currentRoute.value.path.startsWith('/cv-library/') }" exact-active-class="active">{{ link.label }}</RouterLink>
+        <RouterLink v-for="link in links" :key="link.to" :to="link.to" class="nav-link" :class="{ active: ['/cv-library', '/scoring'].includes(link.to) && router.currentRoute.value.path.startsWith(link.to + '/') }" exact-active-class="active">{{ link.label }}</RouterLink>
       </nav>
       <div class="account-menu"><p>{{ user.full_name }}</p><span class="pill">{{ user.role }}</span><button type="button" :disabled="signingOut" @click="signOut">{{ signingOut ? 'Signing out…' : 'Sign out' }}</button><p v-if="error" class="notice error" role="alert">{{ error }}</p></div>
     </aside>

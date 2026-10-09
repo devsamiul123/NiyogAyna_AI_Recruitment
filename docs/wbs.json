@@ -110,32 +110,27 @@
           ]
         },
         {
-          "feature": "2.6 Semantic matching (F1)",
+          "feature": "2.6 Semantic search, candidate scoring and ranking (F1, F2)",
           "tasks": [
-            "tasks[3]{name,hours}:",
-            "2.6.1 Match CV details to approved job requirements,2.5",
-            "2.6.2 Show requirement coverage with CV evidence,1.5",
-            "2.6.3 Remove candidates who do not match job requirements,1"
+            "tasks[8]{name,hours}:",
+            "2.6.1 Generate embeddings and index saved CV text and summaries in a job-scoped vector database,2.5",
+            "2.6.2 Run single and batch semantic matching against the approved job description in the CV library,2.5",
+            "2.6.3 Show semantic matches and requirement coverage with CV evidence in the CV library,1.5",
+            "2.6.4 Send only matching and close-matching CVs for single or batch scoring,1",
+            "2.6.5 Score selected CV skills, experience and qualifications from evidence,1.5",
+            "2.6.6 Apply job weights and show score breakdown for selected CVs,1.5",
+            "2.6.7 Explain and save scores with job versions and CV evidence,1.5",
+            "2.6.8 Show selected CV scores and job-specific rankings in a separate Scoring and ranking navigation tab,1.5"
           ]
         },
         {
-          "feature": "2.7 Candidate scoring (F1, F2)",
+          "feature": "2.7 Admin LangGraph diagrams",
           "tasks": [
             "tasks[4]{name,hours}:",
-            "2.7.1 Score skills, experience and qualifications from evidence,1.5",
-            "2.7.2 Apply job weights and show score breakdown,1.5",
-            "2.7.3 Explain and save scores with job versions and evidence,1.5",
-            "2.7.4 Rank candidates by comparable scores within a job,1.5"
-          ]
-        },
-        {
-          "feature": "2.8 Admin LangGraph diagrams",
-          "tasks": [
-            "tasks[4]{name,hours}:",
-            "2.8.1 Register LangGraph definitions and versions,1.5",
-            "2.8.2 Render graph images without workflows or runtime data,2",
-            "2.8.3 List, generate, preview and download admin diagrams,2",
-            "2.8.4 Restrict diagram access and handle rendering and new graphs,1.5"
+            "2.7.1 Register LangGraph definitions and versions,1.5",
+            "2.7.2 Render graph images without workflows or runtime data,2",
+            "2.7.3 List, generate, preview and download admin diagrams,2",
+            "2.7.4 Restrict diagram access and handle rendering and new graphs,1.5"
           ]
         }
       ]
@@ -315,8 +310,8 @@
             "tasks[8]{name,hours}:",
             "7.1.1 Assess provider availability and quota risks in 1.4.2 background AI work,1",
             "7.1.2 Assess authorization and record ownership risks in 1.3.2 user roles and 2.4.4 account-linked applications,1",
-            "7.1.3 Assess bulk CV partial-failure and extraction accuracy risks in 2.5.3 CV text extraction and 2.5.5 batch recovery and 2.6.1 candidate profile extraction,1",
-            "7.1.4 Assess matching consistency and scoring bias risks in 2.7.1 semantic matching and 2.8.1 evidence-based scoring,1",
+            "7.1.3 Assess bulk CV partial-failure and extraction accuracy risks in 2.5.3 CV text extraction and 2.5.5 batch recovery and 2.5.6 candidate profile summaries,1",
+            "7.1.4 Assess vector retrieval consistency and scoring bias risks in 2.6.2 semantic search and 2.6.5 evidence-based scoring,1",
             "7.1.5 Assess connectivity and device risks in 3.2.1 video and audio calls,1",
             "7.1.6 Assess transcription and speaker attribution risks in 3.3.1 transcription and 3.3.2 speaker labels,1",
             "7.1.7 Assess incomplete cleanup and secret exposure risks in 6.1.2 linked-record deletion and 6.1.4 data and secret protection,1",
@@ -331,10 +326,10 @@
             "7.2.2 Assess confidential data leakage and document prompt injection risks in 2.1.4 scoped indexing and 2.2.3 company information retrieval,1",
             "7.2.3 Assess stale index and deleted-source evidence risks in 2.1.5 document deletion and 2.2.6 saved source references,1",
             "7.2.4 Assess unsupported claims and incompatible structured output across models in 2.2.4 generation and 2.2.5 schema validation,1",
-            "7.2.5 Assess lost edits and outdated approvals or scores in 2.3.1 editing and 2.3.2 revisions and 2.3.5 approval and 2.8.3 versioned scores,1",
+            "7.2.5 Assess lost edits and outdated approvals or scores in 2.3.1 editing and 2.3.2 revisions and 2.3.5 approval and 2.6.7 versioned scores,1",
             "7.2.6 Assess posting API restrictions and duplicate or outdated publication risks in 2.4.1 platform configuration and 2.4.2 publication retries and outdated posting flags,1",
             "7.2.7 Assess lost application context and unauthorized CV access risks in 2.4.3 candidate login return handling and 2.4.5 application CV upload,1",
-            "7.2.8 Assess diagram rendering dependencies and sensitive data exposure risks in 2.9.2 graph image generation and 2.9.4 admin-only access,1"
+            "7.2.8 Assess diagram rendering dependencies and sensitive data exposure risks in 2.7.2 graph image generation and 2.7.4 admin-only access,1"
           ]
         }
       ]

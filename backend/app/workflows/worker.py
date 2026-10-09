@@ -21,6 +21,8 @@ from app.integrations.publishing import PostingPlatforms
 from app.modules.publishing.worker import PostingWorker
 from app.modules.applications.worker import ApplicationWorker
 from app.modules.cvs.worker import CVWorker
+from app.modules.screening.worker import ScreeningWorker
+from app.modules.screening.embeddings import Embeddings
 
 class JobRemoved(Exception):
     pass
@@ -165,6 +167,7 @@ async def main():
                 DocumentWorker(SessionLocal).run(stop),
                 PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),
                 ApplicationWorker(SessionLocal).run(stop),
+                ScreeningWorker(SessionLocal, Embeddings(client, settings), Providers(client, settings, SessionLocal), settings).run(stop),
                 CVWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
             )
     finally:

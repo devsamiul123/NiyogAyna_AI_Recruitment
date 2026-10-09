@@ -26,6 +26,8 @@ class ApplicationCV(Record, Base):
     uploaded_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     content_hash: Mapped[str | None] = mapped_column(String(64))
     import_hash: Mapped[str | None] = mapped_column(String(64))
+    screening_revision: Mapped[int] = mapped_column(Integer, default=0)
+    screening_contact: Mapped[dict | None] = mapped_column(JSON)
     text_status: Mapped[str] = mapped_column(String(20), default="stored")
     analysis_status: Mapped[str] = mapped_column(String(20), default="pending")
     synthetic_details: Mapped[dict | None] = mapped_column(JSON)

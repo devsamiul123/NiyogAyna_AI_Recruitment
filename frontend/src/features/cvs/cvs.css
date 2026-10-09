@@ -973,3 +973,58 @@
 .cv-analysis-panel > .cv-section-heading > .cv-badge {
   margin-left: auto;
 }
+
+.cv-semantic-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 25px;
+  margin: 20px 0;
+  color: #60728b;
+  font-size: 13px;
+}
+.cv-semantic-summary strong {
+  color: #23725f;
+  font-size: 22px;
+  margin-right: 6px;
+}
+.cv-semantic-panel > .cv-caption {
+  margin-top: 14px;
+}
+.cv-semantic-queue {
+  margin-top: 20px;
+  display: grid;
+  gap: 14px;
+}
+.cv-semantic-queue article {
+  padding: 16px;
+  background: #f5f8fc;
+  border: 1px solid #dce4ed;
+  border-radius: 9px;
+}
+.cv-semantic-queue progress {
+  width: 100%;
+  height: 7px;
+  accent-color: #3b8b7a;
+}
+.cv-semantic-badge {
+  margin: 7px 0;
+}
+.cv-semantic-evidence {
+  margin: 20px 0;
+}
+.cv-semantic-evidence details {
+  padding: 12px 0;
+  border-bottom: 1px solid #e7edf3;
+}
+.cv-semantic-evidence blockquote {
+  margin: 12px 0;
+  padding-left: 12px;
+  border-left: 2px solid #9dbdb3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .cv-semantic-panel .cv-section-heading {
+    flex-wrap: wrap;
+  }
+}

@@ -187,6 +187,8 @@ class CVWorker:
             item.stage, item.progress = stage, max(item.progress, progress)
             cv.stage, cv.progress = stage, max(cv.progress, progress)
             if sections is not None:
+                if cv.sections != sections:
+                    cv.screening_revision += 1
                 cv.sections = sections
             if attempt:
                 if item.attempts >= state["max_attempts"]:
@@ -204,8 +206,11 @@ class CVWorker:
             item.status, item.stage, item.progress, item.error_message = ("failed", "failed", 100, error) if error else ("ready", "complete", 100, None)
             sync_status(cv, state["operation"], item.status, item.stage, 100, error)
             if sections is not None:
+                if cv.sections != sections:
+                    cv.screening_revision += 1
                 cv.sections = sections
             if profile is not None:
+                cv.screening_revision += 1
                 cv.profile = {**profile, "provider": state["provider"], "model": state["model"], "extracted_at": datetime.now(timezone.utc).isoformat()}
             db.commit()
         log_event("WORKFLOW", "cv_extraction_finished", job_id=state["cv_id"], status="failed" if error else "ready", operation=state["operation"])

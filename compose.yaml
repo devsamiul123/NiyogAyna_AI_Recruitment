@@ -1,7 +1,9 @@
 name: niyogayna
 services:
   db:
-    image: postgres:17-alpine
+    image: niyogayna-postgres-vector
+    build:
+      context: ./infra/postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-niyogayna}
       POSTGRES_USER: ${POSTGRES_USER:-niyogayna}
@@ -27,6 +29,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-niyogayna}
       POSTGRES_USER: ${POSTGRES_USER:-niyogayna}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      CV_EMBEDDING_MODEL: ${CV_EMBEDDING_MODEL:-nomic-embed-text:latest}
+      CV_EMBEDDING_TIMEOUT_SECONDS: ${CV_EMBEDDING_TIMEOUT_SECONDS:-120}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
