@@ -14,7 +14,7 @@ let timer
 let stopped = false
 let sequence = 0
 let refreshing = false
-function label(status) { return ({ awaiting_cv: 'Attach your CV', processing_cv: 'Processing CV', cv_failed: 'CV processing failed', submitted: 'Submitted', queued: 'Queued', running: 'Processing', ready: 'Ready', failed: 'Failed' })[status] || status }
+function label(status) { return ({ awaiting_cv: 'Attach your CV', processing_cv: 'Processing CV', cv_failed: 'CV processing failed', submitted: 'Submitted', queued: 'Queued', running: 'Processing', ready: 'AI analysis complete', text_ready: 'Text saved · awaiting interviewer AI analysis', failed: 'Needs interviewer attention', stored: 'Stored · awaiting interviewer extraction' })[status] || status }
 async function load(poll = false) {
   if (refreshing && poll) return
   const current = ++sequence
@@ -39,23 +39,24 @@ async function more() {
   } catch (exception) { if (!stopped && current === sequence) error.value = exception.message }
   finally { busy.value = false }
 }
-async function upload(retry = false) {
+async function upload() {
   if (busy.value || !selected.value) return
-  if (!retry && (!file.value || file.value.size > 10 * 1024 * 1024 || !file.value.name.toLowerCase().endsWith('.pdf'))) { error.value = 'Choose a PDF CV up to 10 MB.'; return }
+  if (!file.value || file.value.size > 10 * 1024 * 1024 || !/\.(pdf|docx)$/i.test(file.value.name)) { error.value = 'Choose a PDF or DOCX CV up to 10 MB.'; return }
   busy.value = true
   error.value = ''
   const current = sequence
   const id = selected.value.id
   try {
     const data = new FormData()
-    if (!retry) data.append('file', file.value)
-    await request('/candidate/applications/' + id + '/cv' + (retry ? '/retry' : ''), { method: 'POST', ...(retry ? {} : { body: data }) })
+    data.append('file', file.value)
+    await request('/candidate/applications/' + id + '/cv', { method: 'POST', body: data, timeoutMs: 120000 })
     if (!stopped && current === sequence) await load(true)
   } catch (exception) { if (!stopped && current === sequence) error.value = exception.message }
   finally { busy.value = false }
 }
+
 watch(() => route.params.applicationId, () => load())
-onMounted(async () => { await load(); if (!stopped) timer = setInterval(() => { if (!busy.value && selected.value && ['queued', 'running'].includes(selected.value.cv?.status)) load(true) }, 2000) })
+onMounted(async () => { await load(); if (!stopped) timer = setInterval(() => { if (!busy.value && selected.value && ['stored', 'text_ready', 'queued', 'running'].includes(selected.value.cv?.status)) load(true) }, 2000) })
 onUnmounted(() => { stopped = true; sequence++; clearInterval(timer) })
 </script>
 <template>
@@ -66,15 +67,15 @@ onUnmounted(() => { stopped = true; sequence++; clearInterval(timer) })
     <p class="muted field-help">Started {{ new Date(selected.created_at).toLocaleString() }} · Job version {{ selected.job_version }}</p>
     <p v-if="selected.submitted_at" class="notice" role="status">Your application was submitted on {{ new Date(selected.submitted_at).toLocaleString() }}.</p>
     <template v-if="selected.cv">
-      <h3>{{ selected.cv.filename }}</h3><p role="status">{{ label(selected.cv.status) }} · {{ selected.cv.progress }}%</p>
-      <progress :value="selected.cv.progress" max="100" aria-label="CV processing progress"></progress>
+      <h3>{{ selected.cv.filename }}</h3><p role="status">{{ label(selected.cv.status) }}<span v-if="['queued', 'running', 'ready'].includes(selected.cv.status)"> · {{ selected.cv.progress }}%</span></p>
+      <progress v-if="['queued', 'running'].includes(selected.cv.status)" :value="selected.cv.progress" max="100" aria-label="CV processing progress"></progress>
       <p v-if="selected.cv.error_message" class="notice error">{{ selected.cv.error_message }}</p>
-      <div class="actions"><a :href="'/api/v1/candidate/applications/' + selected.id + '/cv'" class="button secondary">Download my CV</a><button v-if="selected.cv.status === 'failed'" :disabled="busy || selected.cv.attempts >= 3" @click="upload(true)">Retry processing</button></div>
+      <div class="actions"><a :href="'/api/v1/candidate/applications/' + selected.id + '/cv'" class="button secondary">Download my CV</a></div>
     </template>
     <form v-else-if="selected.intake_status === 'open'" @submit.prevent="upload()">
-      <p>Your application is not submitted until a readable CV has been attached and processed.</p>
-      <label for="application-cv">PDF CV</label><input id="application-cv" type="file" accept=".pdf,application/pdf" :disabled="busy" @change="file = $event.target.files?.[0] || null">
-      <p class="muted field-help">One PDF, up to 10 MB. Your CV is private to this application and its interviewer.</p>
+      <p>Attach your CV to submit. The interviewer will extract its content later.</p>
+      <label for="application-cv">PDF or DOCX CV</label><input id="application-cv" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" :disabled="busy" @change="file = $event.target.files?.[0] || null">
+      <p class="muted field-help">One PDF or DOCX, up to 10 MB. Your CV is private to this application and its interviewer.</p>
       <button :disabled="busy || !file">{{ busy ? 'Uploading…' : 'Attach CV and submit' }}</button>
     </form>
     <p v-else class="notice">This job is no longer accepting CVs. Browse other open jobs.</p>

@@ -53,9 +53,9 @@ def owner_download_cv(job_id: UUID, application_id: UUID, user: CurrentUser, db:
     from app.modules.applications.service import cv_path
     owned_job(db, job_id, user.id)
     cv = db.scalar(select(ApplicationCV).join(JobApplication).where(JobApplication.id == application_id, JobApplication.job_id == job_id))
-    if not cv or not cv_path(cv.id).is_file():
+    if not cv or not cv_path(cv.id, cv.file_type).is_file():
         raise HTTPException(404, "CV file is unavailable")
-    return FileResponse(cv_path(cv.id), filename=cv.filename, media_type="application/pdf")
+    return FileResponse(cv_path(cv.id, cv.file_type), filename=cv.filename, media_type="application/pdf" if cv.file_type == "pdf" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
 
 @router.put("/{job_id}/intake")

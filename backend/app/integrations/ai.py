@@ -332,7 +332,7 @@ class Providers:
             raise ProviderError("provider_response", "Provider did not return a usable text response")
         return result
 
-    async def stream_text(self, provider, model, prompt, max_tokens=4096, schema=None):
+    async def stream_text(self, provider, model, prompt, max_tokens=4096, schema=None, timeout_seconds=None):
         if model not in {item["id"] for item in await self.models(provider)}:
             raise ProviderError("model_unavailable", "Selected model is unavailable; refresh and choose another model")
         base, headers = configuration(self.settings, provider)
@@ -363,7 +363,7 @@ class Providers:
         for _ in range(3):
             received = False
             try:
-                async for text in self.generation_response(provider, model, base, headers, path, payload):
+                async for text in self.generation_response(provider, model, base, headers, path, payload, timeout_seconds=timeout_seconds):
                     received = True
                     yield text
                 return
@@ -383,11 +383,11 @@ class Providers:
                 log_event("AI_MODEL", "generation_compatibility_retry", provider=provider, error_code=exc.code)
         raise ProviderError("provider_http", "Selected model rejected compatible request formats; choose another model")
 
-    async def generation_response(self, provider, model, base, headers, path, payload):
+    async def generation_response(self, provider, model, base, headers, path, payload, timeout_seconds=None):
         total = 0
         started, status, error_code = perf_counter(), None, None
         try:
-            async with self.client.stream("POST", base + path, headers=headers, json=payload) as response:
+            async with self.client.stream("POST", base + path, headers=headers, json=payload, timeout=httpx.Timeout(timeout_seconds or self.settings.ai_timeout_seconds, connect=10)) as response:
                 status = response.status_code
                 if response.status_code >= 400:
                     body = await bounded_body(response, 20000, truncate=True)

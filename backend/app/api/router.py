@@ -13,3 +13,5 @@ router.include_router(jobs_router)
 router.include_router(candidates_router)
 router.include_router(interviews_router)
 router.include_router(ai_router)
+from app.modules.cvs.router import router as cvs_router
+router.include_router(cvs_router)

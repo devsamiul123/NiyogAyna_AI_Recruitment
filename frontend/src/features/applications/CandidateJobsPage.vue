@@ -56,7 +56,7 @@ onMounted(load)
 onUnmounted(() => { stopped = true; sequence++ })
 </script>
 <template>
-  <header class="page-header"><RouterLink v-if="route.params.jobId" to="/candidate/jobs" class="jobs-back">← Back to open jobs</RouterLink><p class="eyebrow">CANDIDATE OPPORTUNITIES</p><h1>{{ selected?.title || 'Open jobs' }}</h1><p class="muted">Choose a role, review the description and apply with your PDF CV.</p></header>
+  <header class="page-header"><RouterLink v-if="route.params.jobId" to="/candidate/jobs" class="jobs-back">← Back to open jobs</RouterLink><p class="eyebrow">CANDIDATE OPPORTUNITIES</p><h1>{{ selected?.title || 'Open jobs' }}</h1><p class="muted">Choose a role, review the description and apply with your PDF or DOCX CV.</p></header>
   <p v-if="loading" class="notice" role="status">Loading jobs…</p>
   <p v-if="error" class="notice error" role="alert">{{ error }}</p>
   <section v-if="selected" class="panel jd-paper"><JobDocument :text="selected.description" /><div class="actions"><button :disabled="busy" @click="apply">{{ busy ? 'Opening application…' : selected.application ? 'Continue application' : 'Apply for this job' }}</button><RouterLink to="/candidate/applications" class="button secondary">My applications</RouterLink></div></section>

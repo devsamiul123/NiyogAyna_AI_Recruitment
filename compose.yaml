@@ -43,6 +43,7 @@ services:
       AI_MAX_PENDING_JOBS: ${AI_MAX_PENDING_JOBS:-50}
       DOCUMENT_STORAGE_DIR: /app/data/company_documents
       CV_STORAGE_DIR: /app/data/cvs
+      CV_OCR_LANGUAGES: ${CV_OCR_LANGUAGES:-eng+ben}
       APPLICATION_BASE_URL: ${APPLICATION_BASE_URL:-http://localhost:8080}
       BLUESKY_SERVICE_URL: ${BLUESKY_SERVICE_URL:-https://bsky.social}
       BLUESKY_IDENTIFIER: ${BLUESKY_IDENTIFIER:-}

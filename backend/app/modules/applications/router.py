@@ -1,16 +1,15 @@
-from pathlib import Path
-import re
+from datetime import datetime, timezone
 from typing import Annotated
-from uuid import UUID, uuid4
+from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.candidates.models import Candidate
 from app.modules.jobs.models import Job
 from app.modules.applications.models import ApplicationCV, JobApplication
 from app.modules.applications.service import application_read, cv_path, cv_read
-from app.modules.documents.storage import MAX_FILE_BYTES
+from app.modules.cvs.storage import MAX_JOB_FILES, TYPES, store_cv
 
 
 def require_candidate(user: CurrentUser):
@@ -102,27 +101,16 @@ def upload_cv(application_id: UUID, file: Annotated[UploadFile, File()], user: C
     if application.job_version != job.current_version:
         raise HTTPException(409, "Job changed; review it and apply again before uploading")
     if db.scalar(select(ApplicationCV.id).where(ApplicationCV.application_id == application_id)):
-        raise HTTPException(409, "A CV is already attached; retry processing if it failed")
-    name = re.sub(r"[\x00-\x1f\x7f]", "", (file.filename or "").replace("\\", "/").split("/")[-1]).strip()
-    if not name or len(name) > 180 or Path(name).suffix.lower() != ".pdf" or file.content_type not in {"application/pdf", "application/octet-stream"}:
-        raise HTTPException(422, "Choose a PDF CV with a filename up to 180 characters")
-    file_id = uuid4()
-    path = cv_path(file_id)
-    size = 0
+        raise HTTPException(409, "A CV is already attached to this application")
+    if db.scalar(select(func.count()).select_from(ApplicationCV).where(ApplicationCV.job_id == job.id)) >= MAX_JOB_FILES:
+        raise HTTPException(409, "This job has reached its CV limit; contact the interviewer")
+    values = store_cv(file)
+    path = cv_path(values["id"], values["file_type"])
     try:
-        with path.open("xb") as target:
-            path.chmod(0o600)
-            while chunk := file.file.read(64 * 1024):
-                size += len(chunk)
-                if size > MAX_FILE_BYTES:
-                    raise HTTPException(413, "Maximum CV size is 10 MB")
-                target.write(chunk)
-        with path.open("rb") as source:
-            if not source.read(8).startswith(b"%PDF-"):
-                raise HTTPException(422, "Invalid PDF signature")
-        cv = ApplicationCV(id=file_id, application_id=application_id, filename=name, size_bytes=size)
+        cv = ApplicationCV(**values, application_id=application_id, job_id=job.id, source="candidate", uploaded_by=user.id)
         db.add(cv)
-        application.status = "processing_cv"
+        application.status = "submitted"
+        application.submitted_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(cv)
     except Exception:
@@ -132,24 +120,10 @@ def upload_cv(application_id: UUID, file: Annotated[UploadFile, File()], user: C
     return cv_read(cv)
 
 
-@router.post("/applications/{application_id}/cv/retry", status_code=202)
-def retry_cv(application_id: UUID, user: CurrentUser, db: Database):
-    application = own_application(db, application_id, user.id)
-    cv = db.scalar(select(ApplicationCV).where(ApplicationCV.application_id == application_id).with_for_update())
-    if not cv or cv.status != "failed":
-        raise HTTPException(409, "Only failed CV processing can be retried")
-    if cv.attempts >= 3:
-        raise HTTPException(409, "CV processing retry limit reached; contact the interviewer")
-    cv.status, cv.error_message, cv.progress = "queued", None, 0
-    application.status = "processing_cv"
-    db.commit()
-    return cv_read(cv)
-
-
 @router.get("/applications/{application_id}/cv")
 def download_cv(application_id: UUID, user: CurrentUser, db: Database):
     own_application(db, application_id, user.id)
     cv = db.scalar(select(ApplicationCV).where(ApplicationCV.application_id == application_id))
-    if not cv or not cv_path(cv.id).is_file():
+    if not cv or not cv_path(cv.id, cv.file_type).is_file():
         raise HTTPException(404, "CV file is unavailable")
-    return FileResponse(cv_path(cv.id), filename=cv.filename, media_type="application/pdf")
+    return FileResponse(cv_path(cv.id, cv.file_type), filename=cv.filename, media_type=TYPES[cv.file_type])

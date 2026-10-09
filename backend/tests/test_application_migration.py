@@ -30,6 +30,7 @@ def test_application_migration_preserves_jobs_matches_orm_and_protects_new_state
             db.execute(text("UPDATE jobs SET intake_status = 'open' WHERE id = :id"), {"id": job_id})
         with pytest.raises(RuntimeError, match="intake states"):
             command.downgrade(config, "0011_jd_manual_history")
+        command.upgrade(config, "head")
         with engine.connect() as db:
             assert db.scalar(text("SELECT intake_status FROM jobs WHERE id = :id"), {"id": job_id}) == "open"
             assert compare_metadata(MigrationContext.configure(db), Base.metadata) == []

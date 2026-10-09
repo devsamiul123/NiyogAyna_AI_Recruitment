@@ -48,8 +48,16 @@ def worker(kind):
             return {"remote_id": post.id.hex, "post_url": "https://example.test/post/" + post.id.hex}
         async def remove(self, cleanup):
             return None
-    processor = ApplicationWorker(SessionLocal) if kind == "cv" else PostingWorker(SessionLocal, SyntheticPlatforms(), get_settings())
-    assert asyncio.run(processor.run_one())
+    if kind == "cv":
+        from app.modules.cvs.worker import CVWorker
+        from manual_cv_check import Profiles
+        processor = CVWorker(SessionLocal, Profiles())
+        async def drain():
+            while await processor.run_one():
+                pass
+        asyncio.run(drain())
+    else:
+        assert asyncio.run(PostingWorker(SessionLocal, SyntheticPlatforms(), get_settings()).run_one())
 
 
 def verify(url):
@@ -108,10 +116,16 @@ def verify(url):
         attached = request("POST", path + "/cv", 202, files={"file": ("synthetic.pdf", pdf(), "application/pdf")})
         file_path = cv_path(UUID(attached["id"]))
         assert file_path.stat().st_mode & 0o777 == 0o600
-        assert request("GET", path)["status"] == "processing_cv"
+        assert request("GET", path)["status"] == "submitted" and attached["status"] == "stored"
+        with SessionLocal() as db:
+            from app.modules.cvs.service import queue_extraction
+            from app.modules.jobs.service import owned_job
+            from app.modules.auth.models import User
+            owner = db.scalar(select(User).where(User.role == "interviewer"))
+            queue_extraction(db, owned_job(db, UUID(job["id"]), owner.id), "ollama", "synthetic-model")
         subprocess.run([sys.executable, __file__, "cv"], check=True, stdout=subprocess.DEVNULL)
         saved = request("GET", path)
-        assert saved["status"] == "submitted" and saved["cv"]["status"] == "ready" and saved["submitted_at"]
+        assert saved["status"] == "submitted" and saved["cv"]["status"] == "text_ready" and saved["submitted_at"]
         assert "sections" not in saved["cv"] and "score" not in saved
         assert client.get(path + "/cv").status_code == 200
         request("POST", "/auth/login", json={"email": "interviewer@example.com", "password": "synthetic-password-123"})

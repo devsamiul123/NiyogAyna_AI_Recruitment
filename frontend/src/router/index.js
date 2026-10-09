@@ -12,6 +12,8 @@ import ProfilePage from '../features/auth/ProfilePage.vue'
 import PublishingPage from '../features/publishing/PublishingPage.vue'
 import ApplyPage from '../features/applications/ApplyPage.vue'
 import CandidateJobsPage from '../features/applications/CandidateJobsPage.vue'
+import SyntheticCVPage from '../features/cvs/SyntheticCVPage.vue'
+import CVLibraryPage from '../features/cvs/CVLibraryPage.vue'
 import ApplicationsPage from '../features/applications/ApplicationsPage.vue'
 import { clearSession, useAuth } from '../composables/useAuth'
 import { accessRedirect } from '../features/auth/access'
@@ -36,6 +38,9 @@ const router = createRouter({
     { path: '/jobs/:jobId/weights', component: JobsPage, meta: { interviewer: true, jobView: 'weights' } },
     { path: '/jobs/:jobId/publish', component: PublishingPage, meta: { interviewer: true } },
     { path: '/jobs/:jobId', component: JobsPage, meta: { interviewer: true } },
+    { path: '/synthetic-cvs', component: SyntheticCVPage, meta: { interviewer: true } },
+    { path: '/cv-library', component: CVLibraryPage, meta: { interviewer: true } },
+    { path: '/cv-library/:jobId', component: CVLibraryPage, meta: { interviewer: true } },
     { path: '/candidates', component: CandidatesPage, meta: { interviewer: true } },
     { path: '/interviews', component: InterviewsPage, meta: { interviewer: true } },
     { path: '/ai', redirect: '/jobs', meta: { interviewer: true } },

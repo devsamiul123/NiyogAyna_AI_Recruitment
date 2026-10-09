@@ -5,10 +5,12 @@ from app.core.config import get_settings
 from app.modules.applications.models import ApplicationCV, CVFileCleanup, JobApplication
 
 
-def cv_path(file_id):
+def cv_path(file_id, file_type="pdf"):
+    if file_type not in {"pdf", "docx"}:
+        raise ValueError("Unsupported CV type")
     directory = Path(get_settings().cv_storage_dir).resolve()
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path = directory / (str(UUID(str(file_id))) + ".pdf")
+    path = directory / (str(UUID(str(file_id))) + "." + file_type)
     if path.is_symlink() or path.resolve().parent != directory:
         raise ValueError("Invalid CV storage path")
     return path
@@ -26,7 +28,7 @@ def schedule_application_cleanup(db, condition):
 def cv_read(cv):
     if not cv:
         return None
-    return {key: getattr(cv, key) for key in ["id", "filename", "size_bytes", "status", "progress", "attempts", "error_message", "created_at"]}
+    return {key: getattr(cv, key) for key in ["id", "filename", "file_type", "source", "size_bytes", "status", "text_status", "analysis_status", "synthetic_details", "stage", "progress", "attempts", "error_message", "created_at"]}
 
 
 def application_read(db, application, job):

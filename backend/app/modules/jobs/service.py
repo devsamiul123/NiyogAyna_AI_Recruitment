@@ -49,6 +49,8 @@ def delete_job_records(db, job):
     from app.modules.applications.service import schedule_application_cleanup
     from app.modules.publishing.models import JobPosting
     from app.modules.publishing.service import schedule_posting_cleanup
+    from app.modules.cvs.service import schedule_job_cv_cleanup
+    schedule_job_cv_cleanup(db, [job.id])
     schedule_application_cleanup(db, JobApplication.job_id == job.id)
     schedule_posting_cleanup(db, [job.id])
     db.execute(delete(JobPosting).where(JobPosting.job_id == job.id))

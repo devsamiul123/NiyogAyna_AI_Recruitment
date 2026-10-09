@@ -20,6 +20,7 @@ from app.workflows.job_description import build_job_graph
 from app.integrations.publishing import PostingPlatforms
 from app.modules.publishing.worker import PostingWorker
 from app.modules.applications.worker import ApplicationWorker
+from app.modules.cvs.worker import CVWorker
 
 class JobRemoved(Exception):
     pass
@@ -164,6 +165,7 @@ async def main():
                 DocumentWorker(SessionLocal).run(stop),
                 PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),
                 ApplicationWorker(SessionLocal).run(stop),
+                CVWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
             )
     finally:
         engine.dispose()

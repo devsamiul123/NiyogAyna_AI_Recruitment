@@ -95,51 +95,47 @@
           ]
         },
         {
-          "feature": "2.5 CV upload and bulk parsing (F1)",
+          "feature": "2.5 CV upload, bulk parsing and candidate profiles (F1)",
           "tasks": [
-            "tasks[5]{name,hours}:",
+            "tasks[9]{name,hours}:",
             "2.5.1 Define private CV storage and per-file and batch validation (N8),2",
-            "2.5.2 Upload multiple PDF CVs from the interviewer panel to an owned job,2.5",
-            "2.5.3 Extract CV text asynchronously with isolated per-file progress errors and retries,3",
+            "2.5.2 Upload multiple PDF or DOCX CVs from the interviewer panel to an owned job,2.5",
+            "2.5.3 Extract and store CV text with OCR asynchronously with per-file progress errors and configurable limits,3",
             "2.5.4 Reuse CV upload and parsing for candidate applications,1.5",
-            "2.5.5 Track batch results and prevent duplicate processing while preserving successful files,2"
+            "2.5.5 Track separate text and AI batches with single and batch retries cancellation and duplicate protection,2",
+            "2.5.6 Summarize CV personal information, skills, education and experience as nullable text,2.5",
+            "2.5.7 Summarize projects, certifications, extracurricular activities and other content as nullable text,1.5",
+            "2.5.8 Save job-linked profiles with CV evidence,1.5",
+            "2.5.9 Generate configurable job-linked synthetic PDF and DOCX CVs for testing,3"
           ]
         },
         {
-          "feature": "2.6 Candidate profile (F1)",
+          "feature": "2.6 Semantic matching (F1)",
           "tasks": [
             "tasks[3]{name,hours}:",
-            "2.6.1 Extract CV contact, education, experience and skills,2.5",
-            "2.6.2 Extract certifications and projects,1.5",
-            "2.6.3 Save job-linked profiles with CV evidence,1.5"
+            "2.6.1 Match CV details to approved job requirements,2.5",
+            "2.6.2 Show requirement coverage with CV evidence,1.5",
+            "2.6.3 Remove candidates who do not match job requirements,1"
           ]
         },
         {
-          "feature": "2.7 Semantic matching (F1)",
-          "tasks": [
-            "tasks[2]{name,hours}:",
-            "2.7.1 Match CV details to approved job requirements,2.5",
-            "2.7.2 Show requirement coverage with CV evidence,1.5"
-          ]
-        },
-        {
-          "feature": "2.8 Candidate scoring (F1, F2)",
+          "feature": "2.7 Candidate scoring (F1, F2)",
           "tasks": [
             "tasks[4]{name,hours}:",
-            "2.8.1 Score skills, experience and qualifications from evidence,1.5",
-            "2.8.2 Apply job weights and show score breakdown,1.5",
-            "2.8.3 Explain and save scores with job versions and evidence,1.5",
-            "2.8.4 Rank candidates by comparable scores within a job,1.5"
+            "2.7.1 Score skills, experience and qualifications from evidence,1.5",
+            "2.7.2 Apply job weights and show score breakdown,1.5",
+            "2.7.3 Explain and save scores with job versions and evidence,1.5",
+            "2.7.4 Rank candidates by comparable scores within a job,1.5"
           ]
         },
         {
-          "feature": "2.9 Admin LangGraph diagrams",
+          "feature": "2.8 Admin LangGraph diagrams",
           "tasks": [
             "tasks[4]{name,hours}:",
-            "2.9.1 Register LangGraph definitions and versions,1.5",
-            "2.9.2 Render graph images without workflows or runtime data,2",
-            "2.9.3 List, generate, preview and download admin diagrams,2",
-            "2.9.4 Restrict diagram access and handle rendering and new graphs,1.5"
+            "2.8.1 Register LangGraph definitions and versions,1.5",
+            "2.8.2 Render graph images without workflows or runtime data,2",
+            "2.8.3 List, generate, preview and download admin diagrams,2",
+            "2.8.4 Restrict diagram access and handle rendering and new graphs,1.5"
           ]
         }
       ]

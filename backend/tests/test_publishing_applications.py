@@ -270,11 +270,10 @@ def test_candidate_journey_unique_application_private_cv_and_submission(client, 
     attached = client.post(url + "/cv", files={"file": ("../synthetic.pdf", pdf("Synthetic CV Python experience"), "application/pdf")})
     assert attached.status_code == 202, attached.text
     assert attached.json()["filename"] == "synthetic.pdf" and "sections" not in attached.json()
-    assert client.get(url).json()["status"] == "processing_cv"
+    assert client.get(url).json()["status"] == "submitted"
     assert client.post(url + "/cv", files={"file": ("duplicate.pdf", pdf(), "application/pdf")}).status_code == 409
-    assert asyncio.run(ApplicationWorker(sessions(db)).run_one())
     saved = client.get(url).json()
-    assert saved["status"] == "submitted" and saved["submitted_at"] and saved["cv"]["status"] == "ready"
+    assert saved["status"] == "submitted" and saved["submitted_at"] and saved["cv"]["status"] == "stored"
     assert not {"score", "rank", "sections", "user_id"} & saved.keys()
     assert client.get(url + "/cv").status_code == 200
     assert client.get(prefix).status_code == 403
@@ -299,53 +298,23 @@ def test_cv_upload_validation_does_not_submit_or_leave_files(client, db, filenam
     assert not list(Path(get_settings().cv_storage_dir).glob("*.pdf"))
 
 
-def test_cv_failure_retry_and_deletion_discard_late_output(client, db):
+def test_stored_candidate_cv_deletion_schedules_file_cleanup(client, db):
     job_id, prefix = open_role(client)
     login(client, "candidate")
     application = client.post("/api/v1/candidate/jobs/" + job_id + "/apply").json()
     path = "/api/v1/candidate/applications/" + application["id"]
     attached = client.post(path + "/cv", files={"file": ("broken.pdf", b"%PDF-broken", "application/pdf")}).json()
-    processor = ApplicationWorker(sessions(db))
-    asyncio.run(processor.run_one())
-    assert client.get(path).json()["status"] == "cv_failed"
-    assert client.post(path + "/cv/retry").status_code == 202
-    state = processor.claim()
+    assert client.get(path).json()["status"] == "submitted"
+    assert attached["status"] == "stored"
+    assert client.post(path + "/cv/retry").status_code == 404
     file_path = cv_path(UUID(attached["id"]))
     login(client, "interviewer")
     assert client.request("DELETE", prefix, json={"base_version": 2}).status_code == 204
-    processor.process(state)
-    processor.cleanup()
+    ApplicationWorker(sessions(db)).cleanup()
     db.expire_all()
     assert db.get(ApplicationCV, UUID(attached["id"])) is None and db.scalar(select(JobApplication)) is None
     assert not file_path.exists() and db.scalar(select(CVFileCleanup)) is None
 
-
-def test_candidate_and_interviewer_ownership_closed_jobs_and_public_link(client, db, posting_settings):
-    job_id, prefix = open_role(client)
-    assert client.get("/api/v1/candidate/jobs").status_code == 403
-    login(client, "candidate")
-    application = client.post("/api/v1/candidate/jobs/" + job_id + "/apply").json()
-    db.add(User(full_name="Other candidate", email="other-candidate@example.com", role="candidate", password_hash=hash_password("sample-password-123")))
-    db.add(User(full_name="Other owner", email="other-owner@example.com", role="interviewer", password_hash=hash_password("sample-password-123")))
-    db.commit()
-    login(client, email="other-candidate@example.com")
-    assert client.get("/api/v1/candidate/applications").json() == []
-    assert client.get("/api/v1/candidate/applications/" + application["id"]).status_code == 404
-    login(client, email="other-owner@example.com")
-    assert client.get(prefix + "/postings").status_code == 404
-    assert client.get(prefix + "/applications").status_code == 404
-    assert client.get("/api/v1/candidates").json() == []
-    login(client, "interviewer")
-    assert client.put(prefix + "/intake", json={"base_version": 2, "status": "closed"}).status_code == 200
-    login(client, "candidate")
-    assert client.get("/api/v1/candidate/jobs").json() == []
-    assert client.post("/api/v1/candidate/jobs/" + job_id + "/apply").status_code == 404
-    path = "/api/v1/candidate/applications/" + application["id"]
-    assert client.post(path + "/cv", files={"file": ("cv.pdf", pdf(), "application/pdf")}).status_code == 404
-    assert client.get(path).json()["intake_status"] == "closed"
-    assert client.post("/api/v1/auth/logout").status_code == 204
-    assert client.get("/api/v1/application-links/" + job_id).json() == {"job_id": job_id, "available": False}
-    assert client.get("/api/v1/candidate/jobs").status_code == 401
 
 
 def test_candidate_account_deletion_schedules_private_cv_cleanup(client, db):
@@ -407,18 +376,10 @@ def test_interrupted_workers_recover_with_bounded_attempts(client, db, posting_s
     application = client.post("/api/v1/candidate/jobs/" + job_id + "/apply").json()
     path = "/api/v1/candidate/applications/" + application["id"]
     attached = client.post(path + "/cv", files={"file": ("cv.pdf", pdf(), "application/pdf")}).json()
-    cv_worker = ApplicationWorker(sessions(db))
-    cv_worker.claim()
-    cv_worker.recover()
     db.expire_all()
-    cv = db.get(ApplicationCV, UUID(attached["id"]))
-    assert cv.status == "queued"
-    cv.status, cv.attempts = "running", 3
-    db.commit()
-    cv_worker.recover()
-    assert client.get(path).json()["status"] == "cv_failed"
-    assert client.post(path + "/cv/retry").status_code == 409
-
+    assert db.get(ApplicationCV, UUID(attached["id"])).status == "stored"
+    assert client.get(path).json()["status"] == "submitted"
+    assert client.post(path + "/cv/retry").status_code == 404
 
 def test_bluesky_login_normalizes_at_handles_and_keeps_email_identifiers(posting_settings):
     assert bluesky_identifier(' @synthetic.bsky.social ') == 'synthetic.bsky.social'

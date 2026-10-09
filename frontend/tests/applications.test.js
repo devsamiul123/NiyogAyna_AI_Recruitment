@@ -114,27 +114,27 @@ test('job selection is read-only until Apply explicitly creates an application',
   } finally { ui.stop() }
 })
 
-test('candidate uploads a multipart CV and sees processing rather than premature submission', async t => {
+test('candidate uploads a DOCX CV and sees submitted status while extraction waits for the interviewer', async t => {
   const calls = []
   let uploaded = false
   t.mock.method(globalThis, 'fetch', async (path, options) => {
     calls.push({ path, options })
-    if (options.method === 'POST') { uploaded = true; return response({ status: 'queued' }, 202) }
-    return response({ id, job_title: 'Developer', job_version: 2, intake_status: 'open', created_at: '2026-10-08T10:00:00Z', submitted_at: null,
-      status: uploaded ? 'processing_cv' : 'awaiting_cv', cv: uploaded ? { id, filename: 'cv.pdf', status: 'queued', progress: 0, attempts: 0 } : null })
+    if (options.method === 'POST') { uploaded = true; return response({ status: 'stored' }, 202) }
+    return response({ id, job_title: 'Developer', job_version: 2, intake_status: 'open', created_at: '2026-10-08T10:00:00Z', submitted_at: uploaded ? '2026-10-09T10:00:00Z' : null,
+      status: uploaded ? 'submitted' : 'awaiting_cv', cv: uploaded ? { id, filename: 'cv.docx', status: 'stored', progress: 0, attempts: 0 } : null })
   })
   const ui = await mount(Applications, '/candidate/applications/' + id)
   try {
     const input = ui.find(node => node.props.id === 'application-cv')
-    input.files = [new File(['%PDF-synthetic'], 'cv.pdf', { type: 'application/pdf' })]
+    input.files = [new File(['synthetic DOCX'], 'cv.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })]
     await dispatch(input, 'change')
     await dispatch(ui.find(node => node.type === 'form'), 'submit')
     const upload = calls.find(call => call.options.method === 'POST')
     assert.ok(upload.options.body instanceof FormData)
     assert.equal(upload.options.headers['Content-Type'], undefined)
     assert.equal(upload.options.headers['X-Requested-With'], 'NiyogAyna')
-    assert.ok(content(ui.root).includes('Processing CV'))
-    assert.equal(content(ui.root).includes('Your application was submitted'), false)
+    assert.ok(content(ui.root).includes('Stored · awaiting interviewer extraction'))
+    assert.equal(content(ui.root).includes('Your application was submitted'), true)
     assert.equal(ui.find(node => node.props.id === 'application-cv'), undefined)
   } finally { ui.stop() }
 })

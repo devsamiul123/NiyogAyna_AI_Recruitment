@@ -11,17 +11,19 @@ class DocumentBodyLimit:
         path = scope.get("path", "").rstrip("/")
         document_upload = path == "/api/v1/admin/documents"
         cv_upload = path.startswith("/api/v1/candidate/applications/") and path.endswith("/cv")
-        if scope["type"] != "http" or scope["method"] != "POST" or not (document_upload or cv_upload):
+        bulk_upload = path.startswith("/api/v1/cvs/jobs/") and path.endswith("/upload")
+        if scope["type"] != "http" or scope["method"] != "POST" or not (document_upload or cv_upload or bulk_upload):
             await self.app(scope, receive, send)
             return
-        limit = MAX_FILE_BYTES + 64 * 1024
+        limit = (100 * 1024 * 1024 + 1024 * 1024) if bulk_upload else MAX_FILE_BYTES + 64 * 1024
+        detail_message = "Maximum combined upload size is 100 MB" if bulk_upload else "Maximum file size is 10 MB"
         headers = dict(scope["headers"])
         try:
             too_large = int(headers.get(b"content-length", b"0")) > limit
         except ValueError:
             too_large = True
         if too_large:
-            await JSONResponse({"detail": "Maximum file size is 10 MB"}, status_code=413)(scope, receive, send)
+            await JSONResponse({"detail": detail_message}, status_code=413)(scope, receive, send)
             return
         with SpooledTemporaryFile(max_size=1024 * 1024) as body:
             size = 0
@@ -32,7 +34,7 @@ class DocumentBodyLimit:
                 content = message.get("body", b"")
                 size += len(content)
                 if size > limit:
-                    await JSONResponse({"detail": "Maximum file size is 10 MB"}, status_code=413)(scope, receive, send)
+                    await JSONResponse({"detail": detail_message}, status_code=413)(scope, receive, send)
                     return
                 body.write(content)
                 if not message.get("more_body", False):

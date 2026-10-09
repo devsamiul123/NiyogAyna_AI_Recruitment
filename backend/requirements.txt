@@ -11,3 +11,6 @@ langgraph==1.2.13
 pypdf==6.19.0
 defusedxml==0.7.1
 python-multipart==0.0.32
+pypdfium2==5.14.0
+Pillow==12.3.0
+reportlab==5.0.1

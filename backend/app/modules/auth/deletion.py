@@ -16,6 +16,8 @@ def delete_account(db, user):
     from app.modules.applications.service import schedule_application_cleanup
     from app.modules.publishing.models import JobPosting
     from app.modules.publishing.service import schedule_posting_cleanup
+    from app.modules.cvs.service import schedule_job_cv_cleanup
+    schedule_job_cv_cleanup(db, job_ids)
     schedule_application_cleanup(db, or_(JobApplication.user_id == user.id, JobApplication.job_id.in_(job_ids), JobApplication.candidate_id.in_(candidate_ids)))
     schedule_posting_cleanup(db, job_ids)
     db.execute(delete(JobPosting).where(JobPosting.job_id.in_(job_ids)))

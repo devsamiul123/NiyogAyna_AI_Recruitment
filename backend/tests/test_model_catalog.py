@@ -345,3 +345,19 @@ def test_empty_stream_and_refusal_have_specific_safe_failures(body, code):
                     pass
             assert exc.value.code == code and "private" not in str(exc.value)
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("limit", [None, 45, 600])
+def test_cv_timeout_is_forwarded_to_the_actual_http_stream(limit):
+    def respond(request):
+        assert request.extensions["timeout"]["read"] == (limit or 120)
+        return httpx.Response(200, text='{"response":"{}","done":true}\n')
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            adapter = Providers(client, settings())
+            async def models(provider):
+                return [{"id": "sample"}]
+            adapter.models = models
+            output = "".join([part async for part in adapter.stream_text("ollama", "sample", "test", timeout_seconds=limit)])
+            assert output == "{}"
+    asyncio.run(check())
