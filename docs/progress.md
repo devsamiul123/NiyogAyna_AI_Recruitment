@@ -174,3 +174,9 @@ Email controls deployment (2026-10-10; 2.5.9 / 2.6.8 / 2.7.1): final production 
 | 3.2.3 | Implemented; controller checks passed | Permission/device errors, transient disconnect delay, signaling retry and manual reconnect preserving local capture. |
 
 3.2 verification (2026-10-10): 12 backend session/signaling checks, 84 frontend tests and production build passed. Live browser/device and multi-network verification remain unavailable. One API process handles signaling; external network reachability may require configured STUN/TURN. Test peers and device tracks were synthetic.
+
+| 3.3.1 | Implemented; automated and real-model checks passed | Consented separate microphone channels, bounded private upload, durable reconnect queue and CPU speech worker. |
+| 3.3.2 | Implemented; automated checks passed | Server-assigned speaker roles, session-relative chunk offsets and model turn timestamps. |
+| 3.3.3 | Implemented; automated checks passed | Saved/paginated/reopened turns, idempotent upload, retry recovery, silence handling, raw-audio cleanup and failed/unsent audio deletion. |
+
+3.3 verification (2026-10-10): 19 backend checks, 87 frontend tests and production build passed. An isolated production Python 3.12 image ran the real base speech model on fictional synthetic speech and silence; pip dependency consistency passed. No candidate audio was captured or processed. Browser capture, diverse speech accuracy and continuous-call throughput remain unverified; saved turns need human review.

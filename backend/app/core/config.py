@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     postgres_db: str = "niyogayna"
     postgres_user: str = "niyogayna"
     postgres_password: SecretStr = SecretStr("")
+    interview_transcription_model: str = Field(default="base", pattern="^(tiny|base|small)$")
+    interview_model_cache: str = "data/speech_models"
     webrtc_ice_servers: str = "[]"
     session_hours: int = Field(default=8, ge=1, le=168)
     session_cookie_secure: bool = False # convert into true in production when protocol is https

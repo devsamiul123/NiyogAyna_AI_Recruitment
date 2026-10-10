@@ -36,6 +36,8 @@ from app.modules.interviews.sessions import router as sessions_router
 app.include_router(sessions_router)
 from app.modules.interviews.signaling import router as signaling_router
 app.include_router(signaling_router)
+from app.modules.interviews.transcripts import router as transcript_router
+app.include_router(transcript_router)
 app.include_router(router)
 app.include_router(auth_router)
 app.include_router(admin_router)

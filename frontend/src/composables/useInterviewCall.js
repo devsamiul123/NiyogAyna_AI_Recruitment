@@ -136,7 +136,7 @@ export function useInterviewCall(options = {}) {
     error.value = ''
     try {
       if (!rtc.navigator?.mediaDevices?.getUserMedia || !rtc.RTCPeerConnection) throw { name: 'Unsupported' }
-      const stream = await rtc.navigator.mediaDevices.getUserMedia({ audio: true, video })
+      const stream = await rtc.navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video })
       if (current !== version) { stream.getTracks().forEach((track) => track.stop()); return false }
       localStream.value = stream
       config = await api('/interview-sessions/' + id + '/rtc-config')

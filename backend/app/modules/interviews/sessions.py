@@ -54,7 +54,7 @@ def session_read(db, record, role):
     job, candidate = db.get(Job, record.job_id), db.get(Candidate, record.candidate_id)
     return {"id": record.id, "job_id": record.job_id, "candidate_id": record.candidate_id,
             "job_title": job.title, "candidate_name": candidate.full_name, "scheduled_at": record.scheduled_at,
-            "status": record.status, "started_at": record.started_at, "ended_at": record.ended_at,
+            "transcription_consent": record.transcription_consent or {}, "server_now": datetime.now(timezone.utc), "status": record.status, "started_at": record.started_at, "ended_at": record.ended_at,
             "interviewer_joined_at": record.interviewer_joined_at, "candidate_joined_at": record.candidate_joined_at,
             "candidate_account_linked": bool(record.candidate_user_id or candidate.user_id), "role": role, "cv_id": record.cv_id}
 

@@ -1,0 +1,133 @@
+import asyncio
+import io
+import wave
+from datetime import datetime, timedelta, timezone
+from uuid import UUID, uuid4
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import sessionmaker
+from app.modules.interviews.models import Interview, InterviewAudioChunk
+from app.modules.interviews.transcript_worker import TranscriptWorker
+from test_interview_sessions import session_setup
+from test_auth import login
+
+
+def audio(seconds=1):
+    output = io.BytesIO()
+    with wave.open(output, "wb") as stream:
+        stream.setnchannels(1); stream.setsampwidth(2); stream.setframerate(16000)
+        stream.writeframes(b"\x00\x00" * int(seconds * 16000))
+    return output.getvalue()
+
+
+def setup_capture(client, db):
+    value = session_setup(client, db)
+    path = "/api/v1/interview-sessions/" + value["id"]
+    client.post(path + "/join")
+    client.post(path + "/transcription-consent", json={"enabled": True})
+    login(client, "candidate")
+    client.post(path + "/join")
+    client.post(path + "/transcription-consent", json={"enabled": True})
+    login(client)
+    assert client.post(path + "/start").status_code == 200
+    return value, path
+
+
+def send(client, path, data=None, client_id=None, offset=0):
+    return client.post(path + "/audio", data={"client_id": str(client_id or uuid4()), "offset_ms": str(offset)}, files={"file": ("audio.wav", audio() if data is None else data, "audio/wav")})
+
+
+class Recognizer:
+    def __init__(self, fail=False):
+        self.fail = fail
+    def transcribe(self, data):
+        if self.fail:
+            raise RuntimeError("PRIVATE TRANSCRIPTION ERROR")
+        return [{"text": "A synthetic interview answer.", "start_ms": 0, "end_ms": 900}]
+
+
+def worker(db, recognizer=None):
+    return TranscriptWorker(sessionmaker(bind=db.get_bind(), expire_on_commit=False), recognizer or Recognizer())
+
+
+def test_both_speakers_are_server_attributed_saved_and_reopened(client, db):
+    value, path = setup_capture(client, db)
+    key = uuid4()
+    first = send(client, path, client_id=key)
+    assert first.status_code == 202, first.text
+    assert send(client, path, client_id=key).json()["id"] == first.json()["id"]
+    login(client, "candidate")
+    assert send(client, path, client_id=key).status_code == 202
+    processor = worker(db)
+    assert asyncio.run(processor.run_one())
+    assert asyncio.run(processor.run_one())
+    assert not asyncio.run(processor.run_one())
+    transcript = client.get(path + "/transcript").json()
+    assert transcript["total"] == 2 and {row["speaker"] for row in transcript["turns"]} == {"interviewer", "candidate"}
+    assert all(row["start_ms"] == 0 and row["end_ms"] == 900 for row in transcript["turns"])
+    db.expire_all()
+    assert all(row.audio is None for row in db.scalars(select(InterviewAudioChunk)))
+    login(client)
+    client.post(path + "/end")
+    assert client.get(path + "/transcript").json()["turns"] == transcript["turns"]
+    assert client.get(path + "/transcript?limit=1&offset=1").json()["total"] == 2
+
+
+def test_consent_start_and_future_timestamp_guards(client, db):
+    value = session_setup(client, db)
+    path = "/api/v1/interview-sessions/" + value["id"]
+    assert send(client, path).status_code == 409
+    value, path = setup_capture(client, db)
+    assert send(client, path, offset=100000).status_code == 422
+    assert client.post(path + "/transcription-consent", json={"enabled": False}).status_code == 200
+    assert send(client, path).status_code == 409
+    assert client.post(path + "/transcription-consent", json={"enabled": "yes"}).status_code == 422
+
+
+@pytest.mark.parametrize("data", [b"not audio", b"x" * 350001], ids=["invalid-wave", "oversized"])
+def test_malformed_and_oversized_audio_are_rejected(client, db, data):
+    value, path = setup_capture(client, db)
+    assert send(client, path, data=data).status_code in {413, 422}
+    assert not db.scalar(select(InterviewAudioChunk))
+
+
+def test_transcription_failure_retry_recovery_silence_and_deletion(client, db):
+    value, path = setup_capture(client, db)
+    chunk_id = send(client, path).json()["id"]
+    processor = worker(db, Recognizer(True))
+    assert asyncio.run(processor.run_one())
+    error = client.get(path + "/transcript").json()["errors"][0]
+    assert error["can_retry"] and "PRIVATE" not in error["error"]
+    assert client.post(path + "/audio/" + chunk_id + "/retry").status_code == 202
+    row = db.get(InterviewAudioChunk, UUID(chunk_id))
+    row.status = "running"
+    db.commit()
+    processor.recover()
+    class Silence:
+        def transcribe(self, data): return []
+    assert asyncio.run(worker(db, Silence()).run_one())
+    assert client.get(path + "/transcript").json()["total"] == 0
+    assert client.get(path + "/transcript").json()["pending"] == 0
+    assert client.request("DELETE", "/api/v1/jobs/" + value["job_id"], json={"base_version": 1}).status_code == 204
+    db.expire_all()
+    assert not db.scalar(select(InterviewAudioChunk))
+
+
+def test_transcript_migration_matches_orm(client, db):
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+    from app.db.base import Base
+    with db.get_bind().connect() as connection:
+        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+
+
+def test_failed_audio_can_be_discarded_by_its_owner(client, db):
+    value, path = setup_capture(client, db)
+    chunk_id = send(client, path).json()["id"]
+    assert client.delete(path + "/audio/" + chunk_id).status_code == 409
+    assert asyncio.run(worker(db, Recognizer(True)).run_one())
+    login(client, "candidate")
+    assert client.delete(path + "/audio/" + chunk_id).status_code == 404
+    login(client)
+    assert client.delete(path + "/audio/" + chunk_id).status_code == 204
+    assert client.get(path + "/transcript").json()["errors"] == []

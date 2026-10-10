@@ -3,7 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 COPY requirements.txt constraints.txt ./
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-ben && rm -rf /var/lib/apt/lists/*
-RUN pip install -r requirements.txt && useradd --create-home appuser && mkdir -p /app/logs /app/data/company_documents /app/data/cvs && chown -R appuser:appuser /app/logs /app/data
+RUN pip install -r requirements.txt && useradd --create-home appuser && mkdir -p /app/logs /app/data/company_documents /app/data/cvs /app/data/speech_models && chown -R appuser:appuser /app/logs /app/data
 COPY --chown=appuser:appuser app ./app
 COPY --chown=appuser:appuser migrations ./migrations
 COPY --chown=appuser:appuser alembic.ini ./
