@@ -7,8 +7,16 @@ import LoginPage from '../features/auth/LoginPage.vue'
 import CandidateHomePage from '../features/auth/CandidateHomePage.vue'
 import RegistrationPage from '../features/auth/RegistrationPage.vue'
 import AdminPage from '../features/admin/AdminPage.vue'
-import AIWorkflowPage from '../features/ai/AIWorkflowPage.vue'
+import DocumentsPage from '../features/admin/DocumentsPage.vue'
+import DiagramsPage from '../features/admin/DiagramsPage.vue'
 import ProfilePage from '../features/auth/ProfilePage.vue'
+import PublishingPage from '../features/publishing/PublishingPage.vue'
+import ApplyPage from '../features/applications/ApplyPage.vue'
+import CandidateJobsPage from '../features/applications/CandidateJobsPage.vue'
+import SyntheticCVPage from '../features/cvs/SyntheticCVPage.vue'
+import ScoringPage from '../features/screening/ScoringPage.vue'
+import CVLibraryPage from '../features/cvs/CVLibraryPage.vue'
+import ApplicationsPage from '../features/applications/ApplicationsPage.vue'
 import { clearSession, useAuth } from '../composables/useAuth'
 import { accessRedirect } from '../features/auth/access'
 
@@ -18,12 +26,29 @@ const router = createRouter({
     { path: '/login', component: LoginPage, meta: { guest: true } },
     { path: '/register', component: RegistrationPage, meta: { guest: true } },
     { path: '/admin', component: AdminPage, meta: { admin: true } },
+    { path: '/admin/documents', component: DocumentsPage, meta: { admin: true } },
+    { path: '/admin/diagrams', component: DiagramsPage, meta: { admin: true } },
     { path: '/candidate', component: CandidateHomePage },
+    { path: '/apply', component: ApplyPage, meta: { public: true } },
+    { path: '/candidate/jobs', component: CandidateJobsPage, meta: { candidate: true } },
+    { path: '/candidate/jobs/:jobId', component: CandidateJobsPage, meta: { candidate: true } },
+    { path: '/candidate/applications', component: ApplicationsPage, meta: { candidate: true } },
+    { path: '/candidate/applications/:applicationId', component: ApplicationsPage, meta: { candidate: true } },
     { path: '/', component: OverviewPage, meta: { interviewer: true } },
     { path: '/jobs', component: JobsPage, meta: { interviewer: true } },
+    { path: '/jobs/new', component: JobsPage, meta: { interviewer: true, jobView: 'create' } },
+    { path: '/jobs/:jobId/edit', component: JobsPage, meta: { interviewer: true, jobView: 'edit' } },
+    { path: '/jobs/:jobId/weights', component: JobsPage, meta: { interviewer: true, jobView: 'weights' } },
+    { path: '/jobs/:jobId/publish', component: PublishingPage, meta: { interviewer: true } },
+    { path: '/jobs/:jobId', component: JobsPage, meta: { interviewer: true } },
+    { path: '/synthetic-cvs', component: SyntheticCVPage, meta: { interviewer: true } },
+    { path: '/scoring', component: ScoringPage, meta: { interviewer: true } },
+    { path: '/scoring/:jobId', component: ScoringPage, meta: { interviewer: true } },
+    { path: '/cv-library', component: CVLibraryPage, meta: { interviewer: true } },
+    { path: '/cv-library/:jobId', component: CVLibraryPage, meta: { interviewer: true } },
     { path: '/candidates', component: CandidatesPage, meta: { interviewer: true } },
     { path: '/interviews', component: InterviewsPage, meta: { interviewer: true } },
-    { path: '/ai', component: AIWorkflowPage, meta: { interviewer: true } },
+    { path: '/ai', redirect: '/jobs', meta: { interviewer: true } },
     { path: '/profile', component: ProfilePage, meta: { interviewer: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
@@ -34,14 +59,14 @@ router.beforeEach(async (to) => {
   try {
     await restore()
   } catch {
-    if (!to.meta.guest) return '/login'
+    if (!to.meta.guest && !to.meta.public) return { path: '/login', query: { next: to.fullPath } }
   }
   return accessRedirect(user.value, to)
 })
 
 window.addEventListener('session-expired', () => {
   clearSession()
-  router.replace('/login')
+  router.replace({ path: '/login', query: { next: router.currentRoute.value.fullPath } })
 })
 
 export default router

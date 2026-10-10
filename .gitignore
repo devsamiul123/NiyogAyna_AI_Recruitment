@@ -252,4 +252,8 @@ yarn-error.log*
 Thumbs.db
 
 AGENTS.md
-docs/
+*.textile
+
+frontend/.npm-cache/
+
+.qa/

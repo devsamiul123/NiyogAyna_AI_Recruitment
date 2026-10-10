@@ -1,7 +1,9 @@
 name: niyogayna
 services:
   db:
-    image: postgres:17-alpine
+    image: niyogayna-postgres-vector
+    build:
+      context: ./infra/postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-niyogayna}
       POSTGRES_USER: ${POSTGRES_USER:-niyogayna}
@@ -27,6 +29,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-niyogayna}
       POSTGRES_USER: ${POSTGRES_USER:-niyogayna}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      CV_EMBEDDING_MODEL: ${CV_EMBEDDING_MODEL:-nomic-embed-text:latest}
+      CV_EMBEDDING_TIMEOUT_SECONDS: ${CV_EMBEDDING_TIMEOUT_SECONDS:-120}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
@@ -34,17 +38,38 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      AI_INCLUDE_LEGACY_GEMINI_MODELS: ${AI_INCLUDE_LEGACY_GEMINI_MODELS:-false}
       AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-120}
       AI_MAX_ATTEMPTS: ${AI_MAX_ATTEMPTS:-3}
       AI_RETRY_BASE_SECONDS: ${AI_RETRY_BASE_SECONDS:-2}
       AI_RETRY_MAX_SECONDS: ${AI_RETRY_MAX_SECONDS:-120}
       AI_WORKER_CONCURRENCY: ${AI_WORKER_CONCURRENCY:-2}
       AI_MAX_PENDING_JOBS: ${AI_MAX_PENDING_JOBS:-50}
+      DOCUMENT_STORAGE_DIR: /app/data/company_documents
+      CV_STORAGE_DIR: /app/data/cvs
+      CV_OCR_LANGUAGES: ${CV_OCR_LANGUAGES:-eng+ben}
+      APPLICATION_BASE_URL: ${APPLICATION_BASE_URL:-http://localhost:8080}
+      BLUESKY_SERVICE_URL: ${BLUESKY_SERVICE_URL:-https://bsky.social}
+      BLUESKY_IDENTIFIER: ${BLUESKY_IDENTIFIER:-}
+      BLUESKY_APP_PASSWORD: ${BLUESKY_APP_PASSWORD:-}
+      BLOGGER_BLOG_ID: ${BLOGGER_BLOG_ID:-}
+      BLOGGER_CLIENT_ID: ${BLOGGER_CLIENT_ID:-}
+      BLOGGER_CLIENT_SECRET: ${BLOGGER_CLIENT_SECRET:-}
+      BLOGGER_REFRESH_TOKEN: ${BLOGGER_REFRESH_TOKEN:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-20}
       LOG_DIR: /app/logs
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     volumes:
       - app_logs:/app/logs
+      - company_documents:/app/data/company_documents
+      - candidate_cvs:/app/data/cvs
     ports:
       - '127.0.0.1:${BACKEND_PORT:-8000}:8000'
     depends_on:
@@ -68,6 +93,8 @@ services:
       - 'host.docker.internal:host-gateway'
     volumes:
       - app_logs:/app/logs
+      - company_documents:/app/data/company_documents
+      - candidate_cvs:/app/data/cvs
     depends_on:
       backend:
         condition: service_healthy
@@ -95,3 +122,5 @@ networks:
 volumes:
   postgres_data:
   app_logs:
+  company_documents:
+  candidate_cvs:

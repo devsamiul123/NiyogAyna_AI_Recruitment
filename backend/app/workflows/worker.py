@@ -13,6 +13,18 @@ from app.integrations.ai import Providers
 from app.modules.ai.models import AIJob, WorkerHeartbeat
 from app.modules.ai.service import record_update
 from app.workflows.graph import build_graph
+from app.modules.documents.worker import DocumentWorker
+from app.modules.jobs.generation import GenerationContext, GenerationStopped
+from app.modules.jobs.models import Job
+from app.workflows.job_description import build_job_graph
+from app.integrations.publishing import PostingPlatforms
+from app.modules.publishing.worker import PostingWorker
+from app.modules.applications.worker import ApplicationWorker
+from app.modules.cvs.worker import CVWorker
+from app.modules.screening.worker import ScreeningWorker
+from app.modules.screening.embeddings import Embeddings
+from app.modules.invitations.worker import InvitationWorker
+from app.integrations.mail import Mailer
 
 class JobRemoved(Exception):
     pass
@@ -41,7 +53,11 @@ class Worker:
                 db.rollback()
                 return None
             record_update(db, job, "AI worker started", status="running", stage="prepare", progress=5)
-            return {"job_id": str(job.id), "provider": job.provider, "model": job.model, "prompt": job.prompt,
+            target = db.get(Job, job.target_job_id) if job.target_job_id else None
+            return {"workflow": job.workflow, "target_job_id": str(job.target_job_id) if job.target_job_id else None,
+                    "owner_id": job.owner_id, "title": job.input_title or (target.title if target else ""), "job_id": str(job.id), "provider": job.provider, "model": job.model,
+                    "prompt": job.input_description if job.workflow == "job_revision" else job.prompt,
+                    "revision_prompt": job.prompt if job.workflow == "job_revision" else None,
                     "attempts": job.attempts, "max_attempts": job.max_attempts}
 
     def update(self, job_id, message, **changes):
@@ -65,10 +81,14 @@ class Worker:
         async def report(message, **changes):
             await asyncio.to_thread(self.update, state["job_id"], message, **changes)
         try:
-            graph = build_graph(self.providers, report, self.settings, self.sleep)
+            if state.get("workflow") in {"job_description", "job_revision"}:
+                context = GenerationContext(self.sessions, state["target_job_id"], state["owner_id"], state["job_id"])
+                graph = build_job_graph(self.providers, report, context, self.settings, self.sleep)
+            else:
+                graph = build_graph(self.providers, report, self.settings, self.sleep)
             with tracing_context(enabled=False):
                 await graph.ainvoke(state, config={"recursion_limit": 40})
-        except JobRemoved:
+        except (JobRemoved, GenerationStopped):
             log_event("WORKFLOW", "deleted_job_discarded", job_id=state["job_id"])
         except asyncio.CancelledError:
             try:
@@ -144,7 +164,15 @@ async def main():
             pass
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10), follow_redirects=False) as client:
-            await Worker(SessionLocal, Providers(client, settings), settings).run(stop)
+            await asyncio.gather(
+                Worker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
+                DocumentWorker(SessionLocal).run(stop),
+                InvitationWorker(SessionLocal, Mailer(settings)).run(stop),
+                PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),
+                ApplicationWorker(SessionLocal).run(stop),
+                ScreeningWorker(SessionLocal, Embeddings(client, settings), Providers(client, settings, SessionLocal), settings).run(stop),
+                CVWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
+            )
     finally:
         engine.dispose()
 

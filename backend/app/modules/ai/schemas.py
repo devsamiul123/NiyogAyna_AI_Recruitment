@@ -16,6 +16,10 @@ class AIJobRead(BaseModel):
     id: UUID
     provider: Provider
     model: str
+    workflow: str
+    base_version: int | None
+    target_job_id: UUID | None
+    output_chars: int
     status: str
     stage: str
     progress: int
@@ -31,9 +35,14 @@ class AIJobRead(BaseModel):
 class AIEventRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
+    job_id: UUID
     status: str
     stage: str
     progress: int
     attempt: int
     message: str
+    error_code: str | None = None
+    error_message: str | None = None
+    output_chars: int = 0
+    sequence: int | None = None
     created_at: datetime

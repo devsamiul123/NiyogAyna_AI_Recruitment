@@ -1,11 +1,12 @@
 const baseUrl = '/api/v1'
 
 export async function request(path, options = {}) {
+  const { timeoutMs = 15000, ...init } = options
   const response = await fetch(`${baseUrl}${path}`, {
-    ...options,
+    ...init,
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'NiyogAyna', ...options.headers },
-    signal: AbortSignal.timeout(15000),
+    headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-Requested-With': 'NiyogAyna', ...options.headers },
+    signal: AbortSignal.timeout(timeoutMs),
   })
   const data = await response.json().catch(() => null)
   if (!response.ok) {

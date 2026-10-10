@@ -23,12 +23,32 @@ class Settings(BaseSettings):
     openrouter_api_key: SecretStr = SecretStr("")
     cloudflare_api_token: SecretStr = SecretStr("")
     cloudflare_account_id: str = Field(default="", pattern=r"^[a-zA-Z0-9]*$")
+    ai_include_legacy_gemini_models: bool = False
     ai_timeout_seconds: int = Field(default=120, ge=5, le=600)
     ai_max_attempts: int = Field(default=3, ge=1, le=5)
     ai_retry_base_seconds: float = Field(default=2, ge=0.1, le=30)
     ai_retry_max_seconds: int = Field(default=120, ge=1, le=600)
     ai_worker_concurrency: int = Field(default=2, ge=1, le=8)
     ai_max_pending_jobs: int = Field(default=50, ge=1, le=1000)
+    cv_embedding_model: str = "nomic-embed-text:latest"
+    cv_embedding_timeout_seconds: int = Field(default=120, ge=5, le=600)
+    document_storage_dir: str = "data/company_documents"
+    cv_storage_dir: str = "data/cvs"
+    application_base_url: str = "http://localhost:8080"
+    bluesky_service_url: str = "https://bsky.social"
+    bluesky_identifier: str = ""
+    bluesky_app_password: SecretStr = SecretStr("")
+    blogger_blog_id: str = Field(default="", pattern=r"^\d*$")
+    blogger_client_id: str = ""
+    blogger_client_secret: SecretStr = SecretStr("")
+    blogger_refresh_token: SecretStr = SecretStr("")
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: str = Field(default="starttls", pattern=r"^(starttls|ssl)$")
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_from_email: str = ""
+    smtp_timeout_seconds: int = Field(default=20, ge=5, le=60)
     log_dir: str = "logs"
 
     @property
