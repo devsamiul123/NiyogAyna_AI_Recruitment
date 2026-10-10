@@ -2,7 +2,8 @@ import { createRouter, createWebHistory } from 'vue-router'
 import OverviewPage from '../features/overview/OverviewPage.vue'
 import JobsPage from '../features/jobs/JobsPage.vue'
 import CandidatesPage from '../features/candidates/CandidatesPage.vue'
-import InterviewsPage from '../features/interviews/InterviewsPage.vue'
+import InterviewSessionsPage from '../features/interviews/InterviewSessionsPage.vue'
+import InterviewRoomPage from '../features/interviews/InterviewRoomPage.vue'
 import LoginPage from '../features/auth/LoginPage.vue'
 import CandidateHomePage from '../features/auth/CandidateHomePage.vue'
 import RegistrationPage from '../features/auth/RegistrationPage.vue'
@@ -47,7 +48,10 @@ const router = createRouter({
     { path: '/cv-library', component: CVLibraryPage, meta: { interviewer: true } },
     { path: '/cv-library/:jobId', component: CVLibraryPage, meta: { interviewer: true } },
     { path: '/candidates', component: CandidatesPage, meta: { interviewer: true } },
-    { path: '/interviews', component: InterviewsPage, meta: { interviewer: true } },
+    { path: '/interviews', component: InterviewSessionsPage, meta: { interviewer: true } },
+    { path: '/interviews/:sessionId', component: InterviewRoomPage, meta: { interviewer: true } },
+    { path: '/candidate/interviews', component: InterviewSessionsPage, meta: { candidate: true } },
+    { path: '/candidate/interviews/:sessionId', component: InterviewRoomPage, meta: { candidate: true } },
     { path: '/ai', redirect: '/jobs', meta: { interviewer: true } },
     { path: '/profile', component: ProfilePage, meta: { interviewer: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },

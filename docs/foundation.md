@@ -1,4 +1,4 @@
-﻿# Application foundation
+# Application foundation
 
 WBS 1.2: FastAPI/Pydantic/SQLAlchemy modules manage jobs, candidates, and interviews; Vue calls `/api/v1` through Vite or Nginx. Interviews require a candidate from the selected job. Alembic migrates PostgreSQL at startup. Compose runs frontend, API, database, and a separate AI worker; named volumes store data and logs.
 
@@ -12,7 +12,7 @@ AI requests return 202 and persist owner-scoped jobs/events. API, standalone wor
 
 Rotating JSON Lines logs contain UTC timestamp, level, tag, and safe operation metadata for HTTP, authentication/accounts, providers, and workflows. Request/job IDs correlate operations. Prompts, responses, credentials, emails, query strings, and raw model/provider errors are excluded. LangSmith tracing is disabled. Prompts/results remain in the database; a selected cloud provider receives the submitted prompt.
 
-Vue uses `<script setup>`. Earlier foundation checks exercised a real local Ollama `qwen2.5:0.5b` request through the queue API, separate worker, and LangGraph to 100%. Automated cloud-provider checks use simulated HTTP. Candidate intake uses 2.4 and the shared CV collection/extraction workspace under 2.5; Feature 2.6 adds semantic matching and candidate scoring/ranking; Feature 2.7 adds interview invitation emails and admin workflow diagrams. Interview participation, decision reports, email verification, account recovery and login throttling remain absent.
+Vue uses `<script setup>`. Earlier foundation checks exercised a real local Ollama `qwen2.5:0.5b` request through the queue API, separate worker, and LangGraph to 100%. Automated cloud-provider checks use simulated HTTP. Candidate intake uses 2.4 and the shared CV collection/extraction workspace under 2.5; Feature 2.6 adds semantic matching and candidate scoring/ranking; Feature 2.7 adds interview invitation emails and admin workflow diagrams. Module 3 adds interview participation as described below; decision reports, email verification, account recovery and login throttling remain absent.
 
 ## 2.1 Admin company documents
 
@@ -111,3 +111,9 @@ Local startup repair/deployment (2026-10-10): the configured PostgreSQL password
 Mermaid update (2026-10-10; 2.7.2): six backend diagram/graph checks, all 72 frontend tests, parsing of all three real definitions with Mermaid, and production builds passed. Rebuilt/recreated backend and frontend are healthy; the running backend definitions and frontend Mermaid assets were confirmed. Browser visual QA remains unavailable. The dependency audit reports two low advisories involving Mermaid/KaTeX; Mermaid chunks exceed the build warning threshold and are loaded on demand. Live SMTP verification remains pending.
 
 2.7.1 local HTTP interview links (2026-10-10): form and API accept HTTP or HTTPS links, including http://localhost:8080/candidate, and preserve the supplied URL in queued records and email content. All 18 invitation backend tests and 73 frontend tests passed, covering both schemes through simulated delivery, invalid URL rejection and future-time/review guards. The Docker production build passed; backend/frontend were recreated and the running backend’s HTTP validator was confirmed. Browser visual QA and real email delivery remain unverified; no real email was sent.
+
+## 3.1 Interview sessions
+
+Migration 0017 preserves existing interviews and adds lifecycle status, participant join/start/end times, explicit candidate-account association and optional job-scoped CV linkage. Owner-only scheduling and shared participant session APIs expose only session metadata; candidates never receive hiring scores. Existing hiring interview routes remain interviewer-only and are now owner scoped. Account association uses explicit candidate links, including links added before the first candidate join; email equality never grants access. Only the owner starts/ends; both participants must join to start. Completed rooms remain readable and cannot restart; repeated start/end calls preserve their timestamps. Candidate and interviewer routes preserve validated login return paths. Linked record cleanup uses existing deletion plus CV/account SET NULL references.
+
+Verified: 32 session/foundation/auth backend checks, all 81 frontend tests and production build passed, including migration/ORM equality, lifecycle idempotency, explicit late linking, private access and deletion. Browser interaction remains unverified. Video/audio and transcript capture are subsequent Module 3 features.

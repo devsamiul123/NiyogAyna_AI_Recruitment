@@ -158,3 +158,13 @@ Mermaid update (2026-10-10; 2.7.2): six backend diagram/graph checks, all 72 fro
 2.5.9 / 2.6.8 / 2.7.1 email controls (2026-10-10): implemented optional shared email in synthetic generation, independent Edit email / Save email / Cancel controls per invitation CV, missing-email entry, partial contact saves that preserve name/phone/address, immediate ranking/detail synchronization, renewed recipient review and stale-response guards. Selected CVs sharing a demo inbox receive separate invitations; repeated CV/job-version reservations stay blocked. All 68 scoped backend CV-phase/screening/invitation checks and 78 frontend tests passed. Actual generated PDF/DOCX extraction confirmed the shared address in every CV, including without the personal_info section; blank input retained fictional emails. Corrected recipient delivery used a simulated mailer. Original CV bytes are not edited, no real email was sent, and browser visual QA/live SMTP remain unverified.
 
 Email controls deployment (2026-10-10; 2.5.9 / 2.6.8 / 2.7.1): final production image build passed; backend/frontend were rebuilt and recreated. Running backend request contracts were confirmed without generating application CVs or sending email.
+
+## 3 During-Interview
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 3.1.1 | Implemented; automated checks passed | Private job/candidate scheduling, CV association, existing record preservation and migration/ORM comparison. |
+| 3.1.2 | Implemented; automated checks passed | Explicit participant accounts, separate candidate/interviewer session routes, join persistence and access/privacy rejection. |
+| 3.1.3 | Implemented; automated checks passed | Owner-controlled start/end, both-participant prerequisite, idempotent times, completed readback and linked deletion. |
+
+3.1 verification (2026-10-10): 32 backend session/foundation/auth checks, 81 frontend tests and production build passed. Browser visual/interaction QA is unavailable; call/media and transcription are tracked under subsequent features. No application interviews or user CVs were created or processed during tests.

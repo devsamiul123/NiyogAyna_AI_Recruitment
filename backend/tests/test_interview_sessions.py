@@ -1,0 +1,100 @@
+from datetime import datetime, timedelta, timezone
+from uuid import UUID
+import pytest
+from sqlalchemy import select
+from app.modules.auth.models import User
+from app.modules.auth.security import hash_password
+from app.modules.interviews.models import Interview
+from test_foundation import make_job
+from test_auth import login
+
+
+def session_setup(client, db):
+    job = make_job(client)
+    account = db.scalar(select(User).where(User.role == "candidate"))
+    candidate = client.post("/api/v1/candidates", json={"job_id": job["id"], "user_id": str(account.id), "full_name": "Linked", "email": "linked@example.com"}).json()
+    response = client.post("/api/v1/interview-sessions", json={"job_id": job["id"], "candidate_id": candidate["id"], "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_both_participants_join_start_end_and_reopen(client, db):
+    value = session_setup(client, db)
+    path = "/api/v1/interview-sessions/" + value["id"]
+    assert client.post(path + "/start").status_code == 409
+    host = client.post(path + "/join").json()
+    assert host["interviewer_joined_at"]
+    login(client, "candidate")
+    assert len(client.get("/api/v1/interview-sessions").json()) == 1
+    assert client.post(path + "/start").status_code == 403
+    assert client.post(path + "/end").status_code == 403
+    assert client.post(path + "/join").json()["candidate_joined_at"]
+    assert "score" not in client.get(path).text
+    login(client)
+    started = client.post(path + "/start").json()
+    assert started["status"] == "in_progress" and started["started_at"]
+    assert client.post(path + "/start").json()["started_at"] == started["started_at"]
+    ended = client.post(path + "/end").json()
+    assert ended["status"] == "completed" and ended["ended_at"]
+    assert client.post(path + "/end").json()["ended_at"] == ended["ended_at"]
+    assert client.post(path + "/join").status_code == 409
+    assert client.post(path + "/start").status_code == 409
+    login(client, "candidate")
+    assert client.get(path).json()["status"] == "completed"
+
+
+def test_session_is_private_to_explicit_participants(client, db):
+    value = session_setup(client, db)
+    path = "/api/v1/interview-sessions/" + value["id"]
+    db.add(User(email="other@example.com", full_name="Other", role="interviewer", password_hash=hash_password("sample-password-123")))
+    db.commit()
+    login(client, email="other@example.com")
+    assert client.get("/api/v1/interview-sessions").json() == []
+    assert client.get(path).status_code == 404
+    assert client.post(path + "/join").status_code == 404
+    assert client.get("/api/v1/interviews/" + value["id"]).status_code == 404
+    login(client, "candidate")
+    assert client.post(path + "/join", headers={"X-Requested-With": ""}).status_code == 403
+    assert client.post("/api/v1/interview-sessions", json={}).status_code == 422
+    client.cookies.clear()
+    assert client.get(path).status_code == 401
+
+
+@pytest.mark.parametrize("time", ["2000-01-01T00:00:00Z", "2030-01-01T00:00:00"])
+def test_session_time_validation(client, db, time):
+    value = session_setup(client, db)
+    response = client.post("/api/v1/interview-sessions", json={"job_id": value["job_id"], "candidate_id": value["candidate_id"], "scheduled_at": time})
+    assert response.status_code == 422
+
+
+def test_session_schema_and_linked_deletion(client, db):
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+    from app.db.base import Base
+    value = session_setup(client, db)
+    with db.get_bind().connect() as connection:
+        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+    assert client.request("DELETE", "/api/v1/jobs/" + value["job_id"], json={"base_version": 1}).status_code == 204
+    db.expire_all()
+    assert db.get(Interview, UUID(value["id"])) is None
+
+
+def test_linking_candidate_account_after_scheduling_does_not_use_email_matching(client, db):
+    from app.modules.candidates.models import Candidate
+    value = session_setup(client, db)
+    record = db.get(Interview, UUID(value["id"]))
+    candidate = db.get(Candidate, UUID(value["candidate_id"]))
+    account_id = candidate.user_id
+    record.candidate_user_id, candidate.user_id = None, None
+    db.commit()
+    login(client, "candidate")
+    path = "/api/v1/interview-sessions/" + value["id"]
+    assert client.get(path).status_code == 404
+    assert client.get("/api/v1/interview-sessions").json() == []
+    candidate.user_id = account_id
+    db.commit()
+    assert client.get(path).json()["candidate_account_linked"]
+    assert len(client.get("/api/v1/interview-sessions").json()) == 1
+    assert client.post(path + "/join").status_code == 200
+    db.expire_all()
+    assert db.get(Interview, UUID(value["id"])).candidate_user_id == account_id

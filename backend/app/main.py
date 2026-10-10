@@ -32,6 +32,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="NiyogAyna API", version="0.1.0", lifespan=lifespan)
+from app.modules.interviews.sessions import router as sessions_router
+app.include_router(sessions_router)
 app.include_router(router)
 app.include_router(auth_router)
 app.include_router(admin_router)
