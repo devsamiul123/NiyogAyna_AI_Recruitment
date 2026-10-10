@@ -22,6 +22,7 @@ const settings = ref({
   unrelated_role: 'Bakery assistant',
   unrelated_skills: 'Baking, food preparation, inventory, customer service',
   notes: '',
+  email: '',
   sections: [...sections],
   seed: 42,
 })
@@ -178,6 +179,9 @@ async function generate() {
             Image-based files exercise OCR in either format. A seed reproduces the same fictional content. Close matches use fewer relevant
             skills and up to two years of experience.
           </p>
+          <label for="synthetic-email">Email address for all generated CVs (optional)</label>
+          <input id="synthetic-email" v-model.trim="settings.email" type="email" maxlength="320" placeholder="demo@example.com" aria-describedby="synthetic-email-help" />
+          <p id="synthetic-email-help" class="cv-caption">Use one demo inbox for every CV in this generation. Leave blank for separate fictional email addresses.</p>
           <label for="synthetic-notes">Additional content</label>
           <textarea
             id="synthetic-notes"
@@ -188,7 +192,7 @@ async function generate() {
           ></textarea>
           <p class="cv-caption">
             Template-based generation runs locally. Match labels describe the intended test mix; they are not candidate scores. All CVs use
-            fictional identities and example.invalid email addresses.
+            fictional identities. Email addresses use example.invalid unless you provide a shared demo address.
           </p>
           <button class="cv-extract-button" :disabled="busy || !valid" type="submit">
             {{ busy ? 'Generating and saving…' : 'Generate ' + settings.count + ' test CVs' }}

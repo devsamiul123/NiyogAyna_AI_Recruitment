@@ -56,6 +56,13 @@ services:
       BLOGGER_CLIENT_ID: ${BLOGGER_CLIENT_ID:-}
       BLOGGER_CLIENT_SECRET: ${BLOGGER_CLIENT_SECRET:-}
       BLOGGER_REFRESH_TOKEN: ${BLOGGER_REFRESH_TOKEN:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-20}
       LOG_DIR: /app/logs
     extra_hosts:
       - 'host.docker.internal:host-gateway'

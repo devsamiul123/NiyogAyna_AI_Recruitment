@@ -124,13 +124,11 @@
           ]
         },
         {
-          "feature": "2.7 Admin LangGraph diagrams",
+          "feature": "2.7 Interview invitations and Admin LangGraph diagrams",
           "tasks": [
-            "tasks[4]{name,hours}:",
-            "2.7.1 Register LangGraph definitions and versions,1.5",
-            "2.7.2 Render graph images without workflows or runtime data,2",
-            "2.7.3 List, generate, preview and download admin diagrams,2",
-            "2.7.4 Restrict diagram access and handle rendering and new graphs,1.5"
+            "tasks[2]{name,hours}:",
+            "2.7.1 Send interview invitation emails to selected candidates,2",
+            "2.7.2 Render graph images of existing workflows in Admin Panel,2"
           ]
         }
       ]

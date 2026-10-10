@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useScreening } from '../../composables/useScreening.js'
 import { useCVWorkspace } from '../../composables/useCVWorkspace.js'
 import CandidateScoreDetails from './CandidateScoreDetails.vue'
+import InvitationPanel from './InvitationPanel.vue'
 const route = useRoute()
 const router = useRouter()
 const screen = useScreening('scoring')
@@ -430,6 +431,7 @@ onUnmounted(() => {
               contact details before proceeding.
             </p>
           </section>
+          <InvitationPanel :job-id="String(data.job.id)" :job-title="data.job.title" :candidates="ranks.candidates" :stale="!!ranks.cohort?.stale" @contact-saved="screen.updateContact" />
           <section class="panel scr-shortlist-panel">
             <div class="scr-section-heading">
               <div>

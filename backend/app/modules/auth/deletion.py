@@ -9,6 +9,7 @@ from app.modules.documents.models import CompanyDocument
 
 def delete_account(db, user):
     db.scalar(select(User).where(User.id == user.id).with_for_update())
+    db.scalars(select(Job.id).where(Job.owner_id == user.id).order_by(Job.id).with_for_update()).all()
     job_ids = select(Job.id).where(Job.owner_id == user.id)
     candidate_ids = select(Candidate.id).where(or_(Candidate.user_id == user.id, Candidate.job_id.in_(job_ids)))
     ai_ids = select(AIJob.id).where(AIJob.owner_id == user.id)

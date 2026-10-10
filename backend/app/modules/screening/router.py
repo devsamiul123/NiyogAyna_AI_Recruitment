@@ -327,7 +327,8 @@ def ranked(
 def contact(job_id: UUID, cv_id: UUID, payload: ContactRequest, user: CurrentUser, db: Database):
     cv = own_cv(db, job_id, cv_id, user.id)
     cv.screening_contact = {
-        **payload.model_dump(),
+        **(cv.screening_contact or {}),
+        **payload.model_dump(exclude_unset=True),
         "source": "interviewer",
         "confirmed": True,
         "updated_at": datetime.now(timezone.utc).isoformat(),

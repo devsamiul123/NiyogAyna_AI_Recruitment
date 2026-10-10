@@ -8,6 +8,7 @@ import CandidateHomePage from '../features/auth/CandidateHomePage.vue'
 import RegistrationPage from '../features/auth/RegistrationPage.vue'
 import AdminPage from '../features/admin/AdminPage.vue'
 import DocumentsPage from '../features/admin/DocumentsPage.vue'
+import DiagramsPage from '../features/admin/DiagramsPage.vue'
 import ProfilePage from '../features/auth/ProfilePage.vue'
 import PublishingPage from '../features/publishing/PublishingPage.vue'
 import ApplyPage from '../features/applications/ApplyPage.vue'
@@ -26,6 +27,7 @@ const router = createRouter({
     { path: '/register', component: RegistrationPage, meta: { guest: true } },
     { path: '/admin', component: AdminPage, meta: { admin: true } },
     { path: '/admin/documents', component: DocumentsPage, meta: { admin: true } },
+    { path: '/admin/diagrams', component: DiagramsPage, meta: { admin: true } },
     { path: '/candidate', component: CandidateHomePage },
     { path: '/apply', component: ApplyPage, meta: { public: true } },
     { path: '/candidate/jobs', component: CandidateJobsPage, meta: { candidate: true } },

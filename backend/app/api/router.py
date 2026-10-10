@@ -18,3 +18,6 @@ router.include_router(cvs_router)
 
 from app.modules.screening.router import router as screening_router
 router.include_router(screening_router)
+
+from app.modules.invitations.router import router as invitations_router
+router.include_router(invitations_router)

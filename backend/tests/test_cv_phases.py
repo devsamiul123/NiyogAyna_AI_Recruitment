@@ -136,11 +136,12 @@ def test_synthetic_dataset_has_requested_mix_and_private_job_linked_files(client
     for cv in cvs:
         assert cv.text_status == "ready" and "Fictional" in str(cv.sections)
         assert cv.profile is None
+        assert "@example.invalid" in str(cv.sections)
 
 
 def test_synthetic_input_validation_and_cancel_ownership(client, profiles):
     job = make_job(client)
-    for settings in [{"count": 51}, {"matched_percent": 80, "close_percent": 40}, {"min_years": 9, "max_years": 1}, {"sections": ["score"]}]:
+    for settings in [{"count": 51}, {"matched_percent": 80, "close_percent": 40}, {"min_years": 9, "max_years": 1}, {"sections": ["score"]}, {"email": "wrong"}, {"email": "demo@example.com\nBCC:other@example.com"}]:
         assert client.post(prefix(job) + "/synthetic", json=settings).status_code == 422
     assert client.post(f"/api/v1/cvs/jobs/{uuid4()}/synthetic", json={}).status_code == 404
     assert client.post(prefix(job) + f"/batches/{uuid4()}/cancel").status_code == 404
@@ -183,3 +184,20 @@ def test_cancelled_parser_is_stopped_while_waiting_for_output(tmp_path, monkeypa
     with pytest.raises(CVRemoved):
         read_cv(tmp_path / "unused.pdf", "pdf", lambda *args: None, 10, check)
     assert time.monotonic() - started < 4 and children[0].poll() is not None
+
+
+@pytest.mark.parametrize("file_type", ["pdf", "docx"])
+@pytest.mark.parametrize("sections", [["personal_info", "skills"], ["skills"]])
+def test_shared_email_occurs_in_every_generated_cv_even_without_personal_info(client, db, profiles, file_type, sections):
+    job = make_job(client)
+    response = client.post(prefix(job) + "/synthetic", json={"count": 2, "file_type": file_type, "email": " demo@example.com ", "sections": sections})
+    assert response.status_code == 201, response.text
+    queue_batch(client, job["id"])
+    asyncio.run(drain(worker(db, profiles)))
+    db.expire_all()
+    cvs = db.scalars(select(ApplicationCV)).all()
+    assert len(cvs) == 2
+    for cv in cvs:
+        assert cv.text_status == "ready"
+        assert "demo@example.com" in str(cv.sections)
+        assert "@example.invalid" not in str(cv.sections)

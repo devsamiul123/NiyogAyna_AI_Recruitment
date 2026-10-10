@@ -185,6 +185,21 @@ export function useScreening(mode = 'search', api = request, schedule = setTimeo
       if (!stopped && current === epoch && version === detailVersion) detailLoading.value = false
     }
   }
+  function updateContact(cvId, value) {
+    if (stopped) return
+    read++
+    loading.value = false
+    poll()
+    if (detail.value?.cv_id === cvId) detail.value.contact = value
+    const candidates = ranks.value.candidates
+    const previous = candidates.find((candidate) => candidate.cv_id === cvId)?.contact.email
+    ranks.value = {
+      ...ranks.value,
+      candidates: candidates.map((candidate) => candidate.cv_id === cvId ? { ...candidate, contact: value } : candidate),
+      email_available: ranks.value.email_available + (candidates.some((candidate) => candidate.cv_id === cvId)
+        ? Number(Boolean(value.email)) - Number(Boolean(previous)) : 0),
+    }
+  }
   async function saveContact(cvId, values) {
     const current = epoch
     try {
@@ -193,7 +208,7 @@ export function useScreening(mode = 'search', api = request, schedule = setTimeo
         body: JSON.stringify(values),
       })
       if (!stopped && current === epoch) {
-        if (detail.value?.cv_id === cvId) detail.value.contact = value
+        updateContact(cvId, value)
         await refresh()
       }
       return true
@@ -241,6 +256,7 @@ export function useScreening(mode = 'search', api = request, schedule = setTimeo
     openDetail,
     closeDetail,
     saveContact,
+    updateContact,
     stop,
   }
 }

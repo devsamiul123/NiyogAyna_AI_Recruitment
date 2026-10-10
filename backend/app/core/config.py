@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     blogger_client_id: str = ""
     blogger_client_secret: SecretStr = SecretStr("")
     blogger_refresh_token: SecretStr = SecretStr("")
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: str = Field(default="starttls", pattern=r"^(starttls|ssl)$")
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_from_email: str = ""
+    smtp_timeout_seconds: int = Field(default=20, ge=5, le=60)
     log_dir: str = "logs"
 
     @property

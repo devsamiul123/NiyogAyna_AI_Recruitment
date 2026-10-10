@@ -23,6 +23,8 @@ from app.modules.applications.worker import ApplicationWorker
 from app.modules.cvs.worker import CVWorker
 from app.modules.screening.worker import ScreeningWorker
 from app.modules.screening.embeddings import Embeddings
+from app.modules.invitations.worker import InvitationWorker
+from app.integrations.mail import Mailer
 
 class JobRemoved(Exception):
     pass
@@ -165,6 +167,7 @@ async def main():
             await asyncio.gather(
                 Worker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
                 DocumentWorker(SessionLocal).run(stop),
+                InvitationWorker(SessionLocal, Mailer(settings)).run(stop),
                 PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),
                 ApplicationWorker(SessionLocal).run(stop),
                 ScreeningWorker(SessionLocal, Embeddings(client, settings), Providers(client, settings, SessionLocal), settings).run(stop),

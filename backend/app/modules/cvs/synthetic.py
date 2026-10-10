@@ -7,8 +7,9 @@ from uuid import uuid4
 from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile
 from fastapi import HTTPException, UploadFile
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
+from app.integrations.mail import mailbox
 from app.modules.applications.models import ApplicationCV
 from app.modules.applications.service import cv_path, cv_read
 from app.modules.cvs.storage import MAX_JOB_FILES, TYPES, store_cv
@@ -29,8 +30,15 @@ class SyntheticRequest(BaseModel):
     unrelated_role: str = Field(default="Bakery assistant", min_length=1, max_length=120)
     unrelated_skills: str = Field(default="Baking, food preparation, inventory, customer service", min_length=1, max_length=1500)
     notes: str = Field(default="", max_length=2000)
+    email: str = Field(default="", max_length=320)
     sections: list[str] = Field(default=CATEGORIES, min_length=1, max_length=8)
     seed: int = Field(default=42, ge=0, le=2147483647, strict=True)
+
+    @field_validator("email")
+    @classmethod
+    def shared_email(cls, value):
+        value = value.strip()
+        return mailbox(value) if value else ""
 
     @model_validator(mode="after")
     def validate_settings(self):
@@ -72,8 +80,9 @@ def contents(job, settings, label, index, rng):
         years = min(years, 2)
     focus = ", ".join(skills)
     name = rng.choice(["Alex", "Taylor", "Robin", "Morgan", "Casey"]) + f" Test Applicant {index:03d}"
+    email = settings.email or f"synthetic-{settings.seed}-{index}@example.invalid"
     fields = {
-        "personal_info": f"{name}. Email: synthetic-{settings.seed}-{index}@example.invalid. Phone: TEST-{index:06d}. Address: Fictional Test District.",
+        "personal_info": f"{name}. Email: {email}. Phone: TEST-{index:06d}. Address: Fictional Test District.",
         "skills": focus,
         "education": "Certificate in Culinary Arts, Fictional Training College, 2022." if label == "unrelated" else "Bachelor degree, Fictional Test University, 2020. Coursework related to " + ", ".join(skills[:3]) + ".",
         "experience": f"{role} at Fictional Demo Company {rng.randint(1, 9)}. {years} years of experience. Responsibilities included {focus}.",
@@ -84,6 +93,8 @@ def contents(job, settings, label, index, rng):
     }
     rows = [("SYNTHETIC TEST CV", "Fictional data generated for software testing only.")]
     rows.extend((key.replace("_", " ").title(), fields[key]) for key in settings.sections)
+    if settings.email and "personal_info" not in settings.sections:
+        rows.append(("Contact", f"Email: {email}"))
     if settings.notes.strip() and "others" not in settings.sections:
         rows.append(("Test notes", settings.notes.strip()))
     return rows

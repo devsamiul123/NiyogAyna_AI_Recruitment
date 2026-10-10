@@ -203,3 +203,39 @@ test('individual semantic cancellation targets only the selected CV item', async
   assert.deepEqual(paths, ['/screening/jobs/job/search/batch/items/cv-item/cancel'])
   screen.stop()
 })
+
+
+test('saved invitation email updates only its CV in ranking and open details', async () => {
+  const screen = useScreening('scoring', fixture(), () => 1, () => {})
+  await screen.load('job')
+  screen.ranks.value = { candidates: [{ cv_id: 'cv', contact: { name: 'Alex', email: null } }, { cv_id: 'other', contact: { email: 'other@example.com' } }], email_available: 1 }
+  await screen.openDetail('result')
+  screen.updateContact('cv', { name: 'Alex', email: 'correct@example.com', confirmed: true })
+  assert.equal(screen.ranks.value.candidates[0].contact.email, 'correct@example.com')
+  assert.equal(screen.ranks.value.candidates[1].contact.email, 'other@example.com')
+  assert.equal(screen.ranks.value.email_available, 2)
+  assert.equal(screen.detail.value.contact.email, 'correct@example.com')
+  screen.stop()
+})
+
+
+test('a ranking read started before an email save cannot restore the old recipient', async () => {
+  const base = fixture()
+  let hold = false
+  let release
+  const previous = { candidates: [{ cv_id: 'cv', contact: { email: 'wrong@example.com' } }], email_available: 1 }
+  const timer = clock()
+  const screen = useScreening('scoring', async (path, options) => {
+    if (path.includes('/ranking')) return hold ? new Promise((resolve) => { release = resolve }) : previous
+    return base(path, options)
+  }, timer.schedule, timer.cancel)
+  await screen.load('job')
+  hold = true
+  const pending = screen.refresh()
+  screen.updateContact('cv', { email: 'correct@example.com' })
+  release(previous)
+  await pending
+  assert.equal(screen.ranks.value.candidates[0].contact.email, 'correct@example.com')
+  assert.equal(timer.callbacks.size, 1)
+  screen.stop()
+})

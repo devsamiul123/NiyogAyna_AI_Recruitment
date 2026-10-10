@@ -5,7 +5,8 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { createRenderer, h, nextTick, reactive } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-globalThis.document = { activeElement: null }
+globalThis.Document = class {}
+globalThis.document = Object.assign(new Document(), { activeElement: null })
 async function compileComponent(url) {
   const { descriptor } = parse(await readFile(url, 'utf8'), { filename: url.pathname })
   let source = compileScript(descriptor, { id: url.pathname, inlineTemplate: true }).content
@@ -29,6 +30,7 @@ const JobsPage = await loadComponent('JobsPage')
 
 function node(type, text = '') {
   const value = { type, tagName: type.toUpperCase(), text, value: '', props: {}, children: [], parent: null, listeners: {},
+    getRootNode() { return globalThis.document },
     addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback) }, removeEventListener() {} }
   Object.defineProperty(value, 'options', { get() { return descendants(this).filter(child => child.type === 'option') } })
   Object.defineProperty(value, 'selectedIndex', { set(index) { this.options.forEach((option, position) => { option.selected = position === index }) } })
