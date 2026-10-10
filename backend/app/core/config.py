@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     postgres_db: str = "niyogayna"
     postgres_user: str = "niyogayna"
     postgres_password: SecretStr = SecretStr("")
+    webrtc_ice_servers: str = "[]"
     session_hours: int = Field(default=8, ge=1, le=168)
     session_cookie_secure: bool = False # convert into true in production when protocol is https
     ollama_base_url: str = "http://localhost:11434"

@@ -168,3 +168,9 @@ Email controls deployment (2026-10-10; 2.5.9 / 2.6.8 / 2.7.1): final production 
 | 3.1.3 | Implemented; automated checks passed | Owner-controlled start/end, both-participant prerequisite, idempotent times, completed readback and linked deletion. |
 
 3.1 verification (2026-10-10): 32 backend session/foundation/auth checks, 81 frontend tests and production build passed. Browser visual/interaction QA is unavailable; call/media and transcription are tracked under subsequent features. No application interviews or user CVs were created or processed during tests.
+
+| 3.2.1 | Implemented; protocol/controller checks passed | Two authenticated participants exchange SDP/ICE; browser media and perfect negotiation implemented. |
+| 3.2.2 | Implemented; controller checks passed | Audio mute, camera toggle, audio-only option, leave/end and device cleanup. |
+| 3.2.3 | Implemented; controller checks passed | Permission/device errors, transient disconnect delay, signaling retry and manual reconnect preserving local capture. |
+
+3.2 verification (2026-10-10): 12 backend session/signaling checks, 84 frontend tests and production build passed. Live browser/device and multi-network verification remain unavailable. One API process handles signaling; external network reachability may require configured STUN/TURN. Test peers and device tracks were synthetic.
