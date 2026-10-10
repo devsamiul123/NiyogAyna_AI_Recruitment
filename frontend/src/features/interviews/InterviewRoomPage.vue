@@ -1,4 +1,5 @@
 <script setup>
+import IdentityPanel from './IdentityPanel.vue'
 import { nextTick, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useInterviewSession } from '../../composables/useInterviewSession.js'
@@ -70,6 +71,7 @@ onUnmounted(() => { transcript.stop(); call.disconnect(); room.stop() })
       <ol class="interview-turns"><li v-for="turn in turns" :key="turn.id"><strong>{{ turn.speaker }} · {{ (turn.start_ms / 1000).toFixed(1) }}–{{ (turn.end_ms / 1000).toFixed(1) }} s</strong><p>{{ turn.text }}</p></li></ol>
       <div v-for="item in transcriptErrors" :key="item.id" class="notice error"><p>{{ item.speaker }}: {{ item.error }}</p><button v-if="item.can_retry" class="secondary" @click="transcript.retry(item.id)">Retry transcription</button><button v-if="item.can_discard" class="secondary" @click="transcript.discard(item.id)">Discard failed audio</button></div>
     </section>
+    <IdentityPanel :session="session" :video="localVideo" :camera-off="cameraOff" />
     <dl><dt>Started</dt><dd>{{ session.started_at ? new Date(session.started_at).toLocaleString() : 'Not started' }}</dd><dt>Ended</dt><dd>{{ session.ended_at ? new Date(session.ended_at).toLocaleString() : 'Not ended' }}</dd></dl>
     <RouterLink :to="session.role === 'candidate' ? '/candidate/interviews' : '/interviews'">Back to sessions</RouterLink>
   </section>

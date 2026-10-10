@@ -26,6 +26,8 @@ class Interview(Record, Base):
     interviewer_joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     candidate_joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    identity_result: Mapped[dict | None] = mapped_column(JSON)
+
     transcription_consent: Mapped[dict] = mapped_column(JSON, default=dict, server_default='{}')
 
 
@@ -42,3 +44,11 @@ class InterviewAudioChunk(Record, Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     error_message: Mapped[str | None] = mapped_column(String(300))
     result: Mapped[list | None] = mapped_column(JSON)
+
+class InterviewIdentityReference(Record, Base):
+    __tablename__ = "interview_identity_references"
+    candidate_id: Mapped[UUID] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"), unique=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    encrypted_descriptor: Mapped[bytes] = mapped_column(LargeBinary)
+    consented_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

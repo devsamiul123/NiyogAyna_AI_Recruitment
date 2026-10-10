@@ -1,3 +1,4 @@
+from app.modules.interviews.identity_retention import IdentityRetentionWorker
 import asyncio
 import logging
 import signal
@@ -169,6 +170,7 @@ async def main():
                 Worker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
                 DocumentWorker(SessionLocal).run(stop),
                 TranscriptWorker(SessionLocal).run(stop),
+                IdentityRetentionWorker(SessionLocal).run(stop),
                 InvitationWorker(SessionLocal, Mailer(settings)).run(stop),
                 PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),
                 ApplicationWorker(SessionLocal).run(stop),

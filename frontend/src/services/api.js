@@ -4,6 +4,7 @@ export async function request(path, options = {}) {
   const { timeoutMs = 15000, ...init } = options
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
+    cache: 'no-store',
     credentials: 'same-origin',
     headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-Requested-With': 'NiyogAyna', ...options.headers },
     signal: AbortSignal.timeout(timeoutMs),

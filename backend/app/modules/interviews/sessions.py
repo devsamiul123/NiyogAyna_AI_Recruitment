@@ -79,6 +79,10 @@ def create_session(payload: SessionCreate, user: CurrentUser, db: Database):
     cv = db.get(ApplicationCV, payload.cv_id) if payload.cv_id else db.scalar(select(ApplicationCV).join(JobApplication).where(JobApplication.candidate_id == candidate.id))
     if payload.cv_id and (not cv or cv.job_id != job.id):
         raise HTTPException(422, "CV must belong to the selected job")
+    if cv and cv.application_id:
+        application = db.get(JobApplication, cv.application_id)
+        if not application or application.candidate_id != candidate.id:
+            raise HTTPException(422, "The CV application belongs to another candidate")
     record = Interview(job_id=job.id, candidate_id=candidate.id, scheduled_at=payload.scheduled_at,
                        candidate_user_id=candidate.user_id, cv_id=cv.id if cv else None)
     db.add(record)

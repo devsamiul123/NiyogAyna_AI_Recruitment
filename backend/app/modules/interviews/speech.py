@@ -1,6 +1,5 @@
 import io
 import wave
-import numpy as np
 from app.core.config import get_settings
 
 
@@ -16,6 +15,7 @@ class SpeechRecognizer:
                                       download_root=self.settings.interview_model_cache, local_files_only=False)
 
     def transcribe(self, audio):
+        import numpy as np
         self.prepare()
         with wave.open(io.BytesIO(audio), "rb") as source:
             samples = np.frombuffer(source.readframes(source.getnframes()), dtype="<i2").astype(np.float32) / 32768.0

@@ -26,6 +26,7 @@ services:
       POSTGRES_HOST: db
       INTERVIEW_TRANSCRIPTION_MODEL: ${INTERVIEW_TRANSCRIPTION_MODEL:-base}
       INTERVIEW_MODEL_CACHE: /app/data/speech_models
+      INTERVIEW_IDENTITY_DIR: /app/data/interview_identity
       WEBRTC_ICE_SERVERS: ${WEBRTC_ICE_SERVERS:-[]}
       SESSION_HOURS: ${SESSION_HOURS:-8}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
@@ -73,6 +74,7 @@ services:
       - app_logs:/app/logs
       - company_documents:/app/data/company_documents
       - candidate_cvs:/app/data/cvs
+      - interview_identity:/app/data/interview_identity
       - speech_models:/app/data/speech_models
     ports:
       - '127.0.0.1:${BACKEND_PORT:-8000}:8000'
@@ -98,7 +100,9 @@ services:
     volumes:
       - app_logs:/app/logs
       - company_documents:/app/data/company_documents
+      - speech_models:/app/data/speech_models
       - candidate_cvs:/app/data/cvs
+      - interview_identity:/app/data/interview_identity
     depends_on:
       backend:
         condition: service_healthy
@@ -129,3 +133,4 @@ volumes:
   company_documents:
   candidate_cvs:
   speech_models:
+  interview_identity:

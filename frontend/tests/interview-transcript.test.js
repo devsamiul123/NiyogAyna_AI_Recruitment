@@ -53,3 +53,41 @@ test('stored unsent audio survives a failed upload and retries with the same id 
   assert.equal(calls[1].body.has('speaker'), false)
   await transcript.stop()
 })
+
+test('new microphone chunks reach durable storage while an upload is still waiting', async () => {
+  const rows = []
+  let processor, resolveUpload
+  let number = 0
+  class Context {
+    constructor() { this.audioWorklet = { addModule: async () => {} }; this.destination = {} }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} } }
+    async resume() {}
+    async close() {}
+  }
+  class Processor {
+    constructor() { processor = this; this.port = { postMessage() {} } }
+    connect() {}
+    disconnect() {}
+  }
+  const queue = { list: async () => [...rows], put: async (row) => rows.push(row), remove: async (id) => rows.splice(rows.findIndex((row) => row.client_id === id), 1), close() {} }
+  const flow = useInterviewTranscript({ queue, schedule: (fn, ms) => ms === 100 ? setTimeout(fn, 0) : 1, cancel() {},
+    rtc: { AudioContext: Context, AudioWorkletNode: Processor, crypto: { randomUUID: () => String(++number) } },
+    api: async (path, options) => options?.method ? new Promise((resolve) => { resolveUpload = resolve }) : { turns: [], total: 0, errors: [], pending: 0 } })
+  const session = { id: 'room', role: 'candidate', started_at: '2026-10-10T00:00:00Z', server_now: '2026-10-10T00:00:00Z' }
+  await flow.load(session)
+  await flow.startCapture({}, session)
+  const flush = async () => { for (let index = 0; index < 6; index++) await new Promise((resolve) => setImmediate(resolve)) }
+  processor.port.onmessage({ data: { samples: new Float32Array(16000), sampleRate: 16000, startFrame: 0 } })
+  await flush()
+  processor.port.onmessage({ data: { samples: new Float32Array(16000), sampleRate: 16000, startFrame: 16000 } })
+  await flush()
+  assert.equal(rows.length, 2)
+  assert.equal(rows[1].offset_ms, 1000)
+  resolveUpload({ status: 'queued' })
+  await flush()
+  const retry = flow.refresh()
+  await flush()
+  resolveUpload({ status: 'queued' })
+  await retry
+  await flow.stop()
+})

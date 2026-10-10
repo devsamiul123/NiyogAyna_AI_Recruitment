@@ -44,6 +44,7 @@ test('API requests carry cookies and the CSRF header and report expired sessions
   const events = []
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, '/api/v1/jobs')
+    assert.equal(options.cache, 'no-store')
     assert.equal(options.credentials, 'same-origin')
     assert.equal(options.headers['X-Requested-With'], 'NiyogAyna')
     assert.ok(options.signal instanceof AbortSignal)

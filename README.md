@@ -1,6 +1,6 @@
 # NiyogAyna
 
-An AI-assisted recruitment workspace for job creation, CV screening and interview invitations.
+An AI-assisted recruitment workspace for job creation, CV screening, interview invitations and live interviews.
 
 Built with **Vue 3**, **FastAPI**, **LangGraph**, and **PostgreSQL with pgvector**. Docker Compose runs the web app, API, background worker, and database.
 
@@ -15,9 +15,10 @@ Built with **Vue 3**, **FastAPI**, **LangGraph**, and **PostgreSQL with pgvector
 - Synthetic PDF/DOCX CV generation with configurable content, image-based files and an optional shared demo email.
 - Semantic matching against approved JDs, evidence-based weighted scoring, candidate rankings, reviewed contacts and CSV export.
 - Interview invitation emails with individual recipient email editing, scheduling, HTTP/HTTPS interview links and delivery history.
+- Private interview rooms with video/audio, reconnect controls, consented local transcription and optional face-reference matching with an interviewer profile.
 - Admin previews and downloads of existing LangGraph workflow diagrams using Mermaid.
 
-Video/audio interviews, transcription, interview decision scoring and hiring reports are planned. See [implementation progress](docs/progress.md) for exact scope.
+Interview decision scoring and hiring reports are planned. See [implementation progress](docs/progress.md) for exact scope.
 
 ## Quick start
 
@@ -43,8 +44,8 @@ Open the [application](http://localhost:8080) or [API documentation](http://loca
 | Role | Workspace |
 | --- | --- |
 | Administrator | Manage staff/accounts and account links. Use **Company documents** for company files and **Workflow diagrams** to view and download Mermaid graphs. |
-| Interviewer | Create/refine JDs, approve weights and publish jobs. Collect/process CVs in **CV Library**, generate **Synthetic CVs**, then use **Scoring & ranking** to review results, edit recipient emails and send interview invitations. Manage candidate/interview records. |
-| Candidate | Register/sign in, browse **Open jobs**, apply with a PDF/DOCX CV, follow **My applications** and manage your profile. |
+| Interviewer | Create/refine JDs, approve weights and publish jobs. Collect/process CVs in **CV Library**, generate **Synthetic CVs**, then use **Scoring & ranking** to review results, edit recipient emails and send interview invitations. Schedule sessions in **Interviews** and conduct calls with saved transcripts. |
+| Candidate | Register/sign in, browse **Open jobs**, apply with a PDF/DOCX CV, follow **My applications**, join assigned **Interviews** and manage your profile. |
 
 Company documents support files up to **10 MB**. Company-document processing does not include OCR for scanned PDFs. Search uses local keyword matching with page/paragraph references. Job generation sends the requirements and retrieved excerpts to the selected provider; ordinary document processing stays local.
 
@@ -85,6 +86,29 @@ docker compose up -d backend worker
 In **Scoring & ranking**, select scored candidates, use each CV's **Edit email** control if needed, save the recipient address, set a future interview time and an HTTP or HTTPS interview link, then confirm the review before sending. Open email edits must be saved or cancelled first. For a demo on the same PC, the link can be `http://localhost:8080/candidate`. Email edits update saved contact details; they do not rewrite the original CV file.
 
 The worker sends one email per selected CV, including when synthetic CVs share a demo inbox. **Sent** means SMTP acceptance, not confirmed inbox delivery. Failed invitations support bounded manual retries; uncertain delivery requires mail-server review. Live SMTP authentication and inbox delivery remain unverified by project tests.
+
+## Running a local interview
+
+1. Schedule a session in **Interviews** for a job and candidate. The candidate record must have an explicitly linked candidate account; normal job applications create this link. Imported or synthetic CVs do not create accounts. An optional CV selection supplies the profile; only select an imported CV you have confirmed belongs to that candidate.
+2. Open the room as the interviewer, then sign in as the linked candidate in another browser or a private window. Two ordinary tabs share one login cookie. Invitation emails and scheduled session records are separate; use the saved room URL as the invitation link.
+3. Both participants choose **Join call** and allow microphone/camera access. Audio-only joining is available. The interviewer starts after both participants join and the call connects, and ends the session when finished.
+4. Each participant can consent to transcription. Capture starts only after both consent and the interview starts. Saved, speaker-labeled turns reopen in the room. Failed transcription and interrupted uploads offer retries; failed/unsent audio can be discarded.
+
+Use `http://localhost:8080` on the same PC. Device capture requires localhost or HTTPS; a plain HTTP LAN hostname/IP will not permit it in normal browsers. `WEBRTC_ICE_SERVERS=[]` works for the same-PC demo; other networks may need your own STUN/TURN configuration. Signaling supports one API process. Reloading or leaving stops devices; rejoin/reconnect controls recover the call.
+
+The worker performs speech recognition locally with faster-whisper on CPU. `INTERVIEW_TRANSCRIPTION_MODEL` selects `tiny`, `base` (default) or `small`. Prepare weights before an offline demonstration:
+
+```bash
+docker compose exec worker python -m app.modules.interviews.speech
+```
+
+Weights are cached in the `speech_models` Docker volume; initial download needs internet access. Faster hardware helps live transcription keep up. Accents, overlap and short chunk boundaries can reduce accuracy; review the transcript. Raw audio is removed after successful processing, including silence; failed audio remains until retry succeeds, explicit deletion or linked record deletion. Unsent browser audio remains in IndexedDB until uploaded or discarded.
+
+Optional identity matching requires the candidate’s explicit enrollment consent in the room. Face images remain in browser memory; only a 256-value descriptor is sent to the server and stored encrypted in the database. The separate `interview_identity` volume stores an automatically generated private encryption key. References expire after 30 days; the worker deletes expired references within its next retention pass (normally one minute). Expired references immediately stop matching. Withdrawal or candidate/account deletion removes the reference and clears access to matches. Existing private backups may retain older copies; operators must apply the same retention policy to backups and protect the key.
+
+The local BlazeFace/MobileFace assets are served by this app; no face images go to cloud services. A fresh match shows analyzed experience, skills, the current pre-interview score and lower-scoring areas only to the interviewer. Missing or low-confidence faces display **Unknown**. The similarity threshold is a demo heuristic, not a calibrated probability; self-enrollment has no independent identity proof or spoof detection. Matching never grants account access or blocks an interview.
+
+Automated protocol/controller tests and synthetic local model checks passed. Live browser camera/microphone quality and diverse face/speech accuracy still require verification.
 
 ## Development
 

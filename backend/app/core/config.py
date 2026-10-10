@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     postgres_user: str = "niyogayna"
     postgres_password: SecretStr = SecretStr("")
     interview_transcription_model: str = Field(default="base", pattern="^(tiny|base|small)$")
+    interview_identity_dir: str = "data/interview_identity"
     interview_model_cache: str = "data/speech_models"
     webrtc_ice_servers: str = "[]"
     session_hours: int = Field(default=8, ge=1, le=168)

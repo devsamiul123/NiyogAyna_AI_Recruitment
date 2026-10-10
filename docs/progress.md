@@ -169,14 +169,34 @@ Email controls deployment (2026-10-10; 2.5.9 / 2.6.8 / 2.7.1): final production 
 
 3.1 verification (2026-10-10): 32 backend session/foundation/auth checks, 81 frontend tests and production build passed. Browser visual/interaction QA is unavailable; call/media and transcription are tracked under subsequent features. No application interviews or user CVs were created or processed during tests.
 
+| WBS ID | Status | Verification |
+| --- | --- | --- |
 | 3.2.1 | Implemented; protocol/controller checks passed | Two authenticated participants exchange SDP/ICE; browser media and perfect negotiation implemented. |
 | 3.2.2 | Implemented; controller checks passed | Audio mute, camera toggle, audio-only option, leave/end and device cleanup. |
 | 3.2.3 | Implemented; controller checks passed | Permission/device errors, transient disconnect delay, signaling retry and manual reconnect preserving local capture. |
 
 3.2 verification (2026-10-10): 12 backend session/signaling checks, 84 frontend tests and production build passed. Live browser/device and multi-network verification remain unavailable. One API process handles signaling; external network reachability may require configured STUN/TURN. Test peers and device tracks were synthetic.
 
+| WBS ID | Status | Verification |
+| --- | --- | --- |
 | 3.3.1 | Implemented; automated and real-model checks passed | Consented separate microphone channels, bounded private upload, durable reconnect queue and CPU speech worker. |
 | 3.3.2 | Implemented; automated checks passed | Server-assigned speaker roles, session-relative chunk offsets and model turn timestamps. |
 | 3.3.3 | Implemented; automated checks passed | Saved/paginated/reopened turns, idempotent upload, retry recovery, silence handling, raw-audio cleanup and failed/unsent audio deletion. |
 
 3.3 verification (2026-10-10): 19 backend checks, 87 frontend tests and production build passed. An isolated production Python 3.12 image ran the real base speech model on fictional synthetic speech and silence; pip dependency consistency passed. No candidate audio was captured or processed. Browser capture, diverse speech accuracy and continuous-call throughput remain unverified; saved turns need human review.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 3.4.1 | Implemented; consent/encryption/model checks passed | Candidate-only enrollment and withdrawal, local embedding-only face matching, private encrypted reference, 30-day expiry and cleanup. |
+| 3.4.2 | Implemented; automated/model checks passed | Cosine similarity, bounded descriptors, explicit low/missing/multiple/unavailable unknown states and fresh-match expiry. |
+| 3.4.3 | Implemented; privacy checks passed | Interviewer-only linked profile, current CV/job-version score and areas to probe; candidate responses omit scores/profile. |
+
+3.4 verification (2026-10-10): 56 Module 3/auth/foundation backend checks, 92 frontend tests and Docker production builds passed. Isolated PostgreSQL 17/Python 3.12 verified populated upgrade preservation, account backfill, ORM, lifecycle/consent, matching/profile privacy, transcripts, cascades and empty downgrade/re-upgrade. Actual local CPU tensor inference verified BlazeFace/MobileFace assets, 256-value embeddings and the configured embedding-only Human pipeline on blank synthetic input. Slow-upload capture now stores new audio without waiting for the network, and production static assets are included. No real faces/candidate audio were used.
+
+All four Module 3 features are implemented. Live browser/device interaction, real face and speech accuracy, and continuous-call throughput remain unverified. Self-enrollment and the similarity threshold are demonstrative, not independent identity assurance. Setup, consent and retention are documented in README.
+
+Module 3 local deployment (2026-10-10): an idle-work check and private database backup preceded the upgrade. Backend, worker and frontend builds/recreation, migration 0019, ORM equality, readiness and served capture/model assets passed. Existing users/jobs/candidates/interviews/CV records were preserved by private comparisons. The worker speech model was prepared in its persistent volume. Live browser/device/accuracy checks remain pending; no real email or candidate media was used.
+
+3.1.1 / 3.1.2 proxy correction (2026-10-10): reproduced the session collection request redirecting from localhost:8080 to localhost on port 80, causing the browser fetch failure. Corrected the Nginx prefix to forward both the collection and participant routes directly. Rebuilt/recreated only the frontend. Nginx validation and deployed GET/POST collection checks passed with direct JSON authentication responses and no redirects; the WebSocket path still rejects unauthenticated access. No application records or credentials changed. Browser interaction remains unverified.
+
+3.1.1 / 3.1.2 cached-redirect safeguard (2026-10-11): the reported browser request still targeted localhost:80, while the deployed collection route returned directly and its trailing-slash redirect retained :8080. This indicates reuse of the earlier redirect; browser cache behavior remains an inference. Private API requests now explicitly bypass HTTP cache, all API proxy locations preserve the incoming Host/port, and Nginx-generated redirects are relative. All 92 frontend tests, production build, Nginx validation, deployed collection/redirect checks and protected WebSocket routing passed. Only the frontend was recreated; no database or credentials changed. Interactive browser confirmation remains pending.

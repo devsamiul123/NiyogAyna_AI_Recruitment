@@ -17,3 +17,4 @@ reportlab==5.0.1
 pgvector==0.5.1
 
 faster-whisper==1.2.1
+cryptography==50.0.2

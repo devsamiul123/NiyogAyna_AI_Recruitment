@@ -15,13 +15,19 @@ export function useInterviewTranscript(options = {}) {
   const loaded = ref(false)
   let id, role, context, source, processor, timer
   let uploading = false
+  let uploadTask
   let version = 0
   let stopped = false
   let baseOffset = 0
   let storageTasks = Promise.resolve()
   const schedule = options.schedule || setTimeout
   const cancel = options.cancel || clearTimeout
-  async function uploadPending() {
+  function uploadPending() {
+    if (uploadTask) return uploadTask
+    uploadTask = uploadStored().finally(() => { uploadTask = null })
+    return uploadTask
+  }
+  async function uploadStored() {
     if (uploading || stopped || !id) return
     uploading = true
     const current = version
@@ -103,7 +109,7 @@ export function useInterviewTranscript(options = {}) {
           await queue.put({ client_id: rtc.crypto.randomUUID(), session_id: scope.id, role: scope.role,
             offset_ms: Math.round(scope.offset + data.startFrame / data.sampleRate * 1000), blob: pcmWav(data.samples, data.sampleRate) })
           if (current === version) unsent.value = rows.length + 1
-          if (current === version) await uploadPending()
+          if (current === version) uploadPending()
         }).catch((exception) => { if (current === version) error.value = exception.message })
       }
       source.connect(processor)
@@ -126,12 +132,15 @@ export function useInterviewTranscript(options = {}) {
     capturing.value = false
   }
   async function clearUnsent() {
-    await stopCapture()
-    await storageTasks
-    const rows = await queue.list(id, role)
-    for (const row of rows) await queue.remove(row.client_id)
-    unsent.value = 0
-    error.value = ''
+    try {
+      await stopCapture()
+      await storageTasks
+      if (uploadTask) await uploadTask
+      const rows = await queue.list(id, role)
+      for (const row of rows) await queue.remove(row.client_id)
+      unsent.value = 0
+      error.value = ''
+    } catch (exception) { error.value = exception.message }
   }
   async function retry(chunkId) {
     try { await api('/interview-sessions/' + id + '/audio/' + chunkId + '/retry', { method: 'POST' }); await refresh() }

@@ -51,6 +51,8 @@ def test_session_is_private_to_explicit_participants(client, db):
     login(client, email="other@example.com")
     assert client.get("/api/v1/interview-sessions").json() == []
     assert client.get(path).status_code == 404
+    assert client.get(path + "/identity").status_code == 404
+    assert client.get(path + "/transcript").status_code == 404
     assert client.post(path + "/join").status_code == 404
     assert client.get("/api/v1/interviews/" + value["id"]).status_code == 404
     login(client, "candidate")
@@ -98,3 +100,23 @@ def test_linking_candidate_account_after_scheduling_does_not_use_email_matching(
     assert client.post(path + "/join").status_code == 200
     db.expire_all()
     assert db.get(Interview, UUID(value["id"])).candidate_user_id == account_id
+
+
+def test_scheduling_rejects_another_candidates_application_cv(client, db):
+    from app.modules.applications.models import ApplicationCV, JobApplication
+    from app.modules.candidates.models import Candidate
+    from app.modules.auth.models import User
+    value = session_setup(client, db)
+    guest = db.scalar(select(User).where(User.role == "candidate"))
+    other = Candidate(job_id=UUID(value["job_id"]), full_name="Different candidate", email="different@example.com")
+    db.add(other); db.flush()
+    application = JobApplication(job_id=other.job_id, user_id=guest.id, candidate_id=other.id, job_version=1)
+    db.add(application); db.flush()
+    cv = ApplicationCV(job_id=other.job_id, application_id=application.id, filename="different.pdf", size_bytes=1)
+    db.add(cv); db.commit()
+    payload = {"job_id": value["job_id"], "candidate_id": value["candidate_id"], "cv_id": str(cv.id),
+               "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()}
+    assert client.post("/api/v1/interview-sessions", json=payload).status_code == 422
+    cv.application_id = None
+    db.commit()
+    assert client.post("/api/v1/interview-sessions", json=payload).json()["cv_id"] == str(cv.id)
