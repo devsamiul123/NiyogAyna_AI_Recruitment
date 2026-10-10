@@ -303,31 +303,31 @@
       "module": "7 Risk Analysis",
       "features": [
         {
-          "feature": "7.1 Project development risk assessment and mitigation",
+          "feature": "7.1 Development risks and mitigation",
           "tasks": [
             "tasks[8]{name,hours}:",
-            "7.1.1 Assess provider availability and quota risks in 1.4.2 background AI work,1",
-            "7.1.2 Assess authorization and record ownership risks in 1.3.2 user roles and 2.4.4 account-linked applications,1",
-            "7.1.3 Assess bulk CV partial-failure and extraction accuracy risks in 2.5.3 CV text extraction and 2.5.5 batch recovery and 2.5.6 candidate profile summaries,1",
-            "7.1.4 Assess vector retrieval consistency and scoring bias risks in 2.6.2 semantic search and 2.6.5 evidence-based scoring,1",
-            "7.1.5 Assess connectivity and device risks in 3.2.1 video and audio calls,1",
-            "7.1.6 Assess transcription and speaker attribution risks in 3.3.1 transcription and 3.3.2 speaker labels,1",
-            "7.1.7 Assess incomplete cleanup and secret exposure risks in 6.1.2 linked-record deletion and 6.1.4 data and secret protection,1",
-            "7.1.8 Assess environment and expanded delivery schedule risks in 6.4.4 Docker startup and 6.5.3 planned versus actual WBS,1"
+            "7.1.1 Provider availability and quota risks,1",
+            "7.1.2 Authorization and ownership risks,1",
+            "7.1.3 CV extraction and batch failure risks,1",
+            "7.1.4 Semantic matching and scoring bias risks,1",
+            "7.1.5 Call connectivity and device risks,1",
+            "7.1.6 Transcription and speaker labeling risks,1",
+            "7.1.7 Data cleanup and secret exposure risks,1",
+            "7.1.8 Deployment and schedule risks,1"
           ]
         },
         {
-          "feature": "7.2 Pre-Interview workflow risk assessment and mitigation",
+          "feature": "7.2 Pre-Interview risks and mitigation",
           "tasks": [
             "tasks[8]{name,hours}:",
-            "7.2.1 Assess malicious or unreadable document risks in 2.1.2 admin document upload and 2.1.3 text extraction,1",
-            "7.2.2 Assess confidential data leakage and document prompt injection risks in 2.1.4 scoped indexing and 2.2.3 company information retrieval,1",
-            "7.2.3 Assess stale index and deleted-source evidence risks in 2.1.5 document deletion and 2.2.6 saved source references,1",
-            "7.2.4 Assess unsupported claims and incompatible structured output across models in 2.2.4 generation and 2.2.5 schema validation,1",
-            "7.2.5 Assess lost edits and outdated approvals or scores in 2.3.1 editing and 2.3.2 revisions and 2.3.5 approval and 2.6.7 versioned scores,1",
-            "7.2.6 Assess posting API restrictions and duplicate or outdated publication risks in 2.4.1 platform configuration and 2.4.2 publication retries and outdated posting flags,1",
-            "7.2.7 Assess lost application context and unauthorized CV access risks in 2.4.3 candidate login return handling and 2.4.5 application CV upload,1",
-            "7.2.8 Assess diagram rendering dependencies and sensitive data exposure risks in 2.7.2 graph image generation and 2.7.4 admin-only access,1"
+            "7.2.1 Document upload and extraction risks,1",
+            "7.2.2 Retrieval privacy and prompt injection risks,1",
+            "7.2.3 Stale index and source evidence risks,1",
+            "7.2.4 AI claims and output validation risks,1",
+            "7.2.5 JD edits and version consistency risks,1",
+            "7.2.6 Publication API and retry risks,1",
+            "7.2.7 Application context and CV access risks,1",
+            "7.2.8 Diagram rendering and access risks,1"
           ]
         }
       ]
