@@ -39,6 +39,7 @@ class InterviewAudioChunk(Record, Base):
     client_id: Mapped[UUID] = mapped_column()
     offset_ms: Mapped[int] = mapped_column(Integer)
     duration_ms: Mapped[int] = mapped_column(Integer)
+    transcription_provider: Mapped[str] = mapped_column(String(10), default="local", server_default="local")
     audio: Mapped[bytes | None] = mapped_column(LargeBinary)
     status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)

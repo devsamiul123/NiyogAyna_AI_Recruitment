@@ -14,7 +14,11 @@ class Settings(BaseSettings):
     postgres_db: str = "niyogayna"
     postgres_user: str = "niyogayna"
     postgres_password: SecretStr = SecretStr("")
-    interview_transcription_model: str = Field(default="base", pattern="^(tiny|base|small)$")
+    interview_transcription_model: str = Field(default="small", pattern="^(tiny|base|small)$")
+    interview_transcription_provider: str = Field(default="local", pattern="^(local|groq)$")
+    interview_transcription_language: str = Field(default="auto", pattern="^(auto|[a-z]{2,3})$")
+    interview_transcription_threads: int = Field(default=4, ge=1, le=16)
+    interview_transcription_concurrency: int = Field(default=2, ge=1, le=4)
     interview_identity_dir: str = "data/interview_identity"
     interview_model_cache: str = "data/speech_models"
     webrtc_ice_servers: str = "[]"

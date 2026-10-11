@@ -24,7 +24,7 @@ export function faceObservation(result) {
 }
 
 export function createFaceDetector(loader = () => import('@vladmandic/human')) {
-  let human, preparing, generation = 0, active = 0
+  let human, preparing, HumanClass, generation = 0, active = 0
   const released = new WeakSet()
   function release(model) {
     if (!model || released.has(model)) return
@@ -32,6 +32,16 @@ export function createFaceDetector(loader = () => import('@vladmandic/human')) {
     for (const value of Object.values(model.models?.models || {})) value?.dispose?.()
     model.models?.reset?.()
     model.reset()
+  }
+  async function prepare(backend, current) {
+    const model = new HumanClass({ ...faceConfig, backend })
+    try {
+      await model.init?.()
+      await model.load()
+      if (model.models?.models && (!model.models.models.blazeface || !model.models.models.mobilefacenet)) throw new Error('Face models did not load')
+      if (current !== generation) { release(model); return null }
+      return model
+    } catch (error) { release(model); throw error }
   }
   return {
     async detect(video) {
@@ -41,23 +51,39 @@ export function createFaceDetector(loader = () => import('@vladmandic/human')) {
         if (!preparing) {
           const current = generation
           preparing = loader().then(async ({ Human }) => {
-            const model = new Human(faceConfig)
+            HumanClass = Human
             try {
-              await model.load()
-              if (current !== generation) { release(model); return }
-              human = model
-            } catch (error) { release(model); if (current === generation) preparing = null; throw error }
+              let prepared
+              try { prepared = await prepare('webgl', current) }
+              catch { prepared = await prepare('cpu', current) }
+              if (current === generation) human = prepared
+              else release(prepared)
+            } catch (error) { if (current === generation) preparing = null; throw error }
           })
         }
         await preparing
       }
-      const model = human
+      let model = human
       if (!model || detectingGeneration !== generation) return { reason: 'model_unavailable' }
       active++
-      try { return faceObservation(await model.detect(video)) }
+      try {
+        let result
+        try {
+          result = await model.detect(video)
+          if (result.error) throw new Error('Face inference failed')
+        } catch (error) {
+          if (model.config?.backend === 'cpu' || detectingGeneration !== generation) throw error
+          release(model)
+          model = await prepare('cpu', detectingGeneration)
+          if (!model) return { reason: 'model_unavailable' }
+          human = model
+          result = await model.detect(video)
+        }
+        return faceObservation(result)
+      }
       finally {
         active--
-        model.result = { face: [], body: [], hand: [], gesture: [], object: [], performance: {}, error: null }
+        if (model) model.result = { face: [], body: [], hand: [], gesture: [], object: [], performance: {}, error: null }
         if (detectingGeneration !== generation) release(model)
       }
     },

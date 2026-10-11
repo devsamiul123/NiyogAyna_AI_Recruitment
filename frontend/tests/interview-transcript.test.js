@@ -4,6 +4,7 @@ import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { pcmWav } from '../src/features/interviews/audio.js'
 import { useInterviewTranscript } from '../src/composables/useInterviewTranscript.js'
+const flush = async () => { for (let index = 0; index < 6; index++) await new Promise((resolve) => setImmediate(resolve)) }
 
 test('microphone PCM is resampled to bounded mono 16 kHz WAV', async () => {
   const wav = pcmWav(new Float32Array(48000).fill(0.25), 48000)
@@ -42,11 +43,13 @@ test('stored unsent audio survives a failed upload and retries with the same id 
     return { turns: [{ id: 'turn', text: 'Existing saved transcript' }], total: 1, pending: 0, errors: [] }
   } })
   await transcript.load({ id: 'room', role: 'candidate' })
+  await flush()
   assert.equal(rows.length, 1)
   assert.equal(transcript.error.value, 'offline')
   assert.equal(transcript.turns.value.length, 1)
   fail = false
   await transcript.refresh()
+  await flush()
   assert.equal(rows.length, 0)
   assert.equal(calls[0].body.get('client_id'), calls[1].body.get('client_id'))
   assert.equal(calls[1].body.get('offset_ms'), '4000')
@@ -90,4 +93,45 @@ test('new microphone chunks reach durable storage while an upload is still waiti
   resolveUpload({ status: 'queued' })
   await retry
   await flow.stop()
+})
+
+test('slow uploads do not block caption polling and completed rooms stop polling after draining', async () => {
+  const rows = [{ client_id: 'key', session_id: 'room', role: 'candidate', offset_ms: 0, blob: pcmWav(new Float32Array(16000)) }]
+  let release, polls = 0, scheduled = 0
+  const flow = useInterviewTranscript({ queue: { list: async () => [...rows], remove: async () => rows.pop(), close() {} },
+    schedule: () => ++scheduled, cancel() {}, api: async (path, options) => {
+      if (options?.method) return new Promise((resolve) => { release = resolve })
+      polls++
+      return { turns: [{ id: 'caption', text: 'Live caption', end_ms: 1000 }], total: 1, pending: 0, errors: [] }
+    } })
+  await flow.load({ id: 'room', role: 'candidate', status: 'in_progress' })
+  await flush()
+  await flow.refresh()
+  assert.equal(polls, 2)
+  assert.equal(flow.turns.value[0].text, 'Live caption')
+  assert.equal(rows.length, 1)
+  release({ status: 'queued' })
+  await flush()
+  flow.updateSession({ id: 'room', status: 'completed' })
+  const before = scheduled
+  await flow.refresh()
+  assert.equal(scheduled, before)
+  await flow.stop()
+})
+
+test('worklet flushes a phrase on a pause and suppresses silence without losing time offsets', async () => {
+  let Processor
+  const chunks = []
+  class Base { constructor() { this.port = { postMessage: (value) => chunks.push(value) } } }
+  vm.runInNewContext(await readFile(new URL('../public/audio/interview-processor.js', import.meta.url), 'utf8'), {
+    AudioWorkletProcessor: Base, sampleRate: 16000, registerProcessor: (name, Class) => { Processor = Class }, Float32Array
+  })
+  const recorder = new Processor()
+  for (let i = 0; i < 500; i++) recorder.process([[new Float32Array(128)]])
+  assert.equal(chunks.length, 0)
+  for (let i = 0; i < 125; i++) recorder.process([[new Float32Array(128).fill(.1)]])
+  for (let i = 0; i < 60; i++) recorder.process([[new Float32Array(128)]])
+  assert.equal(chunks.length, 1)
+  assert.equal(chunks[0].startFrame, 64000)
+  assert(chunks[0].samples.length < 64000)
 })

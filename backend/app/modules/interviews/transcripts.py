@@ -5,9 +5,11 @@ from uuid import UUID
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
+from unidecode import unidecode
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.interviews.models import InterviewAudioChunk
 from app.modules.interviews.sessions import session_for
+from app.core.config import get_settings
 
 router = APIRouter(prefix="/api/v1/interview-sessions", tags=["Interview transcript"])
 MAX_AUDIO_BYTES = 350000
@@ -20,7 +22,9 @@ class Consent(BaseModel):
 
 def both_consented(record):
     consent = record.transcription_consent or {}
-    return all(consent.get(role, {}).get("enabled") for role in ["interviewer", "candidate"])
+    provider = get_settings().interview_transcription_provider
+    return all(consent.get(role, {}).get("enabled") and consent.get(role, {}).get("provider", "local") == provider
+               for role in ["interviewer", "candidate"])
 
 
 def validate_audio(audio):
@@ -41,7 +45,8 @@ def consent(session_id: UUID, payload: Consent, user: CurrentUser, db: Database)
     record, role = session_for(db, session_id, user, True)
     if record.status == "completed":
         raise HTTPException(409, "The interview has ended")
-    record.transcription_consent = {**(record.transcription_consent or {}), role: {"enabled": payload.enabled, "at": datetime.now(timezone.utc).isoformat()}}
+    record.transcription_consent = {**(record.transcription_consent or {}), role: {"enabled": payload.enabled,
+        "provider": get_settings().interview_transcription_provider, "at": datetime.now(timezone.utc).isoformat()}}
     db.commit()
     return record.transcription_consent
 
@@ -65,13 +70,14 @@ async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client
             raise HTTPException(409, "The audio capture window has closed")
     pending = db.scalar(select(func.count()).select_from(InterviewAudioChunk).where(InterviewAudioChunk.status.in_(["queued", "running", "failed"])))
     total = db.scalar(select(func.count()).select_from(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == record.id))
-    if pending >= 120 or total >= 3600:
+    if pending >= 120 or total >= 14400:
         raise HTTPException(429, "Transcript queue is full; pause capture and retry pending audio")
     audio = await file.read(MAX_AUDIO_BYTES + 1)
     if len(audio) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio chunk is too large")
     duration = validate_audio(audio)
-    chunk = InterviewAudioChunk(interview_id=record.id, speaker=role, client_id=client_id, offset_ms=offset_ms, duration_ms=duration, audio=audio)
+    chunk = InterviewAudioChunk(interview_id=record.id, speaker=role, client_id=client_id, offset_ms=offset_ms, duration_ms=duration,
+                                audio=audio, transcription_provider=get_settings().interview_transcription_provider)
     db.add(chunk)
     db.commit()
     return {"id": chunk.id, "status": chunk.status}
@@ -82,7 +88,7 @@ def transcript(session_id: UUID, user: CurrentUser, db: Database, offset: int = 
     record, role = session_for(db, session_id, user)
     rows = db.scalars(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == record.id).order_by(InterviewAudioChunk.offset_ms, InterviewAudioChunk.speaker, InterviewAudioChunk.id)).all()
     turns = [{"id": str(row.id) + ":" + str(index), "speaker": row.speaker,
-              "start_ms": row.offset_ms + turn["start_ms"], "end_ms": row.offset_ms + turn["end_ms"], "text": turn["text"]}
+              "start_ms": row.offset_ms + turn["start_ms"], "end_ms": row.offset_ms + turn["end_ms"], "text": unidecode(turn["text"])}
              for row in rows if row.status == "ready" for index, turn in enumerate(row.result or [])]
     turns.sort(key=lambda turn: (turn["start_ms"], turn["speaker"], turn["id"]))
     errors = [{"id": row.id, "speaker": row.speaker, "error": row.error_message, "can_discard": role == "interviewer" or row.speaker == role, "can_retry": row.audio is not None and row.attempts < 3 and (role == "interviewer" or row.speaker == role)} for row in rows if row.status == "failed"]

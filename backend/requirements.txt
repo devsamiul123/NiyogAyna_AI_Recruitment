@@ -17,4 +17,5 @@ reportlab==5.0.1
 pgvector==0.5.1
 
 faster-whisper==1.2.1
+Unidecode==1.4.0
 cryptography==50.0.2

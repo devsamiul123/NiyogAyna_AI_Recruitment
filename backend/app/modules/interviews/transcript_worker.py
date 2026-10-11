@@ -1,5 +1,6 @@
 import asyncio
 from sqlalchemy import select, update
+from app.core.config import get_settings
 from app.core.logging import log_event
 from app.modules.interviews.models import InterviewAudioChunk
 from app.modules.interviews.speech import SpeechRecognizer
@@ -8,7 +9,8 @@ from app.modules.interviews.speech import SpeechRecognizer
 class TranscriptWorker:
     def __init__(self, sessions, recognizer=None):
         self.sessions = sessions
-        self.recognizer = recognizer or SpeechRecognizer()
+        self.local_recognizer = SpeechRecognizer(get_settings().model_copy(update={"interview_transcription_provider": "local"})) if not recognizer else recognizer
+        self.cloud_recognizer = SpeechRecognizer(get_settings().model_copy(update={"interview_transcription_provider": "groq"})) if not recognizer else recognizer
 
     def recover(self):
         with self.sessions() as db:
@@ -24,13 +26,14 @@ class TranscriptWorker:
             if changed.rowcount != 1:
                 db.rollback()
                 return None
-            state = {"id": chunk.id, "audio": chunk.audio, "duration": chunk.duration_ms}
+            state = {"id": chunk.id, "audio": chunk.audio, "duration": chunk.duration_ms, "provider": chunk.transcription_provider}
             db.commit()
             return state
 
     def process(self, state):
         try:
-            output = self.recognizer.transcribe(state["audio"])
+            recognizer = self.cloud_recognizer if state["provider"] == "groq" else self.local_recognizer
+            output = recognizer.transcribe(state["audio"])
             if len(output) > 50:
                 raise ValueError()
             for turn in output:
@@ -45,7 +48,7 @@ class TranscriptWorker:
             with self.sessions() as db:
                 chunk = db.get(InterviewAudioChunk, state["id"])
                 if chunk and chunk.status == "running":
-                    chunk.status, chunk.error_message = "failed", "Local speech recognition failed; prepare the model or retry this audio chunk"
+                    chunk.status, chunk.error_message = "failed", "Speech recognition failed; check the configured model or provider and retry this audio"
                     db.commit()
 
     async def run_one(self):
@@ -56,6 +59,14 @@ class TranscriptWorker:
 
     async def run(self, stop):
         await asyncio.to_thread(self.recover)
+        try:
+            recognizer = self.cloud_recognizer if get_settings().interview_transcription_provider == "groq" else self.local_recognizer
+            await asyncio.to_thread(recognizer.prepare)
+        except Exception as error:
+            log_event("TRANSCRIPT", "model_prepare_failed", error_type=type(error).__name__)
+        await asyncio.gather(*(self.run_channel(stop) for _ in range(get_settings().interview_transcription_concurrency)))
+
+    async def run_channel(self, stop):
         while not stop.is_set():
             try:
                 if await self.run_one():
@@ -63,6 +74,6 @@ class TranscriptWorker:
             except Exception as error:
                 log_event("TRANSCRIPT", "worker_failed", error_type=type(error).__name__)
             try:
-                await asyncio.wait_for(stop.wait(), timeout=0.5)
+                await asyncio.wait_for(stop.wait(), timeout=0.2)
             except TimeoutError:
                 pass

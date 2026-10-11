@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from './composables/useAuth'
 const router = useRouter()
+const interviewRoom = computed(() => !!router.currentRoute.value.params.sessionId)
 const { user, home, logout } = useAuth()
 const signingOut = ref(false)
 const error = ref('')
@@ -32,8 +33,8 @@ async function signOut() {
 </script>
 
 <template>
-  <div class="layout" :class="{ 'guest-layout': !user }">
-    <aside v-if="user" class="sidebar">
+  <div class="layout" :class="{ 'guest-layout': !user, 'room-layout': interviewRoom }">
+    <aside v-if="user && !interviewRoom" class="sidebar">
       <RouterLink :to="home" class="brand"><span class="brand-mark">N</span><span>NiyogAyna</span></RouterLink>
       <p class="tagline">Recruitment workspace</p>
       <nav aria-label="Main navigation">

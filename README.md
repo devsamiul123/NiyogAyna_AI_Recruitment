@@ -39,6 +39,8 @@ Install Docker Desktop or Docker Engine with Compose v2, then open the project d
 
 Open the [application](http://localhost:8080) or [API documentation](http://localhost:8000/docs). Migrations run automatically at startup.
 
+If a build fails with `files.pythonhosted.org ... Read timed out`, retry the same build command. The backend uses pip 26.2.1, a 120-second read timeout, bounded connection/download-resume retries and persistent BuildKit caches for Python and Debian packages. Downloaded packages can be reused after a failed build; changing Python requirements does not reinstall Tesseract. The API and worker share the `niyogayna-backend` image; build `backend` to update both. Initial downloads can still take time on a slow connection. Avoid clearing the builder cache during retries. For readable progress, use `docker compose --progress plain build backend`, then `docker compose up -d --wait`. Startup without code changes does not need `--build`.
+
 ## Using the workspace
 
 | Role | Workspace |
@@ -89,26 +91,46 @@ The worker sends one email per selected CV, including when synthetic CVs share a
 
 ## Running a local interview
 
-1. Schedule a session in **Interviews** for a job and candidate. The candidate record must have an explicitly linked candidate account; normal job applications create this link. Imported or synthetic CVs do not create accounts. An optional CV selection supplies the profile; only select an imported CV you have confirmed belongs to that candidate.
+1. Schedule a session in **Interviews** by selecting a job, candidate and time. The candidate's application CV is linked automatically. Previously linked imported CVs are reused; otherwise a single imported CV with the candidate's saved contact email is selected. Ambiguous or missing CVs stay unlinked. CV lookup never grants account access: a candidate needs an explicitly linked account to join; normal applications provide this link.
 2. Open the room as the interviewer, then sign in as the linked candidate in another browser or a private window. Two ordinary tabs share one login cookie. Invitation emails and scheduled session records are separate; use the saved room URL as the invitation link.
 3. Both participants choose **Join call** and allow microphone/camera access. Audio-only joining is available. The interviewer starts after both participants join and the call connects, and ends the session when finished.
 4. Each participant can consent to transcription. Capture starts only after both consent and the interview starts. Saved, speaker-labeled turns reopen in the room. Failed transcription and interrupted uploads offer retries; failed/unsent audio can be discarded.
 
 Use `http://localhost:8080` on the same PC. Device capture requires localhost or HTTPS; a plain HTTP LAN hostname/IP will not permit it in normal browsers. `WEBRTC_ICE_SERVERS=[]` works for the same-PC demo; other networks may need your own STUN/TURN configuration. Signaling supports one API process. Reloading or leaving stops devices; rejoin/reconnect controls recover the call.
 
-The worker performs speech recognition locally with faster-whisper on CPU. `INTERVIEW_TRANSCRIPTION_MODEL` selects `tiny`, `base` (default) or `small`. Prepare weights before an offline demonstration:
+The worker defaults to local CPU faster-whisper with the multilingual `small` model. Existing `.env` files with `INTERVIEW_TRANSCRIPTION_MODEL=base` must be changed to `small` to use it. Set `INTERVIEW_TRANSCRIPTION_LANGUAGE=bn` for primarily Bangla speech, `en` for English, or `auto` for language detection; auto detection on short clips can misidentify languages. Recognition transcribes the original words, then romanizes non-Latin scripts with Unidecode. English stays English; romanization is approximate and does not translate the meaning. Prepare weights before an offline demonstration:
 
 ```bash
 docker compose exec worker python -m app.modules.interviews.speech
 ```
 
-Weights are cached in the `speech_models` Docker volume; initial download needs internet access. Faster hardware helps live transcription keep up. Accents, overlap and short chunk boundaries can reduce accuracy; review the transcript. Raw audio is removed after successful processing, including silence; failed audio remains until retry succeeds, explicit deletion or linked record deletion. Unsent browser audio remains in IndexedDB until uploaded or discarded.
+Weights are cached in the `speech_models` Docker volume; initial download needs internet access. The worker warms the selected recognizer at startup. Audio phrases flush after a pause, with a four-second maximum; silence is suppressed. Caption reads continue during slow uploads and update every second. `INTERVIEW_TRANSCRIPTION_THREADS=4` and `INTERVIEW_TRANSCRIPTION_CONCURRENCY=2` are configurable CPU defaults. CPU speed, accents, noise and chunk boundaries still affect latency and accuracy. Ending the interview stops capture; already captured audio finishes saving, shown as **Saving final captions**, then polling stops. Raw audio is removed after successful processing, including silence; failed and unsent audio retain their retry/discard controls.
+
+For faster recognition on a CPU-only host, optionally set `INTERVIEW_TRANSCRIPTION_PROVIDER=groq` and configure `GROQ_API_KEY`, then recreate backend and worker. This explicitly sends consented microphone clips to Groq's `whisper-large-v3-turbo` transcription endpoint. The room names Groq in the consent control; switching providers requires renewed consent from both participants. Saved chunks keep their original provider, so old local-only audio is never silently sent to Groq. Local remains the default and there is no automatic cloud fallback. Cloud speed, quota and accuracy require verification with your account.
 
 Optional identity matching requires the candidate’s explicit enrollment consent in the room. Face images remain in browser memory; only a 256-value descriptor is sent to the server and stored encrypted in the database. The separate `interview_identity` volume stores an automatically generated private encryption key. References expire after 30 days; the worker deletes expired references within its next retention pass (normally one minute). Expired references immediately stop matching. Withdrawal or candidate/account deletion removes the reference and clears access to matches. Existing private backups may retain older copies; operators must apply the same retention policy to backups and protect the key.
 
-The local BlazeFace/MobileFace assets are served by this app; no face images go to cloud services. A fresh match shows analyzed experience, skills, the current pre-interview score and lower-scoring areas only to the interviewer. Missing or low-confidence faces display **Unknown**. The similarity threshold is a demo heuristic, not a calibrated probability; self-enrollment has no independent identity proof or spoof detection. Matching never grants account access or blocks an interview.
+The local BlazeFace/MobileFace assets are served by this app; no face images go to cloud services. Join with the camera enabled, consent to face matching and choose **Save face reference**; the first check runs immediately. Failed GPU initialization or inference falls back to CPU. The interviewer’s candidate panel shows the linked CV summary, current score and areas to explore independently of optional face matching. Candidates never receive hiring scores. Missing or low-confidence faces display **Unknown**. The similarity threshold is a demo heuristic, not a calibrated probability; self-enrollment has no independent identity proof or spoof detection. Matching never grants account access or blocks an interview.
 
 Automated protocol/controller tests and synthetic local model checks passed. Live browser camera/microphone quality and diverse face/speech accuracy still require verification.
+
+## Wi-Fi HTTPS setup
+
+`localhost` always means the device opening the browser. On a phone it cannot reach your PC. Use your PC's LAN IP with trusted HTTPS; browser media capture requires a secure context ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)). The optional Caddy service provides local HTTPS without Chrome flags. Each device must trust this deployment's public root certificate ([Caddy local HTTPS](https://caddyserver.com/docs/automatic-https#local-https)).
+
+1. Find the PC's Wi-Fi IPv4 address with `ipconfig`, for example `192.168.1.20`. Reserve it in the router if possible. Set `INTERVIEW_HTTPS_HOST=192.168.1.20` and `INTERVIEW_HTTPS_PORT=8443` in `.env`. For HTTPS-only authenticated use, also set `SESSION_COOKIE_SECURE=true`; use the HTTPS address on the PC as well.
+2. Build/start and export the public root certificate:
+
+   ```powershell
+   .\infra\https\start.ps1 -LanHost 192.168.1.20
+   ```
+
+   On Linux/macOS, use `docker compose --profile https up -d --build --wait`, create `.qa/https`, then run `docker compose cp https:/data/caddy/pki/authorities/local/root.crt .qa/https/caddy-root.crt`.
+
+3. Install `.qa/https/caddy-root.crt` in each device's trusted root certificate store. Windows: open the certificate, **Install Certificate → Current User → Place all certificates in the following store → Trusted Root Certification Authorities**. Android: install it as a **CA certificate** in Security/Credentials settings (wording varies). iOS: install the certificate profile, then enable full trust under **Settings → General → About → Certificate Trust Settings**. Transfer only `root.crt`; keep the Caddy volume and private keys private.
+4. Open `https://192.168.1.20:8443` on both devices, sign in separately, and allow camera/microphone access. Allow TCP 8443 through Windows Firewall for your private network if necessary. Both devices must be on a reachable LAN without Wi-Fi client isolation. Use this HTTPS room URL for invitations. Remove the earlier Chrome insecure-origin flag after verifying HTTPS.
+
+The existing HTTP port remains available. A certificate warning means trust or the host address is still incorrect; fix that before testing media access. A public domain with a publicly trusted certificate avoids installing a local CA on each device.
 
 ## Development
 

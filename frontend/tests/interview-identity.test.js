@@ -70,3 +70,29 @@ test('a late face detection after changing sessions cannot enroll or reveal an o
   assert.equal(flow.identity.value.profile, null)
   flow.stop()
 })
+
+test('failed WebGL loading falls back to CPU and enrollment immediately checks the face', async () => {
+  const backends = []
+  let resets = 0
+  class Human {
+    constructor(config) { this.backend = config.backend; backends.push(config.backend) }
+    async load() { if (this.backend === 'webgl') throw Error('GPU unavailable') }
+    async detect() { return { face: [{ boxScore: .9, embedding: vector }] } }
+    reset() { resets++ }
+  }
+  const detector = createFaceDetector(async () => ({ Human }))
+  const calls = []
+  const flow = useInterviewIdentity({ detector, schedule: () => 1, cancel() {}, api: async (path, options) => {
+    calls.push({ path, options })
+    return { state: path.endsWith('/check') ? 'matched' : 'unknown', enrolled: true }
+  } })
+  flow.load({ id: 'room', role: 'candidate' })
+  await flush()
+  await flow.observe({ videoWidth: 100, srcObject: { getVideoTracks: () => [{ enabled: true, readyState: 'live' }] } }, true)
+  assert.deepEqual(backends, ['webgl', 'cpu'])
+  assert.equal(flow.identity.value.state, 'matched')
+  assert(calls.some((call) => call.path.endsWith('/reference')))
+  assert(calls.some((call) => call.path.endsWith('/check')))
+  flow.stop()
+  assert.equal(resets, 2)
+})

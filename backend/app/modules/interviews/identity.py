@@ -11,7 +11,7 @@ from app.modules.candidates.models import Candidate
 from app.modules.jobs.models import Job
 from app.modules.screening.models import ScoringBatch, ScoringItem
 from app.modules.interviews.models import Interview, InterviewIdentityReference
-from app.modules.interviews.sessions import session_for
+from app.modules.interviews.sessions import candidate_cv, session_for
 from app.modules.interviews.identity_store import decrypt_descriptor, encrypt_descriptor
 
 router = APIRouter(prefix="/api/v1/interview-sessions", tags=["Optional candidate identity"])
@@ -86,17 +86,19 @@ def read_identity(db, record, role):
                 "reason": result.get("reason", "not_checked") if fresh and reference else "not_checked",
                 "threshold": THRESHOLD, "enrolled": bool(reference),
                 "reference_expires_at": reference.expires_at if reference else None, "profile": None}
-    if state == "matched" and role == "interviewer":
+    if role == "interviewer":
         candidate = db.get(Candidate, record.candidate_id)
-        cv = db.get(ApplicationCV, record.cv_id) if record.cv_id else None
+        cv = db.get(ApplicationCV, record.cv_id) if record.cv_id else candidate_cv(db, candidate)
         job = db.get(Job, record.job_id)
         score = db.scalar(select(ScoringItem).join(ScoringBatch).where(
-            ScoringItem.cv_id == record.cv_id, ScoringItem.status == "ready",
+            ScoringItem.cv_id == cv.id if cv else False, ScoringItem.status == "ready",
             ScoringBatch.job_id == record.job_id, ScoringBatch.job_version == job.current_version,
             ScoringItem.cv_revision == cv.screening_revision if cv else False
         ).order_by(ScoringItem.created_at.desc(), ScoringItem.id.desc()).limit(1)) if cv else None
         result = (score.result or {}) if score and job.approved_version == job.current_version else {}
-        response["profile"] = {"name": candidate.full_name, "experience": (cv.profile or {}).get("experience") if cv else None,
+        response["profile"] = {"name": candidate.full_name, "email": candidate.email,
+            "cv_filename": cv.filename if cv else None, "summary": cv.profile or {} if cv else {},
+            "experience": (cv.profile or {}).get("experience") if cv else None,
             "skills": (cv.profile or {}).get("skills") if cv else None, "pre_interview_score": result.get("total_score"),
             "areas_to_probe": [{"area": key.replace("_", " "), "reason": value.get("reason")} for key, value in result.get("dimensions", {}).items() if value.get("score", 100) < 75]}
     return response

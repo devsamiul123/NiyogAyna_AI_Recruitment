@@ -131,3 +131,62 @@ def test_failed_audio_can_be_discarded_by_its_owner(client, db):
     login(client)
     assert client.delete(path + "/audio/" + chunk_id).status_code == 204
     assert client.get(path + "/transcript").json()["errors"] == []
+
+
+def test_provider_switch_requires_new_consent_and_preserves_existing_local_audio(client, db, monkeypatch):
+    from app.core.config import get_settings
+    value, path = setup_capture(client, db)
+    first = send(client, path).json()
+    monkeypatch.setattr(get_settings(), "interview_transcription_provider", "groq")
+    assert client.get(path).json()["transcription_consent"]["interviewer"]["enabled"] is False
+    assert send(client, path).status_code == 409
+    client.post(path + "/transcription-consent", json={"enabled": True})
+    login(client, "candidate")
+    client.post(path + "/transcription-consent", json={"enabled": True})
+    second = send(client, path).json()
+    db.expire_all()
+    assert db.get(InterviewAudioChunk, UUID(first["id"])).transcription_provider == "local"
+    assert db.get(InterviewAudioChunk, UUID(second["id"])).transcription_provider == "groq"
+    processor = worker(db)
+    calls = []
+    class Local:
+        def transcribe(self, audio): calls.append("local"); return []
+    class Cloud:
+        def transcribe(self, audio): calls.append("groq"); return []
+    processor.local_recognizer, processor.cloud_recognizer = Local(), Cloud()
+    assert asyncio.run(processor.run_one()) and asyncio.run(processor.run_one())
+    assert calls == ["local", "groq"]
+
+
+def test_audio_provider_migration_preserves_existing_audio_and_blocks_unsafe_downgrade(client, db):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import text
+    value, path = setup_capture(client, db)
+    chunk_id = UUID(send(client, path).json()["id"])
+    db.close()
+    config = Config("alembic.ini")
+    command.downgrade(config, "0019_interview_identity")
+    with db.get_bind().connect() as connection:
+        assert connection.scalar(text("SELECT COUNT(*) FROM interview_audio_chunks WHERE audio IS NOT NULL")) == 1
+    command.upgrade(config, "head")
+    db.expire_all()
+    chunk = db.get(InterviewAudioChunk, chunk_id)
+    assert chunk.audio == audio() and chunk.transcription_provider == "local"
+    chunk.transcription_provider = "groq"
+    db.commit()
+    db.close()
+    with pytest.raises(RuntimeError, match="provider choice"):
+        command.downgrade(config, "0019_interview_identity")
+
+
+def test_saved_native_script_turns_are_read_in_latin_letters_without_rewriting_history(client, db):
+    value, path = setup_capture(client, db)
+    row_id = UUID(send(client, path).json()["id"])
+    row = db.get(InterviewAudioChunk, row_id)
+    row.status, row.audio = "ready", None
+    row.result = [{"text": "আমি ভালো আছি", "start_ms": 0, "end_ms": 900}]
+    db.commit()
+    result = client.get(path + "/transcript").json()
+    assert result["turns"][0]["text"].isascii()
+    assert db.get(InterviewAudioChunk, row_id).result[0]["text"] == "আমি ভালো আছি"

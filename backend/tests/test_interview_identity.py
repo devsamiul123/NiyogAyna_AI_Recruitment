@@ -52,13 +52,17 @@ def test_explicit_consent_encrypted_reference_and_unknown_states(client, db):
     assert client.get(path + "/identity").headers["cache-control"] == "no-store"
 
 
-def test_only_interviewer_sees_matched_profile_and_stale_checks_hide_it(client, db):
+def test_only_interviewer_sees_profile_before_enrollment_and_after_stale_checks(client, db):
     value, path = setup_identity(client, db)
     record = db.get(Interview, UUID(value["id"]))
     cv = ApplicationCV(job_id=record.job_id, filename="fictional.pdf", size_bytes=5, profile={"experience": "Fictional developer", "skills": "Python"})
     db.add(cv); db.flush()
     record.cv_id = cv.id
     db.commit()
+    login(client)
+    initial = client.get(path + "/identity").json()
+    assert initial["state"] == "unknown" and initial["profile"]["summary"]["skills"] == "Python"
+    login(client, "candidate")
     enrollment(client, path)
     assert client.post(path + "/identity/check", json={"descriptor": vector()}).json()["profile"] is None
     login(client)
@@ -72,7 +76,8 @@ def test_only_interviewer_sees_matched_profile_and_stale_checks_hide_it(client, 
     record = db.get(Interview, record.id)
     record.identity_result = {**record.identity_result, "at": (datetime.now(timezone.utc) - timedelta(minutes=2)).isoformat()}
     db.commit()
-    assert client.get(path + "/identity").json()["profile"] is None
+    stale = client.get(path + "/identity").json()
+    assert stale["state"] == "unknown" and stale["profile"]["skills"] == "Python"
 
 
 def test_withdrawal_expiry_and_corrupted_reference_never_disclose_profile(client, db):

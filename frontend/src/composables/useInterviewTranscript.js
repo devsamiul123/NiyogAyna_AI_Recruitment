@@ -20,6 +20,8 @@ export function useInterviewTranscript(options = {}) {
   let stopped = false
   let baseOffset = 0
   let storageTasks = Promise.resolve()
+  let sessionStatus = 'scheduled'
+  let uploadClosed = false
   const schedule = options.schedule || setTimeout
   const cancel = options.cancel || clearTimeout
   function uploadPending() {
@@ -46,7 +48,12 @@ export function useInterviewTranscript(options = {}) {
         if (current === version) unsent.value--
       }
       if (current === version) error.value = ''
-    } catch (exception) { if (!stopped && current === version) error.value = exception.message }
+    } catch (exception) {
+      if (!stopped && current === version) {
+        error.value = exception.message
+        if (exception.status === 409 && sessionStatus === 'completed') uploadClosed = true
+      }
+    }
     finally { uploading = false }
   }
   async function refresh() {
@@ -64,10 +71,13 @@ export function useInterviewTranscript(options = {}) {
       turns.value = all
       pending.value = value.pending
       errors.value = value.errors
-      await uploadPending()
+      if (!uploadClosed) uploadPending()
     } catch (exception) { if (!stopped && current === version) error.value = exception.message }
     finally {
-      if (!stopped && current === version) { if (timer) cancel(timer); timer = schedule(refresh, 2000) }
+      if (!stopped && current === version) {
+        if (timer) cancel(timer)
+        if (sessionStatus !== 'completed' || pending.value || (unsent.value && !uploadClosed)) timer = schedule(refresh, 1000)
+      }
     }
   }
   async function load(session) {
@@ -77,6 +87,8 @@ export function useInterviewTranscript(options = {}) {
     if (timer) cancel(timer)
     id = session.id
     role = session.role
+    sessionStatus = session.status || 'scheduled'
+    uploadClosed = false
     turns.value = []
     errors.value = []
     error.value = ''
@@ -91,6 +103,7 @@ export function useInterviewTranscript(options = {}) {
   async function startCapture(stream, session) {
     if (!loaded.value || session.id !== id || capturing.value || context || stopped || !stream) return
     const current = version
+    sessionStatus = session.status || 'in_progress'
     try {
       if (!rtc.AudioContext || !rtc.AudioWorkletNode) throw new Error('Live transcription requires a browser with AudioWorklet support on HTTPS or localhost.')
       baseOffset = Math.max(0, new Date(session.server_now).getTime() - new Date(session.started_at).getTime())
@@ -105,7 +118,7 @@ export function useInterviewTranscript(options = {}) {
         storageTasks = storageTasks.then(async () => {
           if (data.samples.length / data.sampleRate < 0.1) return
           const rows = await queue.list(scope.id, scope.role)
-          if (rows.length >= 120) { error.value = 'Unsent audio storage is full. Restore the connection before continuing transcription.'; await stopCapture(); return }
+          if (rows.length >= 120) { error.value = 'Unsent audio storage is full. Restore the connection before continuing transcription.'; schedule(stopCapture, 0); return }
           await queue.put({ client_id: rtc.crypto.randomUUID(), session_id: scope.id, role: scope.role,
             offset_ms: Math.round(scope.offset + data.startFrame / data.sampleRate * 1000), blob: pcmWav(data.samples, data.sampleRate) })
           if (current === version) unsent.value = rows.length + 1
@@ -130,6 +143,10 @@ export function useInterviewTranscript(options = {}) {
     await ctx.close().catch(() => {})
     source = processor = null
     capturing.value = false
+    await storageTasks
+  }
+  function updateSession(session) {
+    if (session.id === id) sessionStatus = session.status
   }
   async function clearUnsent() {
     try {
@@ -159,5 +176,5 @@ export function useInterviewTranscript(options = {}) {
     if (timer) cancel(timer)
     queue.close?.()
   }
-  return { turns, pending, unsent, errors, error, capturing, loaded, load, refresh, consent, startCapture, stopCapture, retry, discard, clearUnsent, stop }
+  return { turns, pending, unsent, errors, error, capturing, loaded, load, refresh, consent, startCapture, stopCapture, updateSession, retry, discard, clearUnsent, stop }
 }

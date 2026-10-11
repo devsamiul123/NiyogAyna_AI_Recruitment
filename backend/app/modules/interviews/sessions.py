@@ -2,13 +2,14 @@ from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel, ConfigDict, field_validator
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.applications.models import ApplicationCV, JobApplication
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
 from app.modules.jobs.models import Job
 from app.modules.jobs.service import owned_job
+from app.core.config import get_settings
 
 router = APIRouter(prefix="/api/v1/interview-sessions", tags=["Interview sessions"])
 
@@ -52,11 +53,43 @@ def session_for(db, session_id, user, lock=False):
 
 def session_read(db, record, role):
     job, candidate = db.get(Job, record.job_id), db.get(Candidate, record.candidate_id)
+    provider = get_settings().interview_transcription_provider
+    consent = {speaker: {**value, "enabled": bool(value.get("enabled") and value.get("provider", "local") == provider)}
+               for speaker, value in (record.transcription_consent or {}).items()}
     return {"id": record.id, "job_id": record.job_id, "candidate_id": record.candidate_id,
             "job_title": job.title, "candidate_name": candidate.full_name, "scheduled_at": record.scheduled_at,
-            "transcription_consent": record.transcription_consent or {}, "server_now": datetime.now(timezone.utc), "status": record.status, "started_at": record.started_at, "ended_at": record.ended_at,
+            "transcription_consent": consent, "server_now": datetime.now(timezone.utc), "status": record.status, "started_at": record.started_at, "ended_at": record.ended_at,
             "interviewer_joined_at": record.interviewer_joined_at, "candidate_joined_at": record.candidate_joined_at,
-            "candidate_account_linked": bool(record.candidate_user_id or candidate.user_id), "role": role, "cv_id": record.cv_id}
+            "candidate_account_linked": bool(record.candidate_user_id or candidate.user_id), "role": role, "cv_id": record.cv_id,
+            "transcription_provider": get_settings().interview_transcription_provider}
+
+
+def candidate_cv(db, candidate):
+    linked = db.scalar(select(ApplicationCV).join(JobApplication).where(
+        JobApplication.candidate_id == candidate.id, ApplicationCV.job_id == candidate.job_id))
+    if linked:
+        return linked
+    previous = db.scalar(select(ApplicationCV).join(Interview, Interview.cv_id == ApplicationCV.id).where(
+        Interview.candidate_id == candidate.id, ApplicationCV.job_id == candidate.job_id,
+        ApplicationCV.application_id.is_(None)).order_by(Interview.created_at.desc(), Interview.id.desc()).limit(1))
+    if previous:
+        return previous
+    matches = db.scalars(select(ApplicationCV).where(ApplicationCV.job_id == candidate.job_id,
+        ApplicationCV.application_id.is_(None),
+        func.lower(func.trim(ApplicationCV.screening_contact["email"].as_string())) == candidate.email.strip().lower()).limit(2)).all()
+    return matches[0] if len(matches) == 1 else None
+
+
+@router.get("/candidate-cv/{candidate_id}")
+def resolve_candidate_cv(candidate_id: UUID, user: CurrentUser, db: Database):
+    if user.role != "interviewer":
+        raise HTTPException(403, "Interviewer access required")
+    candidate = db.get(Candidate, candidate_id)
+    if not candidate:
+        raise HTTPException(404, "Candidate not found")
+    owned_job(db, candidate.job_id, user.id)
+    cv = candidate_cv(db, candidate)
+    return {"cv_id": cv.id if cv else None, "filename": cv.filename if cv else None}
 
 
 @router.get("")
@@ -76,7 +109,7 @@ def create_session(payload: SessionCreate, user: CurrentUser, db: Database):
     candidate = db.get(Candidate, payload.candidate_id)
     if not candidate or candidate.job_id != job.id:
         raise HTTPException(422, "Candidate must belong to the selected job")
-    cv = db.get(ApplicationCV, payload.cv_id) if payload.cv_id else db.scalar(select(ApplicationCV).join(JobApplication).where(JobApplication.candidate_id == candidate.id))
+    cv = db.get(ApplicationCV, payload.cv_id) if payload.cv_id else candidate_cv(db, candidate)
     if payload.cv_id and (not cv or cv.job_id != job.id):
         raise HTTPException(422, "CV must belong to the selected job")
     if cv and cv.application_id:

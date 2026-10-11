@@ -42,13 +42,28 @@ export function useInterviewIdentity(options = {}) {
       try { value = await detector.detect(video) }
       catch { value = { reason: 'model_unavailable' } }
       if (stopped || current !== version) return
-      if (enrollment && !value.descriptor) throw new Error('Reference not saved: use a working camera with one clear face in the frame.')
+      if (enrollment && !value.descriptor) throw new Error({
+        camera_off: 'Turn on your camera and wait for the preview before saving a reference.',
+        no_face: 'Face not detected. Face the camera in good light and move closer.',
+        multiple_faces: 'Keep only your face in the camera frame.',
+        model_unavailable: 'Face model could not run. Reload the room or try a browser with WebGL enabled.'
+      }[value.reason] || 'A clear face is needed to save a reference.')
       const endpoint = enrollment ? '/reference' : value.descriptor ? '/check' : '/unknown'
       const body = enrollment ? { ...value, consent: true } : value
       const result = await api('/interview-sessions/' + id + '/identity' + endpoint, { method: 'POST', body: JSON.stringify(body) })
-      if (current === version && !stopped) identity.value = result
+      if (current === version && !stopped) {
+        identity.value = result
+        if (enrollment) await observeAfterEnrollment(video, current)
+      }
     } catch (exception) { if (current === version && !stopped) { identity.value = null; error.value = exception.message } }
     finally { checking = false; if (current === version) busy.value = false }
+  }
+  async function observeAfterEnrollment(video, current) {
+    const value = await detector.detect(video)
+    if (current !== version || stopped) return
+    const endpoint = value.descriptor ? '/check' : '/unknown'
+    const result = await api('/interview-sessions/' + id + '/identity' + endpoint, { method: 'POST', body: JSON.stringify(value) })
+    if (current === version && !stopped) identity.value = result
   }
   async function withdraw() {
     if (busy.value || stopped) return

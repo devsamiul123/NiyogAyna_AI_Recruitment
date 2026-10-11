@@ -120,3 +120,43 @@ def test_scheduling_rejects_another_candidates_application_cv(client, db):
     cv.application_id = None
     db.commit()
     assert client.post("/api/v1/interview-sessions", json=payload).json()["cv_id"] == str(cv.id)
+
+
+def test_candidate_selection_automatically_links_application_cv(client, db):
+    from app.modules.applications.models import ApplicationCV, JobApplication
+    from app.modules.candidates.models import Candidate
+    value = session_setup(client, db)
+    candidate = db.get(Candidate, UUID(value["candidate_id"]))
+    application = JobApplication(job_id=candidate.job_id, candidate_id=candidate.id, user_id=candidate.user_id, job_version=1)
+    db.add(application); db.flush()
+    cv = ApplicationCV(job_id=candidate.job_id, application_id=application.id, filename="linked.pdf", size_bytes=1)
+    db.add(cv); db.commit()
+    endpoint = "/api/v1/interview-sessions/candidate-cv/" + str(candidate.id)
+    assert client.get(endpoint).json() == {"cv_id": str(cv.id), "filename": "linked.pdf"}
+    payload = {"job_id": str(candidate.job_id), "candidate_id": str(candidate.id),
+               "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()}
+    assert client.post("/api/v1/interview-sessions", json=payload).json()["cv_id"] == str(cv.id)
+    login(client, "candidate")
+    assert client.get(endpoint).status_code == 403
+
+
+def test_imported_cv_lookup_uses_unique_reviewed_contact_without_linking_accounts(client, db):
+    from app.modules.applications.models import ApplicationCV
+    from app.modules.candidates.models import Candidate
+    value = session_setup(client, db)
+    candidate = db.get(Candidate, UUID(value["candidate_id"]))
+    candidate.user_id = None
+    record = db.get(Interview, UUID(value["id"]))
+    record.candidate_user_id = None
+    cv = ApplicationCV(job_id=candidate.job_id, filename="reviewed.pdf", size_bytes=1, screening_contact={"email": candidate.email.upper()})
+    db.add(cv); db.commit()
+    endpoint = "/api/v1/interview-sessions/candidate-cv/" + str(candidate.id)
+    assert client.get(endpoint).json()["cv_id"] == str(cv.id)
+    db.add(ApplicationCV(job_id=candidate.job_id, filename="ambiguous.pdf", size_bytes=1, screening_contact={"email": candidate.email}))
+    db.commit()
+    assert client.get(endpoint).json()["cv_id"] is None
+    assert client.get("/api/v1/interview-sessions/" + value["id"]).json()["candidate_account_linked"] is False
+    db.add(User(email="unrelated@example.com", full_name="Unrelated", role="interviewer", password_hash=hash_password("sample-password-123")))
+    db.commit()
+    login(client, email="unrelated@example.com")
+    assert client.get(endpoint).status_code == 404
