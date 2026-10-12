@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from './composables/useAuth'
 const router = useRouter()
+const interviewRoom = computed(() => !!router.currentRoute.value.params.sessionId)
 const { user, home, logout } = useAuth()
 const signingOut = ref(false)
 const error = ref('')
@@ -15,7 +16,7 @@ const links = computed(() => user.value?.role === 'interviewer' ? [
   { to: '/candidates', label: 'Candidates' },
   { to: '/interviews', label: 'Interviews' },
   { to: '/profile', label: 'My profile' },
-] : user.value?.role === 'admin' ? [{ to: '/admin', label: 'Accounts' }, { to: '/admin/documents', label: 'Company documents' }, { to: '/admin/diagrams', label: 'Workflow diagrams' }] : [{ to: '/candidate/jobs', label: 'Open jobs' }, { to: '/candidate/applications', label: 'My applications' }, { to: '/candidate', label: 'My account' }])
+] : user.value?.role === 'admin' ? [{ to: '/admin', label: 'Accounts' }, { to: '/admin/documents', label: 'Company documents' }, { to: '/admin/diagrams', label: 'Workflow diagrams' }] : [{ to: '/candidate/jobs', label: 'Open jobs' }, { to: '/candidate/applications', label: 'My applications' }, { to: '/candidate/interviews', label: 'Interviews' }, { to: '/candidate', label: 'My account' }])
 async function signOut() {
   if (signingOut.value) return
   signingOut.value = true
@@ -32,8 +33,8 @@ async function signOut() {
 </script>
 
 <template>
-  <div class="layout" :class="{ 'guest-layout': !user }">
-    <aside v-if="user" class="sidebar">
+  <div class="layout" :class="{ 'guest-layout': !user, 'room-layout': interviewRoom }">
+    <aside v-if="user && !interviewRoom" class="sidebar">
       <RouterLink :to="home" class="brand"><span class="brand-mark">N</span><span>NiyogAyna</span></RouterLink>
       <p class="tagline">Recruitment workspace</p>
       <nav aria-label="Main navigation">

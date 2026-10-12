@@ -1,3 +1,4 @@
+from app.modules.interviews.identity_retention import IdentityRetentionWorker
 import asyncio
 import logging
 import signal
@@ -25,6 +26,7 @@ from app.modules.screening.worker import ScreeningWorker
 from app.modules.screening.embeddings import Embeddings
 from app.modules.invitations.worker import InvitationWorker
 from app.integrations.mail import Mailer
+from app.modules.interviews.transcript_worker import TranscriptWorker
 
 class JobRemoved(Exception):
     pass
@@ -167,6 +169,8 @@ async def main():
             await asyncio.gather(
                 Worker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
                 DocumentWorker(SessionLocal).run(stop),
+                TranscriptWorker(SessionLocal).run(stop),
+                IdentityRetentionWorker(SessionLocal).run(stop),
                 InvitationWorker(SessionLocal, Mailer(settings)).run(stop),
                 PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),
                 ApplicationWorker(SessionLocal).run(stop),

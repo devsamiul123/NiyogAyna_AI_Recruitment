@@ -158,3 +158,82 @@ Mermaid update (2026-10-10; 2.7.2): six backend diagram/graph checks, all 72 fro
 2.5.9 / 2.6.8 / 2.7.1 email controls (2026-10-10): implemented optional shared email in synthetic generation, independent Edit email / Save email / Cancel controls per invitation CV, missing-email entry, partial contact saves that preserve name/phone/address, immediate ranking/detail synchronization, renewed recipient review and stale-response guards. Selected CVs sharing a demo inbox receive separate invitations; repeated CV/job-version reservations stay blocked. All 68 scoped backend CV-phase/screening/invitation checks and 78 frontend tests passed. Actual generated PDF/DOCX extraction confirmed the shared address in every CV, including without the personal_info section; blank input retained fictional emails. Corrected recipient delivery used a simulated mailer. Original CV bytes are not edited, no real email was sent, and browser visual QA/live SMTP remain unverified.
 
 Email controls deployment (2026-10-10; 2.5.9 / 2.6.8 / 2.7.1): final production image build passed; backend/frontend were rebuilt and recreated. Running backend request contracts were confirmed without generating application CVs or sending email.
+
+## 3 During-Interview
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 3.1.1 | Implemented; automated checks passed | Private job/candidate scheduling, CV association, existing record preservation and migration/ORM comparison. |
+| 3.1.2 | Implemented; automated checks passed | Explicit participant accounts, separate candidate/interviewer session routes, join persistence and access/privacy rejection. |
+| 3.1.3 | Implemented; automated checks passed | Owner-controlled start/end, both-participant prerequisite, idempotent times, completed readback and linked deletion. |
+
+3.1 verification (2026-10-10): 32 backend session/foundation/auth checks, 81 frontend tests and production build passed. Browser visual/interaction QA is unavailable; call/media and transcription are tracked under subsequent features. No application interviews or user CVs were created or processed during tests.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 3.2.1 | Implemented; protocol/controller checks passed | Two authenticated participants exchange SDP/ICE; browser media and perfect negotiation implemented. |
+| 3.2.2 | Implemented; controller checks passed | Audio mute, camera toggle, audio-only option, leave/end and device cleanup. |
+| 3.2.3 | Implemented; controller checks passed | Permission/device errors, transient disconnect delay, signaling retry and manual reconnect preserving local capture. |
+
+3.2 verification (2026-10-10): 12 backend session/signaling checks, 84 frontend tests and production build passed. Live browser/device and multi-network verification remain unavailable. One API process handles signaling; external network reachability may require configured STUN/TURN. Test peers and device tracks were synthetic.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 3.3.1 | Implemented; automated and real-model checks passed | Consented separate microphone channels, bounded private upload, durable reconnect queue and CPU speech worker. |
+| 3.3.2 | Implemented; automated checks passed | Server-assigned speaker roles, session-relative chunk offsets and model turn timestamps. |
+| 3.3.3 | Implemented; automated checks passed | Saved/paginated/reopened turns, idempotent upload, retry recovery, silence handling, raw-audio cleanup and failed/unsent audio deletion. |
+
+3.3 verification (2026-10-10): 19 backend checks, 87 frontend tests and production build passed. An isolated production Python 3.12 image ran the real base speech model on fictional synthetic speech and silence; pip dependency consistency passed. No candidate audio was captured or processed. Browser capture, diverse speech accuracy and continuous-call throughput remain unverified; saved turns need human review.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 3.4.1 | Implemented; consent/encryption/model checks passed | Candidate-only enrollment and withdrawal, local embedding-only face matching, private encrypted reference, 30-day expiry and cleanup. |
+| 3.4.2 | Implemented; automated/model checks passed | Cosine similarity, bounded descriptors, explicit low/missing/multiple/unavailable unknown states and fresh-match expiry. |
+| 3.4.3 | Implemented; privacy checks passed | Interviewer-only linked profile, current CV/job-version score and areas to probe; candidate responses omit scores/profile. |
+
+3.4 verification (2026-10-10): 56 Module 3/auth/foundation backend checks, 92 frontend tests and Docker production builds passed. Isolated PostgreSQL 17/Python 3.12 verified populated upgrade preservation, account backfill, ORM, lifecycle/consent, matching/profile privacy, transcripts, cascades and empty downgrade/re-upgrade. Actual local CPU tensor inference verified BlazeFace/MobileFace assets, 256-value embeddings and the configured embedding-only Human pipeline on blank synthetic input. Slow-upload capture now stores new audio without waiting for the network, and production static assets are included. No real faces/candidate audio were used.
+
+All four Module 3 features are implemented. Live browser/device interaction, real face and speech accuracy, and continuous-call throughput remain unverified. Self-enrollment and the similarity threshold are demonstrative, not independent identity assurance. Setup, consent and retention are documented in README.
+
+Module 3 local deployment (2026-10-10): an idle-work check and private database backup preceded the upgrade. Backend, worker and frontend builds/recreation, migration 0019, ORM equality, readiness and served capture/model assets passed. Existing users/jobs/candidates/interviews/CV records were preserved by private comparisons. The worker speech model was prepared in its persistent volume. Live browser/device/accuracy checks remain pending; no real email or candidate media was used.
+
+3.1.1 / 3.1.2 proxy correction (2026-10-10): reproduced the session collection request redirecting from localhost:8080 to localhost on port 80, causing the browser fetch failure. Corrected the Nginx prefix to forward both the collection and participant routes directly. Rebuilt/recreated only the frontend. Nginx validation and deployed GET/POST collection checks passed with direct JSON authentication responses and no redirects; the WebSocket path still rejects unauthenticated access. No application records or credentials changed. Browser interaction remains unverified.
+
+3.1.1 / 3.1.2 cached-redirect safeguard (2026-10-11): the reported browser request still targeted localhost:80, while the deployed collection route returned directly and its trailing-slash redirect retained :8080. This indicates reuse of the earlier redirect; browser cache behavior remains an inference. Private API requests now explicitly bypass HTTP cache, all API proxy locations preserve the incoming Host/port, and Nginx-generated redirects are relative. All 92 frontend tests, production build, Nginx validation, deployed collection/redirect checks and protected WebSocket routing passed. Only the frontend was recreated; no database or credentials changed. Interactive browser confirmation remains pending.
+
+Module 3 corrections (2026-10-11):
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 3.1.1 | Automatic CV selection implemented; automated checks passed | Application CV priority, previous imported associations, unique saved-contact lookup, ambiguous/missing handling and cross-owner/candidate rejection. Scheduling no longer asks for a manual CV choice. |
+| 3.1.2 / 3.1.3 | Existing lifecycle preserved; automated checks passed | Private participation, join/start/end/readback, final capture shutdown and completed-room transcript draining. |
+| 3.2.1 / 3.2.2 / 3.2.3 | Room layout and HTTPS setup implemented; automated checks passed; live verification pending | Remote video with inset self-preview, viewport layout, compact controls and internal details scrolling; rendered Vue checks and production build. LAN HTTP binding preserved. Optional persistent Caddy TLS profile, public certificate export and setup guide added; YAML/profile parsing and PowerShell syntax passed. |
+| 3.3.1 / 3.3.2 / 3.3.3 | Recognition/polling corrections implemented; automated checks passed; speech accuracy/throughput pending | Pause-aware four-second capture, silence suppression, independent one-second caption reads, local small/beam-3 default, warmup/two channels, explicit language, original-word romanization and legacy read formatting. Optional Groq transcription names the provider in consent; renewed consent and migration 0020 preserve original local-only processing. Populated migration, unsafe downgrade rejection, idempotency, privacy, final drain and saved history passed. |
+| 3.4.1 / 3.4.2 / 3.4.3 | Face flow/profile corrections implemented; automated checks passed; real-face verification pending | Ready-preview enrollment, immediate first match, GPU failure CPU fallback and specific errors. Authorized interviewer sees full linked CV/current score independently of optional matching; stale identity and candidate/cross-owner privacy checks passed. |
+
+Verification: 35 scoped Module 3 tests passed, followed by 30 speech/migration/auth/foundation checks. Final reruns passed all 10 transcript tests and 12 identity/CV-lookup tests after the last changes. All 98 frontend tests and production build passed. Python dependency compatibility, Compose YAML/profile parsing, HTTPS startup-script syntax and git diff --check passed. Tests used isolated fictional records, simulated recognition/cloud responses and synthetic media; no real interview media, application data or credentials were changed.
+
+Limits at initial verification: no running stack was rebuilt at that point. The subsequent Docker build repair below deployed the correction and verified PostgreSQL startup; Caddy startup, device certificate installation and browser/device-call verification remain pending. New small-model accuracy, real face matching, Groq account/quota and continuous recognition throughput remain unverified. Local CPU recognition can still lag; romanization is approximate. Existing .env model settings override the new small default. HTTPS client trust and optional faster cloud configuration are documented in README.
+
+3.2/3.3 live caption correction (2026-10-12):
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 3.2.3 | HTTPS startup and reconnect guidance corrected; cross-device call pending | The live stack lacked the HTTPS profile and used `localhost` as its TLS host. The active Wi-Fi address was configured locally; Caddy starts without rebuilding the app and exported its public root certificate. IP clients initially failed TLS without SNI; Caddy's default SNI correction returned HTTPS health 200, unauthenticated API 401 and protected WSS handshake 403. Signaling and media failure messages give distinct setup guidance. Certificate trust, remote firewall reachability and a real two-device call remain unverified. |
+| 3.3.1 / 3.3.2 | Mixed interviewer-side capture and native-script recognition implemented; tests passed | The interviewer browser combines local and remote call audio into one stream after both consent, marks new chunks as mixed, and the candidate browser reads captions without uploading another stream. Multilingual detection preserves Bangla and English script. CPU beam size is one and chunk maximum three seconds. Short mixed-language phrase accuracy and sustained latency remain unverified. |
+| 3.3.3 | Newest-first transcript and lighter polling implemented; tests passed | Saved captions display newest first, including subtitles. The transcript query skips queued raw audio blobs. Existing speaker-labelled chunks and retry/discard behavior remain readable. |
+
+Verification: 20 scoped speech/transcript/signaling backend tests passed in a disposable Python 3.12 image, followed by 11 final transcript tests. All 98 frontend tests and frontend/backend Docker production builds passed. The local backend, worker and frontend were recreated after confirming zero active interviews and queued audio; the existing database volume was not replaced. Caddy started healthy, exported a public root certificate and served HTTPS health 200 by IP without SNI; protected WSS reached the backend and rejected anonymous access. No real participant media, cross-device authenticated call, mixed-language accuracy or end-to-end caption latency was measured.
+
+Docker build repair (2026-10-11):
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 1.2.4 | Build repair implemented and existing-volume startup verified | Reported PyPI read timeout reproduced as an interrupted download during the repaired build, then automatically resumed. Pinned pip 26.2.1, 120-second read timeout, bounded retries, Python/Debian cache mounts, dependency-layer ordering and shared API/worker image added. Image build and pip dependency check passed; cached backend rebuild took 4.7 seconds. Controlled interrupted-wheel recovery also passed inside the final image with external networking disabled and matching checksum. |
+| 6.4.4 | Existing-volume one-command startup verified; fresh-volume verification pending | Exact `docker compose up --build -d --wait` passed. API/database/frontend healthy, worker heartbeat current, migration 0020_audio_provider applied and PostgreSQL ORM comparison empty. No active interviews/queued work before restart; private database backup validated and existing account/job/candidate/interview/application/application-CV counts and checksums preserved. Compose validation and git diff --check passed. |
+
+Initial dependency downloads remained slow on the connection; caching speeds later builds and resumable downloads recover interruptions. No fresh-volume startup, optional HTTPS profile or live media accuracy test was performed in this repair.
+
+3.2.3 HTTP-only call setup (2026-10-12): Caddy's Compose service, startup script, configuration, local certificate artifact and unused dedicated volumes were removed. The LAN frontend remains on HTTP port 8080; the local session cookie is HTTP-compatible and call signaling uses `ws://`. README and room errors now explain the browser secure-context exception needed on the other device. Compose validation, all 98 frontend tests, production frontend build and `git diff --check` passed. The recreated backend/frontend/worker are running; LAN HTTP health returned 200, the backend reported `SESSION_COOKIE_SECURE=false`, and the protected `ws://` route rejected an anonymous handshake with 403. Browser flag behavior, remote firewall access and a real authenticated two-device call remain unverified.
+
+3.2.1 / 3.2.3 HTTP signaling authentication correction (2026-10-12): live Android requests successfully joined the interview and loaded RTC configuration, but WebSocket handshakes returned 403. Temporary diagnostics recorded a matching origin/host and an absent session cookie on the WebSocket, while normal requests included the cookie; no cookie values were recorded and the diagnostic configuration was removed. Added authenticated POST issuance of hashed, host/interview/login-bound, single-use 60-second tickets, transported as a WebSocket subprotocol. Every reconnect requests a new ticket; socket access and login expiry/revocation remain checked. Frontend errors distinguish API authentication failure from interrupted signaling and leaving during ticket issuance cannot reopen capture. All 38 scoped backend authentication/session/signaling tests and 100 frontend tests passed; production backend/frontend builds, Compose validation and `git diff --check` passed. Backend/frontend were deployed after confirming zero active interviews and pending audio. After reload, both desktop and Android ticket requests returned 200 and the backend accepted both sockets; Android signaling returned 101 instead of 403. Real media connectivity/quality remain unverified.

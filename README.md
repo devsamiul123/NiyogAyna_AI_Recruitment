@@ -1,6 +1,6 @@
 # NiyogAyna
 
-An AI-assisted recruitment workspace for job creation, CV screening and interview invitations.
+An AI-assisted recruitment workspace for job creation, CV screening, interview invitations and live interviews.
 
 Built with **Vue 3**, **FastAPI**, **LangGraph**, and **PostgreSQL with pgvector**. Docker Compose runs the web app, API, background worker, and database.
 
@@ -15,9 +15,10 @@ Built with **Vue 3**, **FastAPI**, **LangGraph**, and **PostgreSQL with pgvector
 - Synthetic PDF/DOCX CV generation with configurable content, image-based files and an optional shared demo email.
 - Semantic matching against approved JDs, evidence-based weighted scoring, candidate rankings, reviewed contacts and CSV export.
 - Interview invitation emails with individual recipient email editing, scheduling, HTTP/HTTPS interview links and delivery history.
+- Private interview rooms with video/audio, reconnect controls, consented local transcription and optional face-reference matching with an interviewer profile.
 - Admin previews and downloads of existing LangGraph workflow diagrams using Mermaid.
 
-Video/audio interviews, transcription, interview decision scoring and hiring reports are planned. See [implementation progress](docs/progress.md) for exact scope.
+Interview decision scoring and hiring reports are planned. See [implementation progress](docs/progress.md) for exact scope.
 
 ## Quick start
 
@@ -38,13 +39,15 @@ Install Docker Desktop or Docker Engine with Compose v2, then open the project d
 
 Open the [application](http://localhost:8080) or [API documentation](http://localhost:8000/docs). Migrations run automatically at startup.
 
+If a build fails with `files.pythonhosted.org ... Read timed out`, retry the same build command. The backend uses pip 26.2.1, a 120-second read timeout, bounded connection/download-resume retries and persistent BuildKit caches for Python and Debian packages. Downloaded packages can be reused after a failed build; changing Python requirements does not reinstall Tesseract. The API and worker share the `niyogayna-backend` image; build `backend` to update both. Initial downloads can still take time on a slow connection. Avoid clearing the builder cache during retries. For readable progress, use `docker compose --progress plain build backend`, then `docker compose up -d --wait`. Startup without code changes does not need `--build`.
+
 ## Using the workspace
 
 | Role | Workspace |
 | --- | --- |
 | Administrator | Manage staff/accounts and account links. Use **Company documents** for company files and **Workflow diagrams** to view and download Mermaid graphs. |
-| Interviewer | Create/refine JDs, approve weights and publish jobs. Collect/process CVs in **CV Library**, generate **Synthetic CVs**, then use **Scoring & ranking** to review results, edit recipient emails and send interview invitations. Manage candidate/interview records. |
-| Candidate | Register/sign in, browse **Open jobs**, apply with a PDF/DOCX CV, follow **My applications** and manage your profile. |
+| Interviewer | Create/refine JDs, approve weights and publish jobs. Collect/process CVs in **CV Library**, generate **Synthetic CVs**, then use **Scoring & ranking** to review results, edit recipient emails and send interview invitations. Schedule sessions in **Interviews** and conduct calls with saved transcripts. |
+| Candidate | Register/sign in, browse **Open jobs**, apply with a PDF/DOCX CV, follow **My applications**, join assigned **Interviews** and manage your profile. |
 
 Company documents support files up to **10 MB**. Company-document processing does not include OCR for scanned PDFs. Search uses local keyword matching with page/paragraph references. Job generation sends the requirements and retrieved excerpts to the selected provider; ordinary document processing stays local.
 
@@ -85,6 +88,39 @@ docker compose up -d backend worker
 In **Scoring & ranking**, select scored candidates, use each CV's **Edit email** control if needed, save the recipient address, set a future interview time and an HTTP or HTTPS interview link, then confirm the review before sending. Open email edits must be saved or cancelled first. For a demo on the same PC, the link can be `http://localhost:8080/candidate`. Email edits update saved contact details; they do not rewrite the original CV file.
 
 The worker sends one email per selected CV, including when synthetic CVs share a demo inbox. **Sent** means SMTP acceptance, not confirmed inbox delivery. Failed invitations support bounded manual retries; uncertain delivery requires mail-server review. Live SMTP authentication and inbox delivery remain unverified by project tests.
+
+## Running a local interview
+
+1. Schedule a session in **Interviews** by selecting a job, candidate and time. The candidate's application CV is linked automatically. Previously linked imported CVs are reused; otherwise a single imported CV with the candidate's saved contact email is selected. Ambiguous or missing CVs stay unlinked. CV lookup never grants account access: a candidate needs an explicitly linked account to join; normal applications provide this link.
+2. Open the room as the interviewer, then sign in as the linked candidate in another browser or a private window. Two ordinary tabs share one login cookie. Invitation emails and scheduled session records are separate; use the saved room URL as the invitation link.
+3. Both participants choose **Join call** and allow microphone/camera access. Audio-only joining is available. The interviewer starts after both participants join and the call connects, and ends the session when finished.
+4. Each participant can consent to transcription. Capture starts only after both consent and the interview starts. The interviewer computer captures both call audio streams, and saved captions reopen newest first. Failed transcription and interrupted uploads offer retries; failed/unsent audio can be discarded.
+
+Use `http://localhost:8080` on the host PC. On another device, use the host PC's LAN IP and port 8080. A plain HTTP LAN address is not a secure browser context by default, so camera, microphone and AudioWorklet access on the other device require the browser exception described below. `WEBRTC_ICE_SERVERS=[]` works for the same-PC demo; other networks may need a STUN/TURN relay. Signaling supports one API process. Reloading or leaving stops devices; rejoin/reconnect controls recover the call.
+
+The worker defaults to local CPU faster-whisper with the multilingual `small` model. Language detection is automatic so English and Bangla can appear in the same interview, in their original scripts. A leftover `INTERVIEW_TRANSCRIPTION_LANGUAGE` entry in an older `.env` is ignored. Short phrases or rapid language switching can still be misidentified. Prepare weights before an offline demonstration:
+
+```bash
+docker compose exec worker python -m app.modules.interviews.speech
+```
+
+Weights are cached in the `speech_models` Docker volume; initial download needs internet access. The worker warms the selected recognizer at startup. After both participants consent, the interviewer browser captures its microphone and remote call audio together. The candidate browser reads the same captions without uploading a second audio stream. Phrases flush after a pause, with a three-second maximum; silence is suppressed. Captions update every second and the newest appears first. `INTERVIEW_TRANSCRIPTION_THREADS=4` and `INTERVIEW_TRANSCRIPTION_CONCURRENCY=2` are configurable CPU defaults. CPU speed, accents, noise and chunk boundaries still affect latency and accuracy. Ending the interview stops capture; already captured audio finishes saving, shown as **Saving final captions**, then polling stops. Raw audio is removed after successful processing, including silence; failed and unsent audio retain their retry/discard controls.
+
+For faster recognition on a CPU-only host, optionally set `INTERVIEW_TRANSCRIPTION_PROVIDER=groq` and configure `GROQ_API_KEY`, then recreate backend and worker. This explicitly sends consented microphone clips to Groq's `whisper-large-v3-turbo` transcription endpoint. The room names Groq in the consent control; switching providers requires renewed consent from both participants. Saved chunks keep their original provider, so old local-only audio is never silently sent to Groq. Local remains the default and there is no automatic cloud fallback. Cloud speed, quota and accuracy require verification with your account.
+
+Optional identity matching requires the candidate’s explicit enrollment consent in the room. Face images remain in browser memory; only a 256-value descriptor is sent to the server and stored encrypted in the database. The separate `interview_identity` volume stores an automatically generated private encryption key. References expire after 30 days; the worker deletes expired references within its next retention pass (normally one minute). Expired references immediately stop matching. Withdrawal or candidate/account deletion removes the reference and clears access to matches. Existing private backups may retain older copies; operators must apply the same retention policy to backups and protect the key.
+
+The local BlazeFace/MobileFace assets are served by this app; no face images go to cloud services. Join with the camera enabled, consent to face matching and choose **Save face reference**; the first check runs immediately. Failed GPU initialization or inference falls back to CPU. The interviewer’s candidate panel shows the linked CV summary, current score and areas to explore independently of optional face matching. Candidates never receive hiring scores. Missing or low-confidence faces display **Unknown**. The similarity threshold is a demo heuristic, not a calibrated probability; self-enrollment has no independent identity proof or spoof detection. Matching never grants account access or blocks an interview.
+
+Automated protocol/controller tests and synthetic local model checks passed. Live browser camera/microphone quality and diverse face/speech accuracy still require verification.
+
+## Wi-Fi HTTP interview setup
+
+The app serves HTTP on port 8080. On the host PC, open `http://localhost:8080`. On another device on the same reachable LAN, use the host PC's Wi-Fi IPv4 address, for example `http://192.168.1.20:8080`. `localhost` on the other device points to that device, not the host PC. Sign in separately on both devices.
+
+Normal browsers treat a LAN HTTP address as an insecure context and block camera, microphone and AudioWorklet APIs. If you choose a browser flag that treats an insecure origin as secure, add the exact HTTP origin including its port on the **other device**, restart the browser and verify `window.isSecureContext` is `true` in that page. `localhost` on the host PC already works as a secure context. The room displays a setup message and disables joining if the browser still considers the page insecure. Keep `SESSION_COOKIE_SECURE=false` in `.env` for this HTTP setup.
+
+Allow inbound TCP 8080 through the host firewall on your private network if required. Both devices must reach the host PC and must not be isolated by Wi-Fi client isolation. Browser signaling uses `ws://` on the same address. `WEBRTC_ICE_SERVERS=[]` may work on one LAN; configure a STUN/TURN relay if media cannot connect even when signaling succeeds. HTTP carries login cookies, call signaling and interview data without transport encryption; use this only on a private test network with synthetic data.
 
 ## Development
 

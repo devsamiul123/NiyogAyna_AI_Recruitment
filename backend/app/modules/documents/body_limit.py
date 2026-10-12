@@ -12,11 +12,16 @@ class DocumentBodyLimit:
         document_upload = path == "/api/v1/admin/documents"
         cv_upload = path.startswith("/api/v1/candidate/applications/") and path.endswith("/cv")
         bulk_upload = path.startswith("/api/v1/cvs/jobs/") and path.endswith("/upload")
-        if scope["type"] != "http" or scope["method"] != "POST" or not (document_upload or cv_upload or bulk_upload):
+        audio_upload = path.startswith("/api/v1/interview-sessions/") and path.endswith("/audio")
+        if scope["type"] != "http" or scope["method"] != "POST" or not (document_upload or cv_upload or bulk_upload or audio_upload):
             await self.app(scope, receive, send)
             return
         limit = (100 * 1024 * 1024 + 1024 * 1024) if bulk_upload else MAX_FILE_BYTES + 64 * 1024
+        if audio_upload:
+            limit = 350000 + 65536
         detail_message = "Maximum combined upload size is 100 MB" if bulk_upload else "Maximum file size is 10 MB"
+        if audio_upload:
+            detail_message = "Maximum audio chunk size is 350 KB"
         headers = dict(scope["headers"])
         try:
             too_large = int(headers.get(b"content-length", b"0")) > limit

@@ -11,7 +11,7 @@ export function accessRedirect(user, to) {
 export function loginDestination(user, next) {
   if (user?.role === 'admin') return '/admin'
   if (user?.role === 'candidate') return candidateReturn(next) || homeFor(user)
-  return user?.role === 'interviewer' && ['/', '/jobs', '/candidates', '/interviews', '/ai', '/profile'].includes(next) ? next : homeFor(user)
+  return user?.role === 'interviewer' && (['/', '/jobs', '/candidates', '/interviews', '/ai', '/profile'].includes(next) || /^\/interviews\/[0-9a-f-]{36}$/i.test(next)) ? next : homeFor(user)
 }
 
 export function candidateReturn(value) {
@@ -19,7 +19,7 @@ export function candidateReturn(value) {
   try {
     const url = new URL(value, 'https://internal.invalid')
     const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-    if (url.origin !== 'https://internal.invalid' || url.hash || !new RegExp('^/candidate/(jobs|applications)(/' + uuid + ')?$', 'i').test(url.pathname)) return ''
+    if (url.origin !== 'https://internal.invalid' || url.hash || !new RegExp('^/candidate/(jobs|applications|interviews)(/' + uuid + ')?$', 'i').test(url.pathname)) return ''
     const keys = [...url.searchParams.keys()]
     if (keys.length && (url.pathname !== '/candidate/jobs' || keys.length !== 1 || keys[0] !== 'job' || !new RegExp('^' + uuid + '$', 'i').test(url.searchParams.get('job')))) return ''
     return url.pathname + url.search
