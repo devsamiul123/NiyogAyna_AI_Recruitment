@@ -10,6 +10,7 @@ class AnalysisState(TypedDict, total=False):
     error: str | None
     retryable: bool
     max_attempts: int
+    retry_after: float
 
 
 def build_analysis_graph(context):
@@ -21,11 +22,11 @@ def build_analysis_graph(context):
         attempt = state.get("attempt", 0) + 1
         await context.progress("analyze", 35, attempt)
         try:
-            return {"attempt": attempt, "output": await context.generate(), "error": None}
+            return {"attempt": attempt, "output": await context.generate(), "error": None, "retry_after": 0}
         except ProviderError as exc:
-            return {"attempt": attempt, "error": exc.code, "retryable": exc.retryable}
+            return {"attempt": attempt, "error": exc.code, "retryable": exc.retryable, "retry_after": exc.retry_after}
         except TimeoutError:
-            return {"attempt": attempt, "error": "timeout", "retryable": True}
+            return {"attempt": attempt, "error": "timeout", "retryable": True, "retry_after": 0}
 
     async def validate(state):
         await context.progress("validate", 80)
@@ -35,7 +36,7 @@ def build_analysis_graph(context):
             return {"error": "invalid_evidence", "retryable": True}
 
     async def retry(state):
-        await context.retry(state["attempt"])
+        await context.retry(state["attempt"], state.get("retry_after", 0))
         return {}
 
     async def save(state):

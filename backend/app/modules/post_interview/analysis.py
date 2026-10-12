@@ -1,18 +1,54 @@
 import json
-from app.modules.post_interview.schemas import QAOutput, ClaimsOutput, InterviewScores
+from app.modules.post_interview.schemas import QAOutput, ClaimsOutput, InterviewScores, QualityOutput
 from app.modules.screening.analysis import normalized, wire_schema
 
-OUTPUTS = {"qa": QAOutput, "claims": ClaimsOutput, "scores": InterviewScores}
+OUTPUTS = {"qa": QAOutput, "claims": ClaimsOutput, "scores": InterviewScores, "quality": QualityOutput}
 SCORE_DIMENSIONS = ["technical_skill", "communication", "problem_solving", "response_relevance", "demonstrated_experience", "job_alignment"]
 INSTRUCTIONS = {
-    "qa": "Group interviewer questions and candidate answers in chronological order, retaining follow-ups, clarifications and multi-part answers. Evaluate relevance, technical/factual accuracy, completeness and clarity separately from 0 to 100. Use null when not assessable. Accuracy is an interview judgment, not externally verified truth. Never invent answers or speaker roles. Quote the supplied turn IDs as evidence. Map the main job requirements using exact excerpts from the job description/requirements. Mark requirements with no question or answer evidence unexplored, with empty evidence. Return summary, pairs and coverage in the supplied schema.",
-    "claims": "Compare only job-related CV claims with candidate interview statements. Copy each claim and its cv_evidence quote from the supplied CV section, with that section_id. For transcript_evidence cite only candidate turns. Distinguish supported (concrete supporting interview detail), contradiction (explicit incompatible statement), unsupported (discussed/asserted but no substantiation), and undiscussed (not discussed, empty transcript_evidence). Absence of discussion is not a contradiction or negative evidence. All non-supported statuses need a neutral follow_up question. These flags are human follow-up prompts, never accusations, deception findings or automated rejections. Return summary and claims.",
-    "scores": "Score the candidate's interview performance, using the reviewed transcript and job only. Return summary and six rating objects: technical_skill, communication, problem_solving, response_relevance, demonstrated_experience, job_alignment. Each rating has score (0–100 or null), reason and exact candidate evidence. Use null when the dimension was not assessable; lack of discussion is not a zero score. Communication assesses textual clarity and explanation only, never accent, grammar associated with identity, fluency in a non-required language, or audio delivery. Do not infer qualifications or use CV scores. Do not predict hiring outcomes or compute an overall score; the server computes that transparently.",
+    'qa': (
+        'Group interviewer questions and candidate answers in chronological order, retaining follow-ups, '
+        'clarifications and multi-part answers. Evaluate relevance, technical/factual accuracy, completeness and '
+        'clarity separately from 0 to 100. Use null when not assessable. Accuracy is an interview judgment, not '
+        'externally verified truth. Never invent answers or speaker roles. Quote the supplied turn IDs as '
+        'evidence. Map the main job requirements using exact excerpts from the job description/requirements. Mark '
+        'requirements with no question or answer evidence unexplored, with empty evidence. Return summary, pairs '
+        'and coverage in the supplied schema.'
+    ),
+    'claims': (
+        'Compare only job-related CV claims with candidate interview statements. Copy each claim and its '
+        'cv_evidence quote from the supplied CV section, with that section_id. For transcript_evidence cite only '
+        'candidate turns. Distinguish supported (concrete supporting interview detail), contradiction (explicit '
+        'incompatible statement), unsupported (discussed/asserted but no substantiation), and undiscussed (not '
+        'discussed, empty transcript_evidence). Absence of discussion is not a contradiction or negative evidence. '
+        'All non-supported statuses need a neutral follow_up question. These flags are human follow-up prompts, '
+        'never accusations, deception findings or automated rejections. Return summary and claims.'
+    ),
+    'scores': (
+        "Score the candidate's interview performance, using the reviewed transcript and job only. Return summary "
+        'and six rating objects: technical_skill, communication, problem_solving, response_relevance, '
+        'demonstrated_experience, job_alignment. Each rating has score (0–100 or null), reason and exact candidate '
+        'evidence. Use null when the dimension was not assessable; lack of discussion is not a zero score. '
+        'Communication assesses textual clarity and explanation only, never accent, grammar associated with '
+        'identity, fluency in a non-required language, or audio delivery. Do not infer qualifications or use CV '
+        'scores. Do not predict hiring outcomes or compute an overall score; the server computes that '
+        'transparently.'
+    ),
+    'quality': (
+        'Evaluate the interview process, not the candidate. Return summary, questions, coverage, interaction and '
+        'improvements. For each question give high/moderate/low signal value, reason and exact interviewer '
+        'evidence. Assess question relevance and effectiveness for job competencies; identify questions that '
+        'produce little signal. Coverage must quote actual JD requirements, with evidence only for explored items. '
+        'Interaction findings need transcript evidence. Every improvement needs evidence or an exact '
+        'job_requirement excerpt for an unexplored need. Give specific neutral suggestions for the next interview. '
+        'Use provided speaking_balance as approximate transcript measures only; never fabricate exact speaking '
+        'time or infer cross-candidate process consistency from a single interview.'
+    ),
 }
 
 
 def prompt_for(kind, source):
-    evidence = json.dumps(source, ensure_ascii=False)
+    data = {**source, "speaking_balance": speaking_balance(source)} if kind == "quality" else source
+    evidence = json.dumps(data, ensure_ascii=False)
     if len(evidence) > 160000:
         raise ValueError("Analysis input exceeds limits")
     return ("You are an interview reviewer. Evaluate only job-related evidence. Do not use age, gender, religion, ethnicity, disability, appearance, accent, contact details or other protected/personal traits. "
@@ -58,8 +94,12 @@ def validate_qa(result, source):
             answer_ids.update(item["turn_id"] for item in exchange["answer_evidence"])
         for dimension in ["relevance", "accuracy", "completeness", "clarity"]:
             validate_rating(pair[dimension], source, answer_ids)
+    validate_coverage(result["coverage"], source)
+
+
+def validate_coverage(items, source):
     job_text = normalized(source["job"]["description"] + "\n" + source["job"]["requirements"])
-    for coverage in result["coverage"]:
+    for coverage in items:
         if not normalized(coverage["requirement"]) or normalized(coverage["requirement"]) not in job_text:
             raise ValueError("Coverage must cite an actual job requirement")
         validate_evidence(coverage["evidence"], source)
@@ -80,6 +120,10 @@ def validate_output(kind, output, source):
         result["assessed_dimensions"] = len(scores)
         result["overall_score"] = round(sum(scores) / len(scores), 1) if len(scores) == len(SCORE_DIMENSIONS) else None
         result["score_basis"] = "interview"
+    elif kind == "quality":
+        validate_quality(result, source)
+        result["speaking_balance"] = speaking_balance(source)
+        result["process_consistency"] = "Not assessed across candidates; this analysis covers one interview."
     return result
 
 
@@ -101,3 +145,42 @@ def validate_claims(result, source):
 
 def output_schema(kind):
     return wire_schema(OUTPUTS[kind])
+
+
+def speaking_balance(source):
+    counts = {speaker: sum(len(row["text"].split()) for row in source["turns"] if row["speaker"] == speaker)
+              for speaker in ["interviewer", "candidate"]}
+    total = sum(counts.values())
+    groups = {}
+    for row in source["turns"]:
+        groups.setdefault(row["source_id"], []).append(row)
+    ambiguous = any(len({row["speaker"] for row in group}) > 1 for group in groups.values())
+    durations = None
+    if not ambiguous:
+        durations = {}
+        for speaker in counts:
+            intervals = sorted((group[0]["start_ms"], group[0]["end_ms"]) for group in groups.values() if group[0]["speaker"] == speaker)
+            duration, end = 0, 0
+            for start, stop in intervals:
+                duration += max(0, stop - max(start, end))
+                end = max(end, stop)
+            durations[speaker] = duration
+    return {"word_count": counts, "word_share": {key: round(value * 100 / total, 1) if total else None for key, value in counts.items()},
+            "estimated_duration_ms": durations,
+            "timing_note": "Exact durations are unavailable for turns split across speakers." if ambiguous else "Durations are transcript timestamp estimates, not measured speaking time."}
+
+
+def validate_quality(result, source):
+    for question in result["questions"]:
+        validate_evidence(question["evidence"], source, "interviewer")
+    validate_coverage(result["coverage"], source)
+    for item in result["interaction"]:
+        validate_evidence(item["evidence"], source)
+    job_text = normalized(source["job"]["description"] + "\n" + source["job"]["requirements"])
+    for item in result["improvements"]:
+        validate_evidence(item["evidence"], source)
+        requirement = normalized(item["job_requirement"] or "")
+        if requirement and requirement not in job_text:
+            raise ValueError("Improvement requirements must match the JD")
+        if not item["evidence"] and not requirement:
+            raise ValueError("Improvement suggestions require grounded sources")

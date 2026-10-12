@@ -183,3 +183,9 @@ npm run build
 ~~~
 
 tests/manual_screening_check.py refuses any database except niyogayna_feature26_check. Mount tests at /checks with PYTHONPATH=/app; seed creates six fictional PDF/DOCX CVs with real native extraction. serve runs an isolated API/worker with real Ollama embeddings and a deterministic fictional scorer. exercise checks PostgreSQL queue concurrency, completion after logout, unmatched rejection, export and cascading deletion of its temporary job; verify checks saved vectors and ranked contacts. Live Gemini contact/scoring validation used fictional input only. Other providers/models and real-world scoring accuracy require further checks.
+
+## Post-interview analysis
+
+Module 4 uses app/modules/post_interview and app/workflows/interview_analysis.py. The shared worker adds a separate analysis loop; use the normal Compose build/start command or upgrade Alembic and restart the API/worker for local Python development. Completed sessions, saved captions and reviewed mixed-speaker labels are prerequisites. Text models come from the existing AI catalog; speech models are excluded. Q&A, claim checks, scoring and quality are separate explicit requests; navigation and page loads do not enqueue work.
+
+Run python -m pytest tests/test_interview_analysis.py tests/test_interview_sessions.py tests/test_interview_transcripts.py tests/test_auth.py tests/test_diagrams.py -q for fictional API/workflow/privacy checks, then frontend npm test and the production build. tests/manual_interview_analysis_check.py requires the isolated PostgreSQL database niyogayna_module4_check and refuses other database names. It verifies populated upgrade 0020 to 0021, ORM equality, worker graph completion, cascade cleanup and empty downgrade/re-upgrade. It uses fictional records and model responses; run only on a fresh disposable database. Live model quality and browser visual interaction need separate validation.

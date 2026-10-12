@@ -18,7 +18,7 @@ router = APIRouter(prefix="/post-interview", tags=["Post-interview analysis"], d
 
 @router.get("")
 def list_interviews(user: CurrentUser, db: Database, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100)):
-    rows = db.execute(select(Interview, Job.title, Candidate.full_name).join(Job).join(Candidate, Candidate.id == Interview.candidate_id).where(
+    rows = db.execute(select(Interview, Job.title, Candidate.full_name).select_from(Interview).join(Job, Job.id == Interview.job_id).join(Candidate, Candidate.id == Interview.candidate_id).where(
         Job.owner_id == user.id, Interview.status == "completed").order_by(Interview.ended_at.desc(), Interview.id).offset(offset).limit(limit)).all()
     return [{"id": interview.id, "job_title": job, "candidate_name": candidate, "ended_at": interview.ended_at} for interview, job, candidate in rows]
 
@@ -34,11 +34,13 @@ def workspace(interview_id: UUID, user: CurrentUser, db: Database):
     except HTTPException as exc:
         error = exc.detail
     review = db.scalar(select(TranscriptReview).where(TranscriptReview.interview_id == interview.id))
+    review_current = bool(review and review.transcript_hash == fingerprint(turns))
+    review_required = not review_current and (bool(review) or any(row["speaker"] not in {"interviewer", "candidate"} for row in turns))
     rows = db.scalars(select(InterviewAnalysis).where(InterviewAnalysis.interview_id == interview.id)).all()
     return {"interview_id": interview.id, "status": interview.status, "candidate_name": candidate.full_name, "job_title": job.title,
             "job_version": job.current_version, "job_id": job.id, "cv_id": interview.cv_id, "cv_ready": bool(cv and cv.job_id == job.id and cv.sections),
             "turns": turns, "transcript_hash": fingerprint(turns), "transcript_error": error,
-            "review": review.segments if review and review.transcript_hash == fingerprint(turns) else None,
+            "review": review.segments if review_current else None, "review_required": review_required,
             "features": KINDS, "analyses": [analysis_read(db, row, interview) for row in rows]}
 
 

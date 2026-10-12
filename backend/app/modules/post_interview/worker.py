@@ -1,6 +1,8 @@
 import asyncio
+from time import monotonic
 from datetime import datetime, timezone
 from sqlalchemy import select, update
+from langsmith.run_helpers import tracing_context
 from app.core.config import get_settings
 from app.core.logging import log_event
 from app.modules.interviews.models import Interview
@@ -37,15 +39,38 @@ class AnalysisContext:
     async def generate(self):
         state = self.state
         async with asyncio.timeout(state["timeout_seconds"]):
-            return await completion(self.providers, state["provider"], state["model"], prompt_for(state["kind"], state["source"]),
-                                    output_schema(state["kind"]), state["timeout_seconds"], 12000)
+            task = asyncio.create_task(completion(self.providers, state["provider"], state["model"], prompt_for(state["kind"], state["source"]),
+                                                  output_schema(state["kind"]), state["timeout_seconds"], 12000))
+            try:
+                while not task.done():
+                    await asyncio.wait([task], timeout=0.5)
+                    await asyncio.to_thread(self.check_active)
+                return task.result()
+            finally:
+                if not task.done():
+                    task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+    def check_active(self):
+        with self.sessions() as db:
+            if not db.scalar(select(InterviewAnalysis.id).where(InterviewAnalysis.id == self.state["id"],
+                InterviewAnalysis.run_id == self.state["run_id"], InterviewAnalysis.status.in_(ACTIVE))):
+                raise AnalysisStopped()
 
     def validate(self, output):
         return validate_output(self.state["kind"], output, self.state["source"])
 
-    async def retry(self, attempt):
+    async def retry(self, attempt, retry_after=0):
+        settings = get_settings()
+        if retry_after > settings.ai_retry_max_seconds:
+            await self.fail("provider_cooldown")
+            raise AnalysisStopped()
         await asyncio.to_thread(self.change, status="retry_wait", stage="retry", progress=35)
-        await asyncio.sleep(min(10, 2 ** attempt))
+        delay = max(retry_after, min(settings.ai_retry_max_seconds, settings.ai_retry_base_seconds * 2 ** (attempt - 1)))
+        end = monotonic() + delay
+        while monotonic() < end:
+            await asyncio.sleep(min(0.5, max(0, end - monotonic())))
+            await asyncio.to_thread(self.check_active)
 
     async def save(self, result):
         def persist():
@@ -68,7 +93,12 @@ class AnalysisContext:
         await asyncio.to_thread(persist)
 
     async def fail(self, error):
-        message = "The AI response could not be grounded in the transcript; retry or choose another model" if error == "invalid_evidence" else "Analysis timed out; retry or increase the time limit" if error == "timeout" else "AI provider could not complete analysis; check its settings or choose another model"
+        messages = {
+            "invalid_evidence": "The AI response could not be grounded in the transcript; retry or choose another model",
+            "timeout": "Analysis timed out; retry or increase the time limit",
+            "provider_cooldown": "The provider requested a longer cooldown; retry this analysis later",
+        }
+        message = messages.get(error, "AI provider could not complete analysis; check its settings or choose another model")
         await asyncio.to_thread(self.change, status="failed", stage="failed", error_message=message, finished_at=datetime.now(timezone.utc))
 
 
@@ -106,7 +136,8 @@ class AnalysisWorker:
             return False
         context = AnalysisContext(self.sessions, self.providers, state)
         try:
-            await build_analysis_graph(context).ainvoke({"attempt": state["attempts"], "max_attempts": state["max_attempts"]})
+            with tracing_context(enabled=False):
+                await build_analysis_graph(context).ainvoke({"attempt": state["attempts"], "max_attempts": state["max_attempts"]})
         except AnalysisStopped:
             pass
         except Exception as exc:

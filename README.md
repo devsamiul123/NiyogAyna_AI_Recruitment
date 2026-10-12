@@ -16,10 +16,10 @@ Built with **Vue 3**, **FastAPI**, **LangGraph**, and **PostgreSQL with pgvector
 - Semantic matching against approved JDs, evidence-based weighted scoring, candidate rankings, reviewed contacts and CSV export.
 - Interview invitation emails with individual recipient email editing, scheduling, HTTP/HTTPS interview links and delivery history.
 - Private interview rooms with WebRTC video/audio, reconnect controls, consented English/Bangla transcription, and optional face-reference matching with an interviewer profile.
-- Post-interview Q&A analysis with speaker review, transcript evidence, follow-ups and job requirement coverage.
+- Post-interview analysis with speaker review, Q&A evaluation, CV claim follow-ups, interview scores and interview quality findings linked to transcript evidence.
 - Admin previews and downloads of existing LangGraph workflow diagrams using Mermaid.
 
-Interview decision scoring and hiring reports are planned. See [implementation progress](docs/progress.md) for exact scope.
+Consolidated candidate assessments, candidate comparison and hiring reports are planned. See [implementation progress](docs/progress.md) for exact scope.
 
 ## Quick start
 
@@ -127,6 +127,23 @@ Optional identity matching requires the candidate’s explicit enrollment consen
 The local BlazeFace/MobileFace assets are served by this app; no face images go to cloud services. Join with the camera enabled, consent to face matching and choose **Save face reference**; the first check runs immediately. Failed GPU initialization or inference falls back to CPU. The interviewer’s candidate panel shows the linked CV summary, current score and areas to explore independently of optional face matching. Candidates never receive hiring scores. Missing or low-confidence faces display **Unknown**. The similarity threshold is a demo heuristic, not a calibrated probability; self-enrollment has no independent identity proof or spoof detection. Matching never grants account access or blocks an interview.
 
 Automated protocol/controller tests and synthetic local model checks passed. Live browser camera/microphone quality and diverse face/speech accuracy still require verification.
+
+## Post-interview analysis
+
+Open **Interview analysis** in the interviewer navigation or **Analyze interview** on a completed session. Analysis requires a completed interview and saved captions. If transcription is still running, wait; retry or discard failed audio before continuing.
+
+The current capture combines both voices. Use **Confirm speakers** to assign each segment to the interviewer or candidate. If a turn contains both speakers, place the cursor between words and use **Split at cursor**, then label each part. Review must retain the original words and source order. Split parts share the original timestamp range; their individual speaking times are unknown.
+
+Choose a configured **text AI provider and model**, set the time limit and attempt count, then explicitly run one analysis tab:
+
+- **Question and answer analysis** groups questions, answers and follow-ups, evaluates relevance/accuracy/completeness/clarity, and shows unexplored job requirements.
+- **CV claim verification** compares the linked CV's extracted text with candidate statements. Supported, contradiction, unsupported and undiscussed are separate categories. Flags are neutral follow-up prompts; absent discussion is not a negative result.
+- **Interview scoring** shows six evidence-backed dimensions. Missing evidence stays unscored. The overall score is the equal-weight mean and appears only when all dimensions are assessable.
+- **Interview quality** reviews question value and competency coverage, shows transcript word share and timestamp estimates where available, and suggests improvements for the next interview. It does not infer consistency across candidates from a single conversation.
+
+The background worker runs analysis while you navigate elsewhere or sign out. Progress, bounded retries and cancellation are saved. Cancellation stops the active provider stream, and old output cannot overwrite a new request. Loading the workspace never starts AI analysis automatically. Transcript text, the JD and, for claim verification, relevant CV excerpts are sent to the explicitly selected text provider; its API key stays on the server.
+
+Evidence controls open the quoted excerpt and full reviewed source turn with its time range. Results retain their source snapshot. Changes to the JD, speaker review or linked CV mark affected results outdated; rerun them before use. AI judgments require human review and do not trigger hiring decisions. Input limits are 1,500 source turns, 100,000 transcript characters and 160,000 serialized source characters; oversized input is rejected rather than silently truncated. Live model judgment quality and browser visual interaction still need validation.
 
 ## Wi-Fi HTTP interview setup
 

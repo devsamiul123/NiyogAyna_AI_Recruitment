@@ -58,3 +58,20 @@ test('speaker review uses PUT and saving never starts AI analysis', async () => 
   assert.ok(writes[0].path.endsWith('/transcript-review'))
   view.stop()
 })
+
+test('losing access clears the previously visible interview source and stops polling', async () => {
+  let denied = false
+  const timers = []
+  const api = async () => {
+    if (denied) throw Object.assign(new Error('Interviewer access required'), { status: 403 })
+    return { analyses: [], candidate_name: 'Private candidate', turns: [{ text: 'Private transcript' }] }
+  }
+  const view = usePostInterview(api, (fn) => { timers.push(fn); return 1 }, () => {})
+  await view.load('one')
+  assert.equal(view.workspace.value.candidate_name, 'Private candidate')
+  denied = true
+  await view.refresh()
+  assert.equal(view.workspace.value, null)
+  assert.equal(timers.length, 0)
+  view.stop()
+})

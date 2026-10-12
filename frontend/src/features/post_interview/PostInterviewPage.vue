@@ -6,6 +6,7 @@ import { usePostInterview } from '../../composables/usePostInterview.js'
 import QAResults from './QAResults.vue'
 import ClaimResults from './ClaimResults.vue'
 import ScoreResults from './ScoreResults.vue'
+import QualityResults from './QualityResults.vue'
 import './post-interview.css'
 
 const route = useRoute(),
@@ -27,7 +28,10 @@ let catalogVersion = 0,
 const current = computed(() => workspace.value?.analyses.find((row) => row.kind === activeKind.value))
 const running = computed(() => ['queued', 'running', 'retry_wait'].includes(current.value?.status))
 const needsReview = computed(
-  () => workspace.value && !workspace.value.review && workspace.value.turns.some((row) => row.speaker === 'mixed')
+  () =>
+    workspace.value &&
+    (workspace.value.review_required ||
+      (!workspace.value.review && workspace.value.turns.some((row) => row.speaker === 'mixed')))
 )
 const ready = computed(
   () =>
@@ -324,6 +328,11 @@ onUnmounted(() => {
       />
       <ScoreResults
         v-if="activeKind === 'scores' && current?.result && current.source"
+        :result="current.result"
+        :source="current.source"
+      />
+      <QualityResults
+        v-if="activeKind === 'quality' && current?.result && current.source"
         :result="current.result"
         :source="current.source"
       />

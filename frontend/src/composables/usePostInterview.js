@@ -21,7 +21,8 @@ export function usePostInterview(api = request, schedule = setTimeout, cancel = 
     } catch (exception) {
       if (current === version && !stopped) {
         error.value = exception.message
-        if (![401, 403, 404].includes(exception.status)) timer = schedule(() => refresh(current), 4000)
+        if ([401, 403, 404].includes(exception.status)) workspace.value = null
+        else timer = schedule(() => refresh(current), 4000)
       }
     }
   }
@@ -49,7 +50,10 @@ export function usePostInterview(api = request, schedule = setTimeout, cancel = 
       await refresh(current)
       return true
     } catch (exception) {
-      if (current === version && !stopped) error.value = exception.message
+      if (current === version && !stopped) {
+        error.value = exception.message
+        if ([401, 403, 404].includes(exception.status)) workspace.value = null
+      }
       return false
     } finally {
       busy.value = false

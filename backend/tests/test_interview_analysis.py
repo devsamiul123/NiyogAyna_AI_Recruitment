@@ -19,15 +19,19 @@ class AnalysisProvider:
     output = None
     started = None
     finish = None
+    closed = False
 
     async def models(self, provider, refresh=False):
         return [{"id": "text-model", "label": "Text model"}]
 
     async def stream_text(self, *args, **kwargs):
-        if self.started:
-            self.started.set()
-            await self.finish.wait()
-        yield json.dumps(self.output)
+        try:
+            if self.started:
+                self.started.set()
+                await self.finish.wait()
+            yield json.dumps(self.output)
+        finally:
+            self.closed = True
 
 
 @pytest.fixture
@@ -264,3 +268,140 @@ def test_unassessed_dimensions_are_not_zero_and_scores_need_candidate_evidence(c
     output["technical_skill"]["evidence"] = []
     with pytest.raises(ValueError):
         validate_output("scores", json.dumps(output), source)
+
+
+def quality_result(source):
+    question, answer = source["turns"]
+    q = {"turn_id": question["id"], "quote": question["text"]}
+    return {"summary": "The API question was relevant, but testing could be explored further.",
+        "questions": [{"question": question["text"], "value": "high", "reason": "It asks about job-related API implementation.", "evidence": [q]}],
+        "coverage": [{"requirement": "Build Python APIs", "status": "explored", "evidence": [q]},
+                     {"requirement": "write automated tests", "status": "unexplored", "evidence": []}],
+        "interaction": [{"finding": "The interviewer invited an implementation explanation.", "evidence": [q]}],
+        "improvements": [{"recommendation": "Ask for a concrete automated testing example.", "reason": "The testing job need was not probed.", "evidence": [], "job_requirement": "write automated tests"}]}
+
+
+def test_quality_uses_grounded_questions_and_computes_balance(client, db, analysis_provider):
+    path, _ = completed(client, db)
+    review(client, path)
+    identifier = queue(client, path, "quality")
+    source = db.get(InterviewAnalysis, identifier).source
+    analysis_provider.output = quality_result(source)
+    asyncio.run(AnalysisWorker(sessionmaker(bind=db.get_bind()), analysis_provider).run_one())
+    db.expire_all()
+    result = db.get(InterviewAnalysis, identifier).result
+    assert result["speaking_balance"]["word_count"] == {"interviewer": 6, "candidate": 6}
+    assert result["speaking_balance"]["word_share"]["candidate"] == 50
+    assert result["speaking_balance"]["estimated_duration_ms"]["candidate"] == 2000
+
+
+def test_splitting_mixed_turns_does_not_fabricate_individual_speaking_time():
+    from app.modules.post_interview.analysis import speaking_balance
+    source = {"turns": [{"source_id": "mixed-one", "speaker": "interviewer", "text": "Explain API testing", "start_ms": 0, "end_ms": 3000},
+                        {"source_id": "mixed-one", "speaker": "candidate", "text": "আমি পরীক্ষা করি", "start_ms": 0, "end_ms": 3000}]}
+    balance = speaking_balance(source)
+    assert balance["estimated_duration_ms"] is None
+    assert balance["word_share"] == {"interviewer": 50, "candidate": 50}
+
+
+@pytest.mark.parametrize("invalid", ["interviewer", "improvement", "requirement"])
+def test_quality_rejects_unsupported_recommendations_and_wrong_question_sources(client, db, analysis_provider, invalid):
+    path, _ = completed(client, db)
+    review(client, path)
+    source = db.get(InterviewAnalysis, queue(client, path, "quality")).source
+    output = quality_result(source)
+    if invalid == "interviewer":
+        output["questions"][0]["evidence"] = [{"turn_id": source["turns"][1]["id"], "quote": source["turns"][1]["text"]}]
+    elif invalid == "improvement":
+        output["improvements"][0]["job_requirement"] = None
+    else:
+        output["improvements"][0]["job_requirement"] = "A made-up job requirement"
+    with pytest.raises(ValueError):
+        validate_output("quality", json.dumps(output), source)
+
+
+def test_cancel_closes_active_provider_stream(client, db, analysis_provider):
+    path, _ = completed(client, db)
+    review(client, path)
+    identifier = queue(client, path)
+    async def execute():
+        analysis_provider.started, analysis_provider.finish = asyncio.Event(), asyncio.Event()
+        task = asyncio.create_task(AnalysisWorker(sessionmaker(bind=db.get_bind()), analysis_provider).run_one())
+        await analysis_provider.started.wait()
+        assert client.post(path + "/qa/cancel").status_code == 200
+        await asyncio.wait_for(task, timeout=3)
+        assert analysis_provider.closed
+    asyncio.run(execute())
+    db.expire_all()
+    assert db.get(InterviewAnalysis, identifier).status == "cancelled"
+
+
+def test_analysis_sources_are_private_to_the_job_owner(client, db, analysis_provider):
+    from app.modules.auth.models import User
+    from app.modules.auth.security import hash_password
+    path, _ = completed(client, db)
+    value = review(client, path)
+    queue(client, path)
+    db.add(User(email="another-interviewer@example.com", full_name="Another interviewer", role="interviewer",
+                password_hash=hash_password("sample-password-123")))
+    db.commit()
+    login(client, email="another-interviewer@example.com")
+    assert client.get("/api/v1/post-interview").json() == []
+    assert client.get(path).status_code == 404
+    assert client.post(path + "/qa", json={"provider": "ollama", "model": "text-model"}).status_code == 404
+    assert client.post(path + "/qa/cancel").status_code == 404
+    payload = {"transcript_hash": value["transcript_hash"], "segments": [{"source_id": row["id"], "speaker": "interviewer", "text": row["text"]} for row in value["turns"]]}
+    assert client.put(path + "/transcript-review", json=payload).status_code == 404
+
+
+def test_graph_passes_provider_cooldown_to_retry():
+    from app.integrations.ai import ProviderError
+    from app.workflows.interview_analysis import build_analysis_graph
+    class Context:
+        attempts = 0
+        saved = None
+        retries = []
+        async def progress(self, *args):
+            pass
+        async def generate(self):
+            self.attempts += 1
+            if self.attempts == 1:
+                raise ProviderError("rate_limit", "Synthetic cooldown", retryable=True, retry_after=3)
+            return "result"
+        def validate(self, output):
+            return {"validated": True}
+        async def retry(self, attempt, retry_after):
+            self.retries.append((attempt, retry_after))
+        async def save(self, result):
+            self.saved = result
+        async def fail(self, error):
+            raise AssertionError(error)
+    context = Context()
+    asyncio.run(build_analysis_graph(context).ainvoke({"attempt": 0, "max_attempts": 2}))
+    assert context.attempts == 2 and context.retries == [(1, 3)] and context.saved == {"validated": True}
+
+
+def test_excessive_provider_cooldown_does_not_retry_early(client, db, analysis_provider):
+    from app.modules.post_interview.worker import AnalysisContext, AnalysisStopped
+    path, _ = completed(client, db)
+    review(client, path)
+    identifier = queue(client, path)
+    row = db.get(InterviewAnalysis, identifier)
+    context = AnalysisContext(sessionmaker(bind=db.get_bind()), analysis_provider, {"id": identifier, "run_id": row.run_id})
+    with pytest.raises(AnalysisStopped):
+        asyncio.run(context.retry(1, 10000))
+    db.expire_all()
+    assert db.get(InterviewAnalysis, identifier).status == "failed"
+    assert "cooldown" in db.get(InterviewAnalysis, identifier).error_message
+
+
+def test_changed_transcript_requires_new_review_even_for_legacy_speaker_labels(client, db):
+    path, interview = completed(client, db, mixed=False)
+    review(client, path)
+    assert not client.get(path).json()["review_required"]
+    from sqlalchemy import select
+    chunk = db.scalar(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == interview.id))
+    chunk.result = [{"text": "Updated saved transcript.", "start_ms": 0, "end_ms": 1000}]
+    db.commit()
+    value = client.get(path).json()
+    assert value["review_required"] and value["review"] is None

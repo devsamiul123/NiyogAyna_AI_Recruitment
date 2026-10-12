@@ -262,3 +262,10 @@ Module 4 implementation (2026-10-12):
 | 4.3.2 | Implemented; automated checks passed | Per-dimension reasons and candidate transcript evidence; nullable scores and explicit missing-evidence handling. |
 
 4.3 verification (2026-10-12): all 13 post-interview backend checks and Docker frontend production build passed with fictional records and simulated model output. Live LLM scoring quality and browser interaction remain pending.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 4.4.1 | Implemented; automated checks passed | Evidenced question value, mapped coverage and computed transcript word share; split mixed turns never produce invented individual speaking durations. |
+| 4.4.2 | Implemented; automated checks passed | Concrete next-interview improvements grounded in transcript evidence or actual JD requirements. |
+
+4.4 and Module 4 final verification (2026-10-12): 58 combined post-interview/session/transcript/auth checks, four admin diagram checks, two cooldown checks and one stale-review check passed; all 104 frontend tests and Docker backend/frontend production builds passed. Isolated PostgreSQL verified populated upgrade preservation, migration 0021/ORM equality, background processing, cascade cleanup and empty downgrade/re-upgrade. The new interview-list join was corrected and the earlier provider-preservation test now permits tied-timestamp processing order. Active provider-stream cancellation, cancel/requeue guards, owner privacy, revoked-access clearing, changed-transcript review and cooldown handling passed. All data/model responses were fictional; no real candidates or external LLM calls were used. Live model quality, browser visual interaction and migration of the running application database remain pending. Use the normal Compose build/start command to load these changes.

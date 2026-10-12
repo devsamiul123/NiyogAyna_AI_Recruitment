@@ -180,7 +180,33 @@
 .score-orbit small {
   color: #64748b;
 }
+.balance-bar {
+  height: 18px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0d9488;
+}
+.balance-bar span {
+  height: 100%;
+  display: block;
+  background: #475569;
+}
+.claim-contradiction {
+  background: #ffedd5;
+  color: #9a3412;
+}
+.claim-unsupported {
+  background: #fef3c7;
+  color: #92400e;
+}
+.claim-supported {
+  background: #ccfbf1;
+  color: #0f766e;
+}
 @media (max-width: 800px) {
+  .interview-score-summary {
+    flex-wrap: wrap;
+  }
   .analysis-settings,
   .coverage-grid,
   .rating-grid {

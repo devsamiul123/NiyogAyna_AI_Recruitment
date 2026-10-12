@@ -91,3 +91,30 @@ class InterviewScores(StrictModel):
     response_relevance: Rating
     demonstrated_experience: Rating
     job_alignment: Rating
+
+
+class QuestionQuality(StrictModel):
+    question: str = Field(min_length=1, max_length=2000)
+    value: Literal["high", "moderate", "low"]
+    reason: str = Field(min_length=1, max_length=1500)
+    evidence: list[Evidence] = Field(min_length=1, max_length=10)
+
+
+class InteractionFinding(StrictModel):
+    finding: str = Field(min_length=1, max_length=1500)
+    evidence: list[Evidence] = Field(min_length=1, max_length=10)
+
+
+class Improvement(StrictModel):
+    recommendation: str = Field(min_length=1, max_length=1500)
+    reason: str = Field(min_length=1, max_length=1500)
+    evidence: list[Evidence] = Field(max_length=10)
+    job_requirement: str | None = Field(max_length=1500)
+
+
+class QualityOutput(StrictModel):
+    summary: str = Field(min_length=1, max_length=2000)
+    questions: list[QuestionQuality] = Field(min_length=1, max_length=50)
+    coverage: list[Coverage] = Field(min_length=1, max_length=50)
+    interaction: list[InteractionFinding] = Field(max_length=10)
+    improvements: list[Improvement] = Field(min_length=1, max_length=15)
