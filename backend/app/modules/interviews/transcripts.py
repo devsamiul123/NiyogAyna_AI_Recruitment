@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
-from unidecode import unidecode
+from sqlalchemy.orm import defer
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.interviews.models import InterviewAudioChunk
 from app.modules.interviews.sessions import session_for
@@ -52,9 +52,12 @@ def consent(session_id: UUID, payload: Consent, user: CurrentUser, db: Database)
 
 
 @router.post("/{session_id}/audio", status_code=202)
-async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client_id: UUID = Form(), offset_ms: int = Form(ge=0, le=7200000), file: UploadFile = File()):
+async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client_id: UUID = Form(), offset_ms: int = Form(ge=0, le=7200000), mixed: bool = Form(False), file: UploadFile = File()):
     record, role = session_for(db, session_id, user, True)
-    existing = db.scalar(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == record.id, InterviewAudioChunk.speaker == role, InterviewAudioChunk.client_id == client_id))
+    if mixed and role != "interviewer":
+        raise HTTPException(403, "Only the interviewer can upload mixed call audio")
+    speaker = "mixed" if mixed else role
+    existing = db.scalar(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == record.id, InterviewAudioChunk.speaker == speaker, InterviewAudioChunk.client_id == client_id))
     if existing:
         return {"id": existing.id, "status": existing.status}
     if not record.started_at or not both_consented(record):
@@ -76,7 +79,7 @@ async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client
     if len(audio) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio chunk is too large")
     duration = validate_audio(audio)
-    chunk = InterviewAudioChunk(interview_id=record.id, speaker=role, client_id=client_id, offset_ms=offset_ms, duration_ms=duration,
+    chunk = InterviewAudioChunk(interview_id=record.id, speaker=speaker, client_id=client_id, offset_ms=offset_ms, duration_ms=duration,
                                 audio=audio, transcription_provider=get_settings().interview_transcription_provider)
     db.add(chunk)
     db.commit()
@@ -86,11 +89,11 @@ async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client
 @router.get("/{session_id}/transcript")
 def transcript(session_id: UUID, user: CurrentUser, db: Database, offset: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=500)):
     record, role = session_for(db, session_id, user)
-    rows = db.scalars(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == record.id).order_by(InterviewAudioChunk.offset_ms, InterviewAudioChunk.speaker, InterviewAudioChunk.id)).all()
+    rows = db.scalars(select(InterviewAudioChunk).options(defer(InterviewAudioChunk.audio)).where(InterviewAudioChunk.interview_id == record.id).order_by(InterviewAudioChunk.offset_ms, InterviewAudioChunk.speaker, InterviewAudioChunk.id)).all()
     turns = [{"id": str(row.id) + ":" + str(index), "speaker": row.speaker,
-              "start_ms": row.offset_ms + turn["start_ms"], "end_ms": row.offset_ms + turn["end_ms"], "text": unidecode(turn["text"])}
+              "start_ms": row.offset_ms + turn["start_ms"], "end_ms": row.offset_ms + turn["end_ms"], "text": turn["text"]}
              for row in rows if row.status == "ready" for index, turn in enumerate(row.result or [])]
-    turns.sort(key=lambda turn: (turn["start_ms"], turn["speaker"], turn["id"]))
+    turns.sort(key=lambda turn: (turn["start_ms"], turn["speaker"], turn["id"]), reverse=True)
     errors = [{"id": row.id, "speaker": row.speaker, "error": row.error_message, "can_discard": role == "interviewer" or row.speaker == role, "can_retry": row.audio is not None and row.attempts < 3 and (role == "interviewer" or row.speaker == role)} for row in rows if row.status == "failed"]
     return {"turns": turns[offset:offset + limit], "total": len(turns), "pending": sum(row.status in {"queued", "running"} for row in rows), "errors": errors, "consent": record.transcription_consent or {}}
 

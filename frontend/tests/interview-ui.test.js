@@ -91,13 +91,13 @@ test('scheduling automatically looks up the candidate CV and submits without a m
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
-test('room renders a remote stage, inset self preview, Latin subtitles and the linked CV without a face match', async () => {
+test('room renders a remote stage, inset self preview, Bangla subtitles and the linked CV without a face match', async () => {
   const session = ref({ id: 'room', candidate_name: 'Alex', job_title: 'Engineer', role: 'interviewer', status: 'in_progress', started_at: new Date(Date.now() - 2000).toISOString(), transcription_consent: {} })
   const stream = { getTracks: () => [], getVideoTracks: () => [] }
   globalThis.interviewTestMocks = {
     useInterviewSession: { session, error: ref(''), busy: ref(false), loading: ref(false), load() {}, stop() {} },
     useInterviewCall: { localStream: shallowRef(stream), remoteStream: shallowRef(stream), state: ref('connected'), error: ref(''), muted: ref(false), cameraOff: ref(false), connected: ref(true), disconnect() {} },
-    useInterviewTranscript: { turns: ref([{ id: 'turn', text: 'ami bhalo achi', speaker: 'candidate', start_ms: 0, end_ms: 1500 }]), pending: ref(0), unsent: ref(0), errors: ref([]), error: ref(''), capturing: ref(true), loaded: ref(false), load() {}, stopCapture() {}, updateSession() {}, stop() {} },
+    useInterviewTranscript: { turns: ref([{ id: 'turn', text: '\u0986\u09ae\u09bf \u09ad\u09be\u09b2\u09cb \u0986\u099b\u09bf', speaker: 'mixed', start_ms: 0, end_ms: 1500 }]), pending: ref(0), unsent: ref(0), errors: ref([]), error: ref(''), capturing: ref(true), loaded: ref(false), load() {}, stopCapture() {}, updateSession() {}, stop() {} },
     useInterviewIdentity: { identity: ref({ state: 'unknown', reason: 'not_checked', profile: { name: 'Alex', email: 'alex@example.com', cv_filename: 'linked.pdf', summary: { skills: 'Python and SQL' }, areas_to_probe: [], pre_interview_score: 81 } }), busy: ref(false), error: ref(''), load() {}, stop() {} }
   }
   const ui = mount(Room)
@@ -106,7 +106,7 @@ test('room renders a remote stage, inset self preview, Latin subtitles and the l
     const preview = ui.find((el) => el.props.class === 'self-preview')
     assert(preview.children.some((el) => el.type === 'video'))
     const subtitle = ui.find((el) => el.props.class === 'video-subtitle')
-    assert(content(subtitle).includes('ami bhalo achi'))
+    assert(content(subtitle).includes('\u0986\u09ae\u09bf \u09ad\u09be\u09b2\u09cb \u0986\u099b\u09bf'))
     assert.equal(subtitle.parent.props.class, 'video-stage')
     assert(content(ui.root).includes('Python and SQL'))
     assert(content(ui.root).includes('81'))

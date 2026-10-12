@@ -94,17 +94,17 @@ The worker sends one email per selected CV, including when synthetic CVs share a
 1. Schedule a session in **Interviews** by selecting a job, candidate and time. The candidate's application CV is linked automatically. Previously linked imported CVs are reused; otherwise a single imported CV with the candidate's saved contact email is selected. Ambiguous or missing CVs stay unlinked. CV lookup never grants account access: a candidate needs an explicitly linked account to join; normal applications provide this link.
 2. Open the room as the interviewer, then sign in as the linked candidate in another browser or a private window. Two ordinary tabs share one login cookie. Invitation emails and scheduled session records are separate; use the saved room URL as the invitation link.
 3. Both participants choose **Join call** and allow microphone/camera access. Audio-only joining is available. The interviewer starts after both participants join and the call connects, and ends the session when finished.
-4. Each participant can consent to transcription. Capture starts only after both consent and the interview starts. Saved, speaker-labeled turns reopen in the room. Failed transcription and interrupted uploads offer retries; failed/unsent audio can be discarded.
+4. Each participant can consent to transcription. Capture starts only after both consent and the interview starts. The interviewer computer captures both call audio streams, and saved captions reopen newest first. Failed transcription and interrupted uploads offer retries; failed/unsent audio can be discarded.
 
-Use `http://localhost:8080` on the same PC. Device capture requires localhost or HTTPS; a plain HTTP LAN hostname/IP will not permit it in normal browsers. `WEBRTC_ICE_SERVERS=[]` works for the same-PC demo; other networks may need your own STUN/TURN configuration. Signaling supports one API process. Reloading or leaving stops devices; rejoin/reconnect controls recover the call.
+Use `http://localhost:8080` on the host PC. On another device, use the host PC's LAN IP and port 8080. A plain HTTP LAN address is not a secure browser context by default, so camera, microphone and AudioWorklet access on the other device require the browser exception described below. `WEBRTC_ICE_SERVERS=[]` works for the same-PC demo; other networks may need a STUN/TURN relay. Signaling supports one API process. Reloading or leaving stops devices; rejoin/reconnect controls recover the call.
 
-The worker defaults to local CPU faster-whisper with the multilingual `small` model. Existing `.env` files with `INTERVIEW_TRANSCRIPTION_MODEL=base` must be changed to `small` to use it. Set `INTERVIEW_TRANSCRIPTION_LANGUAGE=bn` for primarily Bangla speech, `en` for English, or `auto` for language detection; auto detection on short clips can misidentify languages. Recognition transcribes the original words, then romanizes non-Latin scripts with Unidecode. English stays English; romanization is approximate and does not translate the meaning. Prepare weights before an offline demonstration:
+The worker defaults to local CPU faster-whisper with the multilingual `small` model. Language detection is automatic so English and Bangla can appear in the same interview, in their original scripts. A leftover `INTERVIEW_TRANSCRIPTION_LANGUAGE` entry in an older `.env` is ignored. Short phrases or rapid language switching can still be misidentified. Prepare weights before an offline demonstration:
 
 ```bash
 docker compose exec worker python -m app.modules.interviews.speech
 ```
 
-Weights are cached in the `speech_models` Docker volume; initial download needs internet access. The worker warms the selected recognizer at startup. Audio phrases flush after a pause, with a four-second maximum; silence is suppressed. Caption reads continue during slow uploads and update every second. `INTERVIEW_TRANSCRIPTION_THREADS=4` and `INTERVIEW_TRANSCRIPTION_CONCURRENCY=2` are configurable CPU defaults. CPU speed, accents, noise and chunk boundaries still affect latency and accuracy. Ending the interview stops capture; already captured audio finishes saving, shown as **Saving final captions**, then polling stops. Raw audio is removed after successful processing, including silence; failed and unsent audio retain their retry/discard controls.
+Weights are cached in the `speech_models` Docker volume; initial download needs internet access. The worker warms the selected recognizer at startup. After both participants consent, the interviewer browser captures its microphone and remote call audio together. The candidate browser reads the same captions without uploading a second audio stream. Phrases flush after a pause, with a three-second maximum; silence is suppressed. Captions update every second and the newest appears first. `INTERVIEW_TRANSCRIPTION_THREADS=4` and `INTERVIEW_TRANSCRIPTION_CONCURRENCY=2` are configurable CPU defaults. CPU speed, accents, noise and chunk boundaries still affect latency and accuracy. Ending the interview stops capture; already captured audio finishes saving, shown as **Saving final captions**, then polling stops. Raw audio is removed after successful processing, including silence; failed and unsent audio retain their retry/discard controls.
 
 For faster recognition on a CPU-only host, optionally set `INTERVIEW_TRANSCRIPTION_PROVIDER=groq` and configure `GROQ_API_KEY`, then recreate backend and worker. This explicitly sends consented microphone clips to Groq's `whisper-large-v3-turbo` transcription endpoint. The room names Groq in the consent control; switching providers requires renewed consent from both participants. Saved chunks keep their original provider, so old local-only audio is never silently sent to Groq. Local remains the default and there is no automatic cloud fallback. Cloud speed, quota and accuracy require verification with your account.
 
@@ -114,23 +114,13 @@ The local BlazeFace/MobileFace assets are served by this app; no face images go 
 
 Automated protocol/controller tests and synthetic local model checks passed. Live browser camera/microphone quality and diverse face/speech accuracy still require verification.
 
-## Wi-Fi HTTPS setup
+## Wi-Fi HTTP interview setup
 
-`localhost` always means the device opening the browser. On a phone it cannot reach your PC. Use your PC's LAN IP with trusted HTTPS; browser media capture requires a secure context ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)). The optional Caddy service provides local HTTPS without Chrome flags. Each device must trust this deployment's public root certificate ([Caddy local HTTPS](https://caddyserver.com/docs/automatic-https#local-https)).
+The app serves HTTP on port 8080. On the host PC, open `http://localhost:8080`. On another device on the same reachable LAN, use the host PC's Wi-Fi IPv4 address, for example `http://192.168.1.20:8080`. `localhost` on the other device points to that device, not the host PC. Sign in separately on both devices.
 
-1. Find the PC's Wi-Fi IPv4 address with `ipconfig`, for example `192.168.1.20`. Reserve it in the router if possible. Set `INTERVIEW_HTTPS_HOST=192.168.1.20` and `INTERVIEW_HTTPS_PORT=8443` in `.env`. For HTTPS-only authenticated use, also set `SESSION_COOKIE_SECURE=true`; use the HTTPS address on the PC as well.
-2. Build/start and export the public root certificate:
+Normal browsers treat a LAN HTTP address as an insecure context and block camera, microphone and AudioWorklet APIs. If you choose a browser flag that treats an insecure origin as secure, add the exact HTTP origin including its port on the **other device**, restart the browser and verify `window.isSecureContext` is `true` in that page. `localhost` on the host PC already works as a secure context. The room displays a setup message and disables joining if the browser still considers the page insecure. Keep `SESSION_COOKIE_SECURE=false` in `.env` for this HTTP setup.
 
-   ```powershell
-   .\infra\https\start.ps1 -LanHost 192.168.1.20
-   ```
-
-   On Linux/macOS, use `docker compose --profile https up -d --build --wait`, create `.qa/https`, then run `docker compose cp https:/data/caddy/pki/authorities/local/root.crt .qa/https/caddy-root.crt`.
-
-3. Install `.qa/https/caddy-root.crt` in each device's trusted root certificate store. Windows: open the certificate, **Install Certificate → Current User → Place all certificates in the following store → Trusted Root Certification Authorities**. Android: install it as a **CA certificate** in Security/Credentials settings (wording varies). iOS: install the certificate profile, then enable full trust under **Settings → General → About → Certificate Trust Settings**. Transfer only `root.crt`; keep the Caddy volume and private keys private.
-4. Open `https://192.168.1.20:8443` on both devices, sign in separately, and allow camera/microphone access. Allow TCP 8443 through Windows Firewall for your private network if necessary. Both devices must be on a reachable LAN without Wi-Fi client isolation. Use this HTTPS room URL for invitations. Remove the earlier Chrome insecure-origin flag after verifying HTTPS.
-
-The existing HTTP port remains available. A certificate warning means trust or the host address is still incorrect; fix that before testing media access. A public domain with a publicly trusted certificate avoids installing a local CA on each device.
+Allow inbound TCP 8080 through the host firewall on your private network if required. Both devices must reach the host PC and must not be isolated by Wi-Fi client isolation. Browser signaling uses `ws://` on the same address. `WEBRTC_ICE_SERVERS=[]` may work on one LAN; configure a STUN/TURN relay if media cannot connect even when signaling succeeds. HTTP carries login cookies, call signaling and interview data without transport encryption; use this only on a private test network with synthetic data.
 
 ## Development
 

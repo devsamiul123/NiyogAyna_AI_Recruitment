@@ -15,7 +15,6 @@ const { localStream, remoteStream, state, error: callError, muted, cameraOff, co
 const { turns, pending, unsent, errors: transcriptErrors, error: transcriptError, capturing, loaded: transcriptLoaded } = transcript
 const localVideo = ref(null)
 const remoteVideo = ref(null)
-const turnList = ref(null)
 const videoReady = ref(false)
 const useCamera = ref(true)
 const consentBusy = ref(false)
@@ -31,14 +30,15 @@ const elapsed = computed(() => {
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
 })
 const subtitle = computed(() => {
-  const latest = turns.value.at(-1)
+  const latest = turns.value[0]
   if (!latest || !session.value?.started_at || session.value.status !== 'in_progress') return null
   const end = new Date(session.value.started_at).getTime() + latest.end_ms
   return clock.value - end <= 15000 ? latest : null
 })
 const transcriptStatus = computed(() => session.value?.status === 'completed'
   ? pending.value || unsent.value ? 'Saving final captions' : 'Transcript saved'
-  : capturing.value ? 'Live captions' : 'Waiting for consent and start')
+  : capturing.value || session.value?.role === 'candidate' && session.value?.status === 'in_progress' && connected.value && ['interviewer', 'candidate'].every((role) => session.value.transcription_consent?.[role]?.enabled)
+    ? 'Live captions' : 'Waiting for consent and start')
 watch(() => route.params.sessionId, (id) => { call.disconnect(); room.load(id) }, { immediate: true })
 watch([localStream, localVideo], async () => {
   videoReady.value = false
@@ -50,18 +50,17 @@ watch([remoteStream, remoteVideo], async () => {
   if (remoteVideo.value) { remoteVideo.value.srcObject = remoteStream.value; remoteVideo.value.play().catch(() => {}) }
 })
 watch(() => session.value?.id, (id) => { if (id) transcript.load(session.value) })
-watch([localStream, transcriptLoaded, ending, () => session.value?.status, () => JSON.stringify(session.value?.transcription_consent)], async () => {
+watch([localStream, remoteStream, connected, transcriptLoaded, ending, () => session.value?.status, () => JSON.stringify(session.value?.transcription_consent)], async () => {
   const value = session.value
   if (!value) return
   transcript.updateSession(value)
   if (value.status === 'completed') call.disconnect()
-  if (!ending.value && transcriptLoaded.value && value.status === 'in_progress' && localStream.value && ['interviewer', 'candidate'].every((role) => value.transcription_consent?.[role]?.enabled)) await transcript.startCapture(localStream.value, value)
+  if (!ending.value && transcriptLoaded.value && value.role === 'interviewer' && value.status === 'in_progress' && connected.value && localStream.value && remoteStream.value && ['interviewer', 'candidate'].every((role) => value.transcription_consent?.[role]?.enabled)) await transcript.startCapture(localStream.value, remoteStream.value, value)
   else await transcript.stopCapture()
 })
-watch([() => turns.value.length, sideTab], async () => {
+watch([() => turns.value[0]?.id, sideTab], async () => {
   await nextTick()
-  const latest = turnList.value?.lastElementChild
-  if (sideTab.value === 'transcript') latest?.scrollIntoView({ block: 'nearest' })
+  if (sideTab.value === 'transcript') document.querySelector('.transcript-content')?.scrollTo({ top: 0 })
 })
 async function joinCall() {
   if (await room.act('join')) await call.connect(session.value.id, session.value.role, useCamera.value)
@@ -89,7 +88,7 @@ onUnmounted(() => { clearInterval(clockTimer); transcript.stop(); call.disconnec
     </header>
     <p v-if="loading" role="status">Loading session…</p>
     <p v-if="error || callError" class="notice error" role="alert">{{ error || callError }}</p>
-    <p v-if="insecure" class="notice error" role="alert">Camera and microphone need a trusted HTTPS address on Wi-Fi. localhost works only on the PC running this app. See the Wi-Fi HTTPS setup in README.</p>
+    <p v-if="insecure" class="notice error" role="alert">This HTTP address is not a secure browser context. Enable the exact HTTP origin as secure in this device's browser settings, then restart the browser and reload the room.</p>
     <div v-if="session" class="room-body">
       <div class="room-call">
         <div class="video-stage">
@@ -97,7 +96,7 @@ onUnmounted(() => { clearInterval(clockTimer); transcript.stop(); call.disconnec
           <div v-if="!remoteStream" class="video-placeholder"><span class="avatar">{{ (session.role === 'interviewer' ? session.candidate_name : 'Interviewer').slice(0, 1) }}</span><strong>{{ session.status === 'completed' ? 'Interview completed' : 'Waiting for the other participant' }}</strong><small v-if="!localStream && session.status !== 'completed'">Join when you’re ready</small></div>
           <span class="participant-label">{{ session.role === 'interviewer' ? session.candidate_name : 'Interviewer' }}</span>
           <div v-show="localStream" class="self-preview"><video ref="localVideo" autoplay playsinline muted aria-label="Your camera preview" @loadeddata="videoReady = true" @emptied="videoReady = false"></video><span>{{ cameraOff ? 'Camera off' : 'You' }}{{ muted ? ' · Muted' : '' }}</span></div>
-          <div v-if="subtitle" class="video-subtitle" aria-live="polite"><small>{{ subtitle.speaker === session.role ? 'You' : subtitle.speaker === 'candidate' ? session.candidate_name : 'Interviewer' }}</small><span>{{ subtitle.text }}</span></div>
+          <div v-if="subtitle" class="video-subtitle" aria-live="polite"><span>{{ subtitle.text }}</span></div>
         </div>
         <div v-if="session.status !== 'completed'" class="call-toolbar" aria-label="Call controls">
           <template v-if="!localStream"><label class="inline-choice"><input v-model="useCamera" type="checkbox" /> Camera</label><button :disabled="busy || insecure" @click="joinCall">Join call</button></template>
@@ -108,7 +107,7 @@ onUnmounted(() => { clearInterval(clockTimer); transcript.stop(); call.disconnec
         <div class="caption-controls">
           <label v-if="session.status !== 'completed'" class="inline-choice"><input type="checkbox" :checked="!!session.transcription_consent?.[session.role]?.enabled" :disabled="consentBusy" @change="changeConsent" /> I consent to microphone transcription{{ session.transcription_provider === 'groq' ? ' by Groq (cloud)' : ' on this server' }}.</label>
           <span role="status" class="caption-state">{{ transcriptStatus }}<template v-if="pending || unsent"> · {{ pending }} processing · {{ unsent }} unsent</template></span>
-          <small v-if="session.status !== 'completed'">Both participants must consent. Withdraw anytime. Spoken words use Latin letters.</small>
+          <small v-if="session.status !== 'completed'">Both participants must consent. The interviewer’s computer captions the call in English and Bangla. Withdraw anytime.</small>
           <p v-if="transcriptError" class="notice error" role="alert">{{ transcriptError }}</p>
         </div>
       </div>
@@ -117,9 +116,9 @@ onUnmounted(() => { clearInterval(clockTimer); transcript.stop(); call.disconnec
         <div v-show="sideTab === 'profile'" class="room-side-content"><IdentityPanel :session="session" :video="localVideo" :video-ready="videoReady" :camera-off="cameraOff" /><p v-if="!session.candidate_account_linked" class="notice">Link a candidate account before both participants can join.</p></div>
         <section v-show="sideTab === 'transcript'" class="room-side-content transcript-content">
           <p v-if="!turns.length" class="muted">Captions appear here as you speak.</p>
-          <ol ref="turnList" class="room-turns"><li v-for="turn in turns" :key="turn.id"><div><strong>{{ turn.speaker === session.role ? 'You' : turn.speaker === 'candidate' ? session.candidate_name : 'Interviewer' }}</strong><small>{{ Math.floor(turn.start_ms / 60000) }}:{{ String(Math.floor(turn.start_ms / 1000) % 60).padStart(2, '0') }}</small></div><p>{{ turn.text }}</p></li></ol>
+          <ol class="room-turns"><li v-for="turn in turns" :key="turn.id"><div><small>{{ Math.floor(turn.start_ms / 60000) }}:{{ String(Math.floor(turn.start_ms / 1000) % 60).padStart(2, '0') }}</small></div><p>{{ turn.text }}</p></li></ol>
           <div v-if="unsent" class="actions"><button class="secondary" @click="transcript.refresh">Retry uploads</button><button class="secondary" @click="transcript.clearUnsent">Discard unsent audio</button></div>
-          <div v-for="item in transcriptErrors" :key="item.id" class="transcript-failure"><p role="alert">{{ item.speaker }}: {{ item.error }}</p><div class="actions"><button v-if="item.can_retry" class="secondary" @click="transcript.retry(item.id)">Retry</button><button v-if="item.can_discard" class="secondary" @click="transcript.discard(item.id)">Discard audio</button></div></div>
+          <div v-for="item in transcriptErrors" :key="item.id" class="transcript-failure"><p role="alert">{{ item.speaker === 'mixed' ? 'Call audio' : item.speaker }}: {{ item.error }}</p><div class="actions"><button v-if="item.can_retry" class="secondary" @click="transcript.retry(item.id)">Retry</button><button v-if="item.can_discard" class="secondary" @click="transcript.discard(item.id)">Discard audio</button></div></div>
         </section>
       </aside>
     </div>

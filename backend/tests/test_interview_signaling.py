@@ -77,3 +77,49 @@ def test_relay_configuration_errors_are_private_and_access_is_scoped(client, db,
     response = client.get(path)
     assert response.status_code == 503 and "PRIVATE" not in response.text
     get_settings.cache_clear()
+
+
+def test_single_use_ticket_authenticates_socket_without_cookie(client, db):
+    from app.modules.auth.dependencies import COOKIE_NAME
+    value = session_setup(client, db)
+    path = "/api/v1/interview-sessions/" + value["id"]
+    assert client.post(path + "/signal-ticket").status_code == 409
+    client.post(path + "/join")
+    response = client.post(path + "/signal-ticket")
+    assert response.headers["cache-control"] == "no-store"
+    ticket = response.json()["ticket"]
+    client.cookies.clear()
+    protocols = ["niyogayna-call", "ticket." + ticket]
+    with client.websocket_connect(path + "/signal", headers={"Origin": "http://testserver"}, subprotocols=protocols) as socket:
+        assert socket.accepted_subprotocol == "niyogayna-call"
+        assert socket.receive_json()["role"] == "interviewer"
+        socket.send_json({"type": "ping"})
+        assert socket.receive_json()["type"] == "pong"
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(path + "/signal", headers={"Origin": "http://testserver"}, subprotocols=protocols):
+            pass
+    assert not client.cookies.get(COOKIE_NAME)
+    assert client.post(path + "/signal-ticket").status_code == 401
+
+
+@pytest.mark.parametrize("invalid", ["expired", "wrong-session", "logout", "cross-origin"])
+def test_signal_tickets_preserve_expiry_session_origin_and_login_checks(client, db, invalid):
+    from app.modules.interviews import signaling
+    from app.modules.auth.security import hash_token
+    value = session_setup(client, db)
+    path = "/api/v1/interview-sessions/" + value["id"]
+    client.post(path + "/join")
+    ticket = client.post(path + "/signal-ticket").json()["ticket"]
+    origin = "http://testserver"
+    if invalid == "expired":
+        signaling.signal_tickets[hash_token(ticket)]["expires_at"] = 0
+    elif invalid == "wrong-session":
+        path = "/api/v1/interview-sessions/00000000-0000-0000-0000-000000000000"
+    elif invalid == "logout":
+        client.post("/api/v1/auth/logout")
+    else:
+        origin = "http://evil.example"
+    client.cookies.clear()
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(path + "/signal", headers={"Origin": origin}, subprotocols=["niyogayna-call", "ticket." + ticket]):
+            pass

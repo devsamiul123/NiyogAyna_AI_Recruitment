@@ -1,7 +1,7 @@
 class InterviewProcessor extends AudioWorkletProcessor {
   constructor() {
     super()
-    this.samples = new Float32Array(sampleRate * 4)
+    this.samples = new Float32Array(sampleRate * 3)
     this.used = 0
     this.total = 0
     this.silence = 0

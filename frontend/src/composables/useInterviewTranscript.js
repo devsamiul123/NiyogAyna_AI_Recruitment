@@ -13,7 +13,7 @@ export function useInterviewTranscript(options = {}) {
   const error = ref('')
   const capturing = ref(false)
   const loaded = ref(false)
-  let id, role, context, source, processor, timer
+  let id, role, context, source, remoteSource, processor, timer
   let uploading = false
   let uploadTask
   let version = 0
@@ -42,6 +42,7 @@ export function useInterviewTranscript(options = {}) {
         const body = new FormData()
         body.append('client_id', row.client_id)
         body.append('offset_ms', String(row.offset_ms))
+        if (row.mixed) body.append('mixed', 'true')
         body.append('file', row.blob, 'audio.wav')
         await api('/interview-sessions/' + id + '/audio', { method: 'POST', body, timeoutMs: 30000 })
         await queue.remove(row.client_id)
@@ -100,8 +101,8 @@ export function useInterviewTranscript(options = {}) {
     if (!enabled) await stopCapture()
     await api('/interview-sessions/' + id + '/transcription-consent', { method: 'POST', body: JSON.stringify({ enabled }) })
   }
-  async function startCapture(stream, session) {
-    if (!loaded.value || session.id !== id || capturing.value || context || stopped || !stream) return
+  async function startCapture(stream, remoteStream, session) {
+    if (!loaded.value || session.id !== id || session.role !== 'interviewer' || capturing.value || context || stopped || !stream || !remoteStream?.getAudioTracks().length) return
     const current = version
     sessionStatus = session.status || 'in_progress'
     try {
@@ -112,6 +113,7 @@ export function useInterviewTranscript(options = {}) {
       await ctx.audioWorklet.addModule('/audio/interview-processor.js')
       if (current !== version || stopped) { if (context === ctx) context = null; await ctx.close(); return }
       source = ctx.createMediaStreamSource(stream)
+      remoteSource = ctx.createMediaStreamSource(remoteStream)
       processor = new rtc.AudioWorkletNode(ctx, 'interview-capture')
       const scope = { id, role, offset: baseOffset }
       processor.port.onmessage = ({ data }) => {
@@ -120,12 +122,13 @@ export function useInterviewTranscript(options = {}) {
           const rows = await queue.list(scope.id, scope.role)
           if (rows.length >= 120) { error.value = 'Unsent audio storage is full. Restore the connection before continuing transcription.'; schedule(stopCapture, 0); return }
           await queue.put({ client_id: rtc.crypto.randomUUID(), session_id: scope.id, role: scope.role,
-            offset_ms: Math.round(scope.offset + data.startFrame / data.sampleRate * 1000), blob: pcmWav(data.samples, data.sampleRate) })
+            offset_ms: Math.round(scope.offset + data.startFrame / data.sampleRate * 1000), mixed: true, blob: pcmWav(data.samples, data.sampleRate) })
           if (current === version) unsent.value = rows.length + 1
           if (current === version) uploadPending()
         }).catch((exception) => { if (current === version) error.value = exception.message })
       }
       source.connect(processor)
+      remoteSource.connect(processor)
       processor.connect(ctx.destination)
       await ctx.resume()
       capturing.value = true
@@ -139,9 +142,10 @@ export function useInterviewTranscript(options = {}) {
     processor?.port.postMessage('flush')
     await new Promise((resolve) => schedule(resolve, 100))
     source?.disconnect()
+    remoteSource?.disconnect()
     processor?.disconnect()
     await ctx.close().catch(() => {})
-    source = processor = null
+    source = remoteSource = processor = null
     capturing.value = false
     await storageTasks
   }

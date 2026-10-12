@@ -27,7 +27,6 @@ services:
       POSTGRES_HOST: db
       INTERVIEW_TRANSCRIPTION_MODEL: ${INTERVIEW_TRANSCRIPTION_MODEL:-small}
       INTERVIEW_TRANSCRIPTION_PROVIDER: ${INTERVIEW_TRANSCRIPTION_PROVIDER:-local}
-      INTERVIEW_TRANSCRIPTION_LANGUAGE: ${INTERVIEW_TRANSCRIPTION_LANGUAGE:-auto}
       INTERVIEW_TRANSCRIPTION_THREADS: ${INTERVIEW_TRANSCRIPTION_THREADS:-4}
       INTERVIEW_TRANSCRIPTION_CONCURRENCY: ${INTERVIEW_TRANSCRIPTION_CONCURRENCY:-2}
       INTERVIEW_MODEL_CACHE: /app/data/speech_models
@@ -130,28 +129,6 @@ services:
       timeout: 5s
       retries: 6
     restart: unless-stopped
-  https:
-    image: caddy:2-alpine
-    profiles: [https]
-    environment:
-      INTERVIEW_HTTPS_HOST: ${INTERVIEW_HTTPS_HOST:-localhost}
-    ports:
-      - '${INTERVIEW_HTTPS_PORT:-8443}:443'
-    volumes:
-      - ./infra/https/Caddyfile:/etc/caddy/Caddyfile:ro
-      - https_data:/data
-      - https_config:/config
-    depends_on:
-      frontend:
-        condition: service_healthy
-    networks:
-      - app
-    healthcheck:
-      test: [CMD, wget, -q, --spider, 'http://127.0.0.1:8081/health']
-      interval: 10s
-      timeout: 5s
-      retries: 6
-    restart: unless-stopped
 networks:
   app:
 volumes:
@@ -161,5 +138,3 @@ volumes:
   candidate_cvs:
   speech_models:
   interview_identity:
-  https_data:
-  https_config:

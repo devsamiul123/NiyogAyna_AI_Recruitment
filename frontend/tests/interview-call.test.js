@@ -5,10 +5,10 @@ const flush = async () => { for (let i = 0; i < 4; i++) await new Promise((resol
 function fixture() {
   const tracks = ['audio', 'video'].map((kind) => ({ kind, enabled: true, stopped: false, stop() { this.stopped = true } }))
   const stream = { getTracks: () => tracks, getAudioTracks: () => tracks.filter((track) => track.kind === 'audio'), getVideoTracks: () => tracks.filter((track) => track.kind === 'video') }
-  const sockets = [], peers = [], timers = new Map()
+  const sockets = [], peers = [], requests = [], timers = new Map()
   let number = 0
   class Socket {
-    constructor(url) { this.url = url; this.readyState = 1; this.sent = []; sockets.push(this); queueMicrotask(() => this.onopen?.()) }
+    constructor(url, protocols) { this.url = url; this.protocols = protocols; this.readyState = 1; this.sent = []; sockets.push(this); queueMicrotask(() => this.onopen?.()) }
     send(value) { this.sent.push(JSON.parse(value)) }
     close() { this.readyState = 3; this.closed = true; this.onclose?.({ code: 1000 }) }
     message(value) { this.onmessage?.({ data: JSON.stringify(value) }) }
@@ -23,15 +23,17 @@ function fixture() {
   }
   const rtc = { location: { protocol: 'http:', host: 'localhost:8080' }, WebSocket: Socket, RTCPeerConnection: Peer,
     navigator: { mediaDevices: { getUserMedia: async () => stream } } }
-  const options = { rtc, api: async () => ({ iceServers: [] }), schedule: (fn) => { timers.set(++number, fn); return number }, cancel: (id) => timers.delete(id), interval: () => 1, clear: () => {} }
-  return { rtc, options, tracks, stream, sockets, peers, timers }
+  const options = { rtc, api: async (path, init) => { requests.push({ path, init }); return path.endsWith('/signal-ticket') ? { ticket: 'single-use-' + requests.length } : { iceServers: [] } }, schedule: (fn) => { timers.set(++number, fn); return number }, cancel: (id) => timers.delete(id), interval: () => 1, clear: () => {} }
+  return { rtc, options, tracks, stream, sockets, peers, requests, timers }
 }
 test('call captures both media tracks, negotiates, mutes, toggles camera and releases devices', async () => {
   const f = fixture()
   const call = useInterviewCall(f.options)
   assert.equal(await call.connect('room', 'candidate'), true)
   const ws = f.sockets[0]
-  assert.ok(ws.url.includes('/api/v1/interview-sessions/room/signal'))
+  assert.equal(ws.url, 'ws://localhost:8080/api/v1/interview-sessions/room/signal')
+  assert.deepEqual(ws.protocols, ['niyogayna-call', 'ticket.single-use-2'])
+  assert.equal(f.requests[1].init.method, 'POST')
   ws.message({ type: 'ready', peer_present: true })
   await flush()
   assert.equal(f.peers[0].tracks.length, 2)
@@ -67,7 +69,37 @@ test('reconnecting signaling preserves local capture and buffers early ICE candi
   call.reconnect()
   assert.ok(f.tracks.every((track) => !track.stopped))
   assert.equal(f.timers.size, 1)
+  await [...f.timers.values()][0]()
+  assert.deepEqual(f.sockets[1].protocols, ['niyogayna-call', 'ticket.single-use-3'])
   call.disconnect()
+})
+
+test('expired authentication stops reconnecting and releases capture', async () => {
+  const f = fixture()
+  const original = f.options.api
+  f.options.api = async (path, init) => {
+    if (path.endsWith('/signal-ticket')) throw Object.assign(new Error('Please sign in'), { status: 401 })
+    return original(path, init)
+  }
+  const call = useInterviewCall(f.options)
+  assert.equal(await call.connect('room', 'candidate'), false)
+  assert.equal(f.sockets.length, 0)
+  assert.equal(f.timers.size, 0)
+  assert.ok(f.tracks.every((track) => track.stopped))
+})
+
+test('leaving while call authentication is pending does not reopen signaling', async () => {
+  const f = fixture()
+  let finish
+  f.options.api = async (path) => path.endsWith('/signal-ticket') ? new Promise((resolve) => { finish = resolve }) : { iceServers: [] }
+  const call = useInterviewCall(f.options)
+  const pending = call.connect('room', 'candidate')
+  await flush()
+  call.disconnect()
+  finish({ ticket: 'abandoned' })
+  assert.equal(await pending, false)
+  assert.equal(f.sockets.length, 0)
+  assert.ok(f.tracks.every((track) => track.stopped))
 })
 test('device denial and superseded capture never leave devices running', async () => {
   const f = fixture()

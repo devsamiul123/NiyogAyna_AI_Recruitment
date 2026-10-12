@@ -52,7 +52,10 @@ export function useInterviewCall(options = {}) {
       if (peer !== pc) return
       connected.value = pc.connectionState === 'connected'
       state.value = pc.connectionState
-      if (pc.connectionState === 'failed') reconnect()
+      if (pc.connectionState === 'failed') {
+        error.value = 'Media could not connect. Check that both devices can reach each other or configure a TURN relay.'
+        reconnect()
+      }
       if (pc.connectionState === 'disconnected') {
         if (timer) cancel(timer)
         timer = schedule(() => { if (wanted && peer === pc && pc.connectionState !== 'connected') reconnect() }, 5000)
@@ -69,7 +72,7 @@ export function useInterviewCall(options = {}) {
     state.value = 'connecting'
   }
   async function receive(message) {
-    if (message.type === 'ready') { attempts = 0; state.value = 'waiting for participant'; if (message.peer_present) buildPeer(); return }
+    if (message.type === 'ready') { attempts = 0; error.value = ''; state.value = 'waiting for participant'; if (message.peer_present) buildPeer(); return }
     if (message.type === 'peer-joined') { buildPeer(); return }
     if (message.type === 'peer-left') { closePeer(); state.value = 'waiting for participant'; return }
     if (message.type === 'pong') return
@@ -92,11 +95,31 @@ export function useInterviewCall(options = {}) {
       else if (pendingCandidates.length < 100) pendingCandidates.push(message.data)
     }
   }
-  function openSocket() {
-    if (!wanted) return
+  async function openSocket() {
+    if (!wanted) return false
     const current = version
+    state.value = 'connecting'
+    let ticket
+    try {
+      const value = await api('/interview-sessions/' + id + '/signal-ticket', { method: 'POST' })
+      ticket = value.ticket
+      if (!ticket) throw new Error('Call authentication could not be prepared. Reload the room and try again.')
+    } catch (exception) {
+      if (current !== version || !wanted) return false
+      error.value = exception.message || 'Call signaling is unavailable. Try reconnecting.'
+      if ([401, 403, 404, 409].includes(exception.status)) {
+        wanted = false
+        state.value = 'disconnected'
+        releaseMedia()
+      } else {
+        state.value = 'reconnecting'
+        timer = schedule(openSocket, Math.min(30000, 1000 * 2 ** attempts++))
+      }
+      return false
+    }
+    if (current !== version || !wanted) return false
     const scheme = rtc.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const ws = new rtc.WebSocket(scheme + '//' + rtc.location.host + '/api/v1/interview-sessions/' + id + '/signal')
+    const ws = new rtc.WebSocket(scheme + '//' + rtc.location.host + '/api/v1/interview-sessions/' + id + '/signal', ['niyogayna-call', 'ticket.' + ticket])
     socket = ws
     state.value = 'connecting'
     let sequence = Promise.resolve()
@@ -110,7 +133,7 @@ export function useInterviewCall(options = {}) {
         if (socket === ws && current === version && wanted) await receive(JSON.parse(data))
       }).catch(() => { if (socket === ws) error.value = 'Call connection failed. Use Reconnect to recover.' })
     }
-    ws.onerror = () => { if (socket === ws) error.value = 'Signaling connection interrupted. Reconnecting…' }
+    ws.onerror = () => { if (socket === ws) error.value = 'Signaling connection interrupted. Check the HTTP address and network connection.' }
     ws.onclose = ({ code }) => {
       if (socket !== ws || current !== version || !wanted) return
       if (heartbeat) clear(heartbeat)
@@ -123,9 +146,11 @@ export function useInterviewCall(options = {}) {
         releaseMedia()
       } else {
         state.value = 'reconnecting'
+        if (code === 1006) error.value = 'Call signaling was interrupted. Reconnect or reload the room to try again.'
         timer = schedule(openSocket, Math.min(30000, 1000 * 2 ** attempts++))
       }
     }
+    return true
   }
   async function connect(sessionId, participantRole, video = true) {
     disconnect()
@@ -144,15 +169,14 @@ export function useInterviewCall(options = {}) {
       muted.value = false
       cameraOff.value = !video
       wanted = true
-      openSocket()
-      return true
+      return await openSocket()
     } catch (exception) {
       if (current !== version) return false
       releaseMedia()
       error.value = exception.name === 'NotAllowedError' ? 'Allow camera and microphone access, then try again.'
         : exception.name === 'NotFoundError' ? 'A camera or microphone was not found. Try audio-only or check your devices.'
         : exception.name === 'NotReadableError' ? 'A device is busy or unavailable. Close other camera apps and try again.'
-        : exception.name === 'Unsupported' ? 'Camera and microphone calls require a supported browser on HTTPS or localhost.'
+        : exception.name === 'Unsupported' ? 'Camera and microphone are unavailable. Enable this HTTP origin as secure in your browser, then restart it.'
         : exception.message || 'Could not connect the call. Check your devices and try again.'
       state.value = 'disconnected'
       return false

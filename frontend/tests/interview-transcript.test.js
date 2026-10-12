@@ -25,9 +25,9 @@ test('continuous worklet sends complete chunks and flushes the final partial chu
   const recorder = new Processor()
   for (let i = 0; i < 501; i++) recorder.process([[new Float32Array(128).fill(0.1)]])
   recorder.port.onmessage({ data: 'flush' })
-  assert.equal(chunks[0].samples.length, 64000)
-  assert.equal(chunks[1].startFrame, 64000)
-  assert.equal(chunks[1].samples.length, 128)
+  assert.equal(chunks[0].samples.length, 48000)
+  assert.equal(chunks[1].startFrame, 48000)
+  assert.equal(chunks[1].samples.length, 16128)
 })
 test('stored unsent audio survives a failed upload and retries with the same id and timestamp', async () => {
   const rows = [{ client_id: 'audio-key', session_id: 'room', role: 'candidate', offset_ms: 4000, blob: pcmWav(new Float32Array(16000)) }]
@@ -59,11 +59,11 @@ test('stored unsent audio survives a failed upload and retries with the same id 
 
 test('new microphone chunks reach durable storage while an upload is still waiting', async () => {
   const rows = []
-  let processor, resolveUpload
+  let processor, resolveUpload, connectedSources = 0
   let number = 0
   class Context {
     constructor() { this.audioWorklet = { addModule: async () => {} }; this.destination = {} }
-    createMediaStreamSource() { return { connect() {}, disconnect() {} } }
+    createMediaStreamSource() { return { connect() { connectedSources++ }, disconnect() {} } }
     async resume() {}
     async close() {}
   }
@@ -76,9 +76,10 @@ test('new microphone chunks reach durable storage while an upload is still waiti
   const flow = useInterviewTranscript({ queue, schedule: (fn, ms) => ms === 100 ? setTimeout(fn, 0) : 1, cancel() {},
     rtc: { AudioContext: Context, AudioWorkletNode: Processor, crypto: { randomUUID: () => String(++number) } },
     api: async (path, options) => options?.method ? new Promise((resolve) => { resolveUpload = resolve }) : { turns: [], total: 0, errors: [], pending: 0 } })
-  const session = { id: 'room', role: 'candidate', started_at: '2026-10-10T00:00:00Z', server_now: '2026-10-10T00:00:00Z' }
+  const session = { id: 'room', role: 'interviewer', started_at: '2026-10-10T00:00:00Z', server_now: '2026-10-10T00:00:00Z' }
   await flow.load(session)
-  await flow.startCapture({}, session)
+  await flow.startCapture({}, { getAudioTracks: () => [{}] }, session)
+  assert.equal(connectedSources, 2)
   const flush = async () => { for (let index = 0; index < 6; index++) await new Promise((resolve) => setImmediate(resolve)) }
   processor.port.onmessage({ data: { samples: new Float32Array(16000), sampleRate: 16000, startFrame: 0 } })
   await flush()
@@ -132,6 +133,6 @@ test('worklet flushes a phrase on a pause and suppresses silence without losing 
   for (let i = 0; i < 125; i++) recorder.process([[new Float32Array(128).fill(.1)]])
   for (let i = 0; i < 60; i++) recorder.process([[new Float32Array(128)]])
   assert.equal(chunks.length, 1)
-  assert.equal(chunks[0].startFrame, 64000)
+  assert.equal(chunks[0].startFrame, 60800)
   assert(chunks[0].samples.length < 64000)
 })

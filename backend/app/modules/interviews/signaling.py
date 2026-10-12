@@ -1,10 +1,11 @@
 import asyncio
 import json
 from datetime import datetime, timezone
+from secrets import token_urlsafe
 from time import monotonic
 from urllib.parse import urlsplit
 from uuid import UUID
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from app.core.config import get_settings
@@ -15,6 +16,7 @@ from app.modules.interviews.sessions import session_for
 
 router = APIRouter(prefix="/api/v1/interview-sessions", tags=["Interview calls"])
 rooms = {}
+signal_tickets = {}
 
 
 class Signal(BaseModel):
@@ -23,14 +25,37 @@ class Signal(BaseModel):
     data: dict | None = None
 
 
-def socket_user(socket, db):
-    token = socket.cookies.get(COOKIE_NAME, "")
-    if not token or len(token) > 128:
-        raise HTTPException(401)
-    user = db.scalar(select(User).join(AuthSession).where(AuthSession.token_hash == hash_token(token), AuthSession.expires_at > datetime.now(timezone.utc)))
+def socket_user(socket, db, token_hash=None):
+    if token_hash is None:
+        token = socket.cookies.get(COOKIE_NAME, "")
+        if not token or len(token) > 128:
+            raise HTTPException(401)
+        token_hash = hash_token(token)
+    user = db.scalar(select(User).join(AuthSession).where(AuthSession.token_hash == token_hash, AuthSession.expires_at > datetime.now(timezone.utc)))
     if not user:
         raise HTTPException(401)
     return user
+
+
+@router.post("/{session_id}/signal-ticket")
+def issue_signal_ticket(session_id: UUID, request: Request, response: Response, user: CurrentUser, db: Database):
+    record, role = session_for(db, session_id, user)
+    if record.status == "completed" or getattr(record, role + "_joined_at") is None:
+        raise HTTPException(409, "Join an active interview before connecting the call")
+    now = monotonic()
+    token_hash = hash_token(request.cookies[COOKIE_NAME])
+    for key, value in list(signal_tickets.items()):
+        if value["expires_at"] <= now or (value["token_hash"] == token_hash and value["session_id"] == session_id):
+            signal_tickets.pop(key, None)
+    if len(signal_tickets) >= 1000:
+        raise HTTPException(503, "Call connections are busy; try again shortly")
+    ticket = token_urlsafe(32)
+    signal_tickets[hash_token(ticket)] = {
+        "session_id": session_id, "token_hash": token_hash,
+        "host": request.headers.get("host", "").lower(), "expires_at": now + 60,
+    }
+    response.headers["Cache-Control"] = "no-store"
+    return {"ticket": ticket}
 
 
 @router.get("/{session_id}/rtc-config")
@@ -61,12 +86,24 @@ async def notify(socket, value):
 @router.websocket("/{session_id}/signal")
 async def signal_socket(socket: WebSocket, session_id: UUID, db: Database):
     role = None
+    token_hash = None
     try:
         origin = urlsplit(socket.headers.get("origin", ""))
         if origin.scheme not in {"http", "https"} or origin.netloc.lower() != socket.headers.get("host", "").lower():
             await socket.close(1008)
             return
-        user = socket_user(socket, db)
+        protocols = socket.scope.get("subprotocols", [])
+        tickets = [value[7:] for value in protocols if value.startswith("ticket.")]
+        if tickets:
+            if len(tickets) != 1 or len(tickets[0]) > 128 or "niyogayna-call" not in protocols:
+                await socket.close(1008)
+                return
+            ticket = signal_tickets.pop(hash_token(tickets[0]), None)
+            if not ticket or ticket["expires_at"] <= monotonic() or ticket["session_id"] != session_id or ticket["host"] != origin.netloc.lower():
+                await socket.close(1008)
+                return
+            token_hash = ticket["token_hash"]
+        user = socket_user(socket, db, token_hash)
         record, role = session_for(db, session_id, user)
         if record.status == "completed" or getattr(record, role + "_joined_at") is None:
             await socket.close(1008)
@@ -77,7 +114,7 @@ async def signal_socket(socket: WebSocket, session_id: UUID, db: Database):
             return
         room[role] = socket
         other_role = "candidate" if role == "interviewer" else "interviewer"
-        await socket.accept()
+        await socket.accept(subprotocol="niyogayna-call" if tickets else None)
         await socket.send_json({"type": "ready", "role": role, "peer_present": other_role in room})
         if other_role in room:
             await notify(room[other_role], {"type": "peer-joined"})
@@ -88,7 +125,7 @@ async def signal_socket(socket: WebSocket, session_id: UUID, db: Database):
             except asyncio.TimeoutError:
                 raw = '{"type":"ping"}'
             db.expire_all()
-            user = socket_user(socket, db)
+            user = socket_user(socket, db, token_hash)
             record, current_role = session_for(db, session_id, user)
             if current_role != role or record.status == "completed":
                 await socket.close(1008)

@@ -33,8 +33,8 @@ def setup_capture(client, db):
     return value, path
 
 
-def send(client, path, data=None, client_id=None, offset=0):
-    return client.post(path + "/audio", data={"client_id": str(client_id or uuid4()), "offset_ms": str(offset)}, files={"file": ("audio.wav", audio() if data is None else data, "audio/wav")})
+def send(client, path, data=None, client_id=None, offset=0, mixed=False):
+    return client.post(path + "/audio", data={"client_id": str(client_id or uuid4()), "offset_ms": str(offset), "mixed": str(mixed).lower()}, files={"file": ("audio.wav", audio() if data is None else data, "audio/wav")})
 
 
 class Recognizer:
@@ -71,6 +71,20 @@ def test_both_speakers_are_server_attributed_saved_and_reopened(client, db):
     client.post(path + "/end")
     assert client.get(path + "/transcript").json()["turns"] == transcript["turns"]
     assert client.get(path + "/transcript?limit=1&offset=1").json()["total"] == 2
+
+
+def test_mixed_call_audio_is_interviewer_only_and_newest_caption_is_first(client, db):
+    value, path = setup_capture(client, db)
+    first = send(client, path, offset=0, mixed=True)
+    second = send(client, path, offset=1000, mixed=True)
+    assert first.status_code == second.status_code == 202
+    assert asyncio.run(worker(db).run_one())
+    assert asyncio.run(worker(db).run_one())
+    turns = client.get(path + "/transcript").json()["turns"]
+    assert [turn["start_ms"] for turn in turns] == [1000, 0]
+    assert {turn["speaker"] for turn in turns} == {"mixed"}
+    login(client, "candidate")
+    assert send(client, path, mixed=True).status_code == 403
 
 
 def test_consent_start_and_future_timestamp_guards(client, db):
@@ -180,7 +194,7 @@ def test_audio_provider_migration_preserves_existing_audio_and_blocks_unsafe_dow
         command.downgrade(config, "0019_interview_identity")
 
 
-def test_saved_native_script_turns_are_read_in_latin_letters_without_rewriting_history(client, db):
+def test_saved_native_script_turns_are_read_without_rewriting_history(client, db):
     value, path = setup_capture(client, db)
     row_id = UUID(send(client, path).json()["id"])
     row = db.get(InterviewAudioChunk, row_id)
@@ -188,5 +202,5 @@ def test_saved_native_script_turns_are_read_in_latin_letters_without_rewriting_h
     row.result = [{"text": "আমি ভালো আছি", "start_ms": 0, "end_ms": 900}]
     db.commit()
     result = client.get(path + "/transcript").json()
-    assert result["turns"][0]["text"].isascii()
+    assert result["turns"][0]["text"] == "\u0986\u09ae\u09bf \u09ad\u09be\u09b2\u09cb \u0986\u099b\u09bf"
     assert db.get(InterviewAudioChunk, row_id).result[0]["text"] == "আমি ভালো আছি"

@@ -19,7 +19,7 @@ def audio(silence=False):
     return output.getvalue()
 
 
-def test_native_speech_is_transliterated_without_translation_or_altering_english():
+def test_native_speech_preserves_bangla_script_and_english():
     recognizer = SpeechRecognizer(Settings(_env_file=None))
     calls = []
     class Model:
@@ -29,14 +29,14 @@ def test_native_speech_is_transliterated_without_translation_or_altering_english
                     SimpleNamespace(text="I use Python and SQL.", start=.4, end=.9, no_speech_prob=.1)], None
     recognizer.model = Model()
     result = recognizer.transcribe(audio())
-    assert result[0]["text"].isascii() and result[0]["text"] != "I am fine"
+    assert result[0]["text"] == "\u0986\u09ae\u09bf \u09ad\u09be\u09b2\u09cb \u0986\u099b\u09bf"
     assert result[1]["text"] == "I use Python and SQL."
-    assert calls[0]["task"] == "transcribe" and calls[0]["beam_size"] == 3
+    assert calls[0]["task"] == "transcribe" and calls[0]["beam_size"] == 1 and calls[0]["language"] is None
     assert recognizer.transcribe(audio(True)) == []
     assert len(calls) == 1
 
 
-def test_explicit_language_and_cloud_transcription_use_original_words(monkeypatch):
+def test_cloud_transcription_preserves_bangla_and_detects_language(monkeypatch):
     import httpx
     calls = []
     class Client:
@@ -48,11 +48,11 @@ def test_explicit_language_and_cloud_transcription_use_original_words(monkeypatc
             return httpx.Response(200, request=httpx.Request("POST", url), json={"segments": [
                 {"text": "আমি ভালো আছি", "start": 0, "end": 2, "no_speech_prob": .1}]})
     monkeypatch.setattr(httpx, "Client", Client)
-    settings = Settings(_env_file=None, interview_transcription_provider="groq", interview_transcription_language="bn", groq_api_key=SecretStr("fictional-key"))
+    settings = Settings(_env_file=None, interview_transcription_provider="groq", groq_api_key=SecretStr("fictional-key"))
     result = SpeechRecognizer(settings).transcribe(audio())
-    assert result[0]["text"].isascii() and result[0]["end_ms"] == 1000
+    assert result[0]["text"] == "\u0986\u09ae\u09bf \u09ad\u09be\u09b2\u09cb \u0986\u099b\u09bf" and result[0]["end_ms"] == 1000
     assert calls[0][0].endswith("/audio/transcriptions")
-    assert calls[0][1]["data"]["language"] == "bn"
+    assert "language" not in calls[0][1]["data"]
     assert calls[0][1]["data"]["model"] == "whisper-large-v3-turbo"
 
 
