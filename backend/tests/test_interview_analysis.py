@@ -1,0 +1,170 @@
+import asyncio
+import json
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
+import pytest
+from sqlalchemy.orm import sessionmaker
+from app.main import app
+from app.integrations.ai import get_providers
+from app.modules.interviews.models import Interview, InterviewAudioChunk
+from app.modules.jobs.models import Job
+from app.modules.post_interview.analysis import validate_output
+from app.modules.post_interview.models import InterviewAnalysis
+from app.modules.post_interview.worker import AnalysisWorker
+from test_interview_sessions import session_setup
+from test_auth import login
+
+
+class AnalysisProvider:
+    output = None
+    started = None
+    finish = None
+
+    async def models(self, provider, refresh=False):
+        return [{"id": "text-model", "label": "Text model"}]
+
+    async def stream_text(self, *args, **kwargs):
+        if self.started:
+            self.started.set()
+            await self.finish.wait()
+        yield json.dumps(self.output)
+
+
+@pytest.fixture
+def analysis_provider():
+    provider = AnalysisProvider()
+    app.dependency_overrides[get_providers] = lambda: provider
+    yield provider
+    app.dependency_overrides.pop(get_providers, None)
+
+
+def completed(client, db, mixed=True):
+    value = session_setup(client, db)
+    interview = db.get(Interview, UUID(value["id"]))
+    interview.status, interview.ended_at = "completed", datetime.now(timezone.utc)
+    db.get(Job, interview.job_id).description = "Build Python APIs and write automated tests."
+    db.add(InterviewAudioChunk(interview_id=interview.id, client_id=uuid4(), speaker="mixed" if mixed else "interviewer",
+        offset_ms=0, duration_ms=3000, status="ready", result=[{"text": "How do you build Python APIs?", "start_ms": 0, "end_ms": 1000},
+        {"text": "I use FastAPI and automated tests.", "start_ms": 1000, "end_ms": 3000}]))
+    db.commit()
+    return "/api/v1/post-interview/" + value["id"], interview
+
+
+def review(client, path):
+    value = client.get(path).json()
+    parts = [{"source_id": row["id"], "speaker": "interviewer" if index == 0 else "candidate", "text": row["text"]} for index, row in enumerate(value["turns"])]
+    response = client.put(path + "/transcript-review", json={"transcript_hash": value["transcript_hash"], "segments": parts})
+    assert response.status_code == 200, response.text
+    return value
+
+
+def queue(client, path):
+    response = client.post(path + "/qa", json={"provider": "ollama", "model": "text-model", "max_attempts": 1})
+    assert response.status_code == 202, response.text
+    return UUID(response.json()["id"])
+
+
+def qa_result(source):
+    question, answer = source["turns"]
+    q = {"turn_id": question["id"], "quote": question["text"]}
+    a = {"turn_id": answer["id"], "quote": answer["text"]}
+    rating = {"score": 80, "reason": "The candidate describes a relevant approach.", "evidence": [a]}
+    return {"summary": "The API approach was explored.", "pairs": [{"question": question["text"], "question_evidence": [q],
+        "answer": answer["text"], "answer_evidence": [a], "follow_ups": [], **{key: rating for key in ["relevance", "accuracy", "completeness", "clarity"]}}],
+        "coverage": [{"requirement": "Build Python APIs", "status": "explored", "evidence": [a]},
+                     {"requirement": "write automated tests", "status": "unexplored", "evidence": []}]}
+
+
+def test_mixed_review_is_required_and_preserves_words_and_owner_access(client, db, analysis_provider):
+    path, interview = completed(client, db)
+    assert client.post(path + "/qa", json={"provider": "ollama", "model": "text-model"}).status_code == 409
+    value = client.get(path).json()
+    bad = [{"source_id": row["id"], "speaker": "candidate", "text": "invented words"} for row in value["turns"]]
+    assert client.put(path + "/transcript-review", json={"transcript_hash": value["transcript_hash"], "segments": bad}).status_code == 422
+    review(client, path)
+    assert client.get(path).json()["review"]
+    login(client, "candidate")
+    assert client.get(path).status_code == 403
+    assert client.get("/api/v1/post-interview").status_code == 403
+    assert client.post(path + "/qa", json={"provider": "ollama", "model": "text-model"}).status_code == 403
+
+
+def test_queued_analysis_survives_logout_and_saves_grounded_pairs_and_gaps(client, db, analysis_provider):
+    path, interview = completed(client, db)
+    review(client, path)
+    identifier = queue(client, path)
+    assert client.post(path + "/qa", json={"provider": "ollama", "model": "text-model"}).status_code == 409
+    source = db.get(InterviewAnalysis, identifier).source
+    analysis_provider.output = qa_result(source)
+    client.post("/api/v1/auth/logout")
+    worker = AnalysisWorker(sessionmaker(bind=db.get_bind()), analysis_provider)
+    assert asyncio.run(worker.run_one())
+    db.expire_all()
+    row = db.get(InterviewAnalysis, identifier)
+    assert row.status == "succeeded" and row.progress == 100
+    assert row.result["coverage"][1]["status"] == "unexplored"
+    login(client)
+    saved = client.get(path).json()["analyses"][0]
+    assert not saved["stale"] and saved["source"]["turns"][1]["speaker"] == "candidate"
+    assert client.request("DELETE", "/api/v1/jobs/" + str(interview.job_id), json={"base_version": db.get(Job, interview.job_id).current_version}).status_code == 204
+    db.expire_all()
+    assert db.get(InterviewAnalysis, identifier) is None
+
+
+def test_output_rejects_invented_evidence_and_wrong_speaker(client, db, analysis_provider):
+    path, _ = completed(client, db)
+    review(client, path)
+    source = db.get(InterviewAnalysis, queue(client, path)).source
+    output = qa_result(source)
+    output["pairs"][0]["accuracy"]["evidence"][0]["quote"] = "not in the transcript"
+    with pytest.raises(ValueError):
+        validate_output("qa", json.dumps(output), source)
+    output = qa_result(source)
+    output["pairs"][0]["question_evidence"][0]["turn_id"] = source["turns"][1]["id"]
+    with pytest.raises(ValueError):
+        validate_output("qa", json.dumps(output), source)
+
+
+def test_source_change_prevents_publishing_stale_analysis(client, db, analysis_provider):
+    path, interview = completed(client, db)
+    review(client, path)
+    identifier = queue(client, path)
+    analysis_provider.output = qa_result(db.get(InterviewAnalysis, identifier).source)
+    db.get(Job, interview.job_id).description += " New requirement."
+    db.commit()
+    asyncio.run(AnalysisWorker(sessionmaker(bind=db.get_bind()), analysis_provider).run_one())
+    db.expire_all()
+    row = db.get(InterviewAnalysis, identifier)
+    assert row.status == "failed" and row.result is None and "Source changed" in row.error_message
+
+
+def test_cancelled_analysis_cannot_publish_late_output(client, db, analysis_provider):
+    path, _ = completed(client, db)
+    review(client, path)
+    identifier = queue(client, path)
+    analysis_provider.output = qa_result(db.get(InterviewAnalysis, identifier).source)
+    async def execute():
+        analysis_provider.started, analysis_provider.finish = asyncio.Event(), asyncio.Event()
+        worker = AnalysisWorker(sessionmaker(bind=db.get_bind()), analysis_provider)
+        task = asyncio.create_task(worker.run_one())
+        await analysis_provider.started.wait()
+        assert client.post(path + "/qa/cancel").status_code == 200
+        assert queue(client, path) == identifier
+        analysis_provider.finish.set()
+        await task
+    asyncio.run(execute())
+    db.expire_all()
+    assert db.get(InterviewAnalysis, identifier).status == "queued"
+    assert db.get(InterviewAnalysis, identifier).result is None
+
+
+def test_split_review_keeps_original_words_and_order(client, db):
+    path, _ = completed(client, db)
+    value = client.get(path).json()
+    first, second = value["turns"]
+    segments = [{"source_id": first["id"], "speaker": "interviewer", "text": "How do you"},
+                {"source_id": first["id"], "speaker": "interviewer", "text": "build Python APIs?"},
+                {"source_id": second["id"], "speaker": "candidate", "text": second["text"]}]
+    assert client.put(path + "/transcript-review", json={"transcript_hash": value["transcript_hash"], "segments": segments}).status_code == 200
+    segments.reverse()
+    assert client.put(path + "/transcript-review", json={"transcript_hash": value["transcript_hash"], "segments": segments}).status_code == 422

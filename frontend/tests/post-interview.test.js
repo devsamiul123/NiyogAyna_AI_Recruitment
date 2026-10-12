@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { usePostInterview } from '../src/composables/usePostInterview.js'
+
+test('loading saved analysis never queues work and polls only active requests', async () => {
+  const calls = [],
+    timers = []
+  const api = async (path, options) => {
+    calls.push({ path, options })
+    return { analyses: [{ status: 'running', progress: 35 }] }
+  }
+  const view = usePostInterview(
+    api,
+    (fn) => {
+      timers.push(fn)
+      return 1
+    },
+    () => {}
+  )
+  await view.load('one')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].options, undefined)
+  assert.equal(timers.length, 1)
+  await view.act('qa', { model: 'text-model' })
+  assert.equal(calls[1].options.method, 'POST')
+  assert.equal(JSON.parse(calls[1].options.body).model, 'text-model')
+  view.stop()
+})
+
+test('switching interview ignores old workspace responses', async () => {
+  let finish
+  const api = (path) =>
+    path.endsWith('/one')
+      ? new Promise((resolve) => {
+          finish = resolve
+        })
+      : Promise.resolve({ interview_id: 'two', analyses: [] })
+  const view = usePostInterview(api)
+  const old = view.load('one')
+  await view.load('two')
+  finish({ interview_id: 'one', analyses: [] })
+  await old
+  assert.equal(view.workspace.value.interview_id, 'two')
+  view.stop()
+})
+
+test('speaker review uses PUT and saving never starts AI analysis', async () => {
+  const writes = []
+  const api = async (path, options) => {
+    if (options) writes.push({ path, options })
+    return { analyses: [] }
+  }
+  const view = usePostInterview(api)
+  await view.load('one')
+  await view.act('transcript-review', { segments: [] }, 'PUT')
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].options.method, 'PUT')
+  assert.ok(writes[0].path.endsWith('/transcript-review'))
+  view.stop()
+})

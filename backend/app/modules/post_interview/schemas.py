@@ -1,0 +1,64 @@
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
+from app.modules.ai.schemas import Provider
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class ReviewSegment(StrictModel):
+    source_id: str = Field(min_length=1, max_length=80)
+    speaker: Literal["interviewer", "candidate"]
+    text: str = Field(min_length=1, max_length=3000)
+
+
+class ReviewInput(StrictModel):
+    transcript_hash: str = Field(min_length=64, max_length=64)
+    segments: list[ReviewSegment] = Field(min_length=1, max_length=1500)
+
+
+class AnalysisInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider: Provider
+    model: str = Field(min_length=1, max_length=200)
+    timeout_seconds: int = Field(default=120, ge=5, le=600)
+    max_attempts: int = Field(default=3, ge=1, le=5)
+
+
+class Evidence(StrictModel):
+    turn_id: str = Field(min_length=1, max_length=100)
+    quote: str = Field(min_length=1, max_length=2000)
+
+
+class Rating(StrictModel):
+    score: int | None = Field(ge=0, le=100)
+    reason: str = Field(min_length=1, max_length=1500)
+    evidence: list[Evidence] = Field(max_length=10)
+
+
+class Exchange(StrictModel):
+    question: str = Field(min_length=1, max_length=2000)
+    question_evidence: list[Evidence] = Field(min_length=1, max_length=10)
+    answer: str | None = Field(max_length=3000)
+    answer_evidence: list[Evidence] = Field(max_length=15)
+
+
+class QuestionAnswer(Exchange):
+    follow_ups: list[Exchange] = Field(max_length=10)
+    relevance: Rating
+    accuracy: Rating
+    completeness: Rating
+    clarity: Rating
+
+
+class Coverage(StrictModel):
+    requirement: str = Field(min_length=1, max_length=1500)
+    status: Literal["explored", "unexplored"]
+    evidence: list[Evidence] = Field(max_length=10)
+
+
+class QAOutput(StrictModel):
+    summary: str = Field(min_length=1, max_length=2000)
+    pairs: list[QuestionAnswer] = Field(min_length=1, max_length=50)
+    coverage: list[Coverage] = Field(min_length=1, max_length=50)

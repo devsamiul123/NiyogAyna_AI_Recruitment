@@ -16,6 +16,7 @@ Built with **Vue 3**, **FastAPI**, **LangGraph**, and **PostgreSQL with pgvector
 - Semantic matching against approved JDs, evidence-based weighted scoring, candidate rankings, reviewed contacts and CSV export.
 - Interview invitation emails with individual recipient email editing, scheduling, HTTP/HTTPS interview links and delivery history.
 - Private interview rooms with WebRTC video/audio, reconnect controls, consented English/Bangla transcription, and optional face-reference matching with an interviewer profile.
+- Post-interview Q&A analysis with speaker review, transcript evidence, follow-ups and job requirement coverage.
 - Admin previews and downloads of existing LangGraph workflow diagrams using Mermaid.
 
 Interview decision scoring and hiring reports are planned. See [implementation progress](docs/progress.md) for exact scope.

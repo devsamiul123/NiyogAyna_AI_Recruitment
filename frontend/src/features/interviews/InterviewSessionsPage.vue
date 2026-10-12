@@ -78,6 +78,7 @@ onUnmounted(() => { stopped = true })
         <p>{{ new Date(item.scheduled_at).toLocaleString() }} · {{ item.status.replace('_', ' ') }}</p>
         <p v-if="!item.candidate_account_linked" class="notice">Link a candidate account before both participants can join.</p>
         <RouterLink class="button secondary" :to="(user.role === 'candidate' ? '/candidate/interviews/' : '/interviews/') + item.id">{{ item.status === 'completed' ? 'Open saved session' : 'Open room' }}</RouterLink>
+        <RouterLink v-if="user.role === 'interviewer' && item.status === 'completed'" class="button secondary" :to="'/interview-analysis/' + item.id">Analyze interview</RouterLink>
       </article>
       <button class="secondary" :disabled="loading" @click="load">Refresh sessions</button>
     </section>
