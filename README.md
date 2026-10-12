@@ -15,7 +15,7 @@ Built with **Vue 3**, **FastAPI**, **LangGraph**, and **PostgreSQL with pgvector
 - Synthetic PDF/DOCX CV generation with configurable content, image-based files and an optional shared demo email.
 - Semantic matching against approved JDs, evidence-based weighted scoring, candidate rankings, reviewed contacts and CSV export.
 - Interview invitation emails with individual recipient email editing, scheduling, HTTP/HTTPS interview links and delivery history.
-- Private interview rooms with video/audio, reconnect controls, consented local transcription and optional face-reference matching with an interviewer profile.
+- Private interview rooms with WebRTC video/audio, reconnect controls, consented English/Bangla transcription, and optional face-reference matching with an interviewer profile.
 - Admin previews and downloads of existing LangGraph workflow diagrams using Mermaid.
 
 Interview decision scoring and hiring reports are planned. See [implementation progress](docs/progress.md) for exact scope.
@@ -94,11 +94,11 @@ The worker sends one email per selected CV, including when synthetic CVs share a
 1. Schedule a session in **Interviews** by selecting a job, candidate and time. The candidate's application CV is linked automatically. Previously linked imported CVs are reused; otherwise a single imported CV with the candidate's saved contact email is selected. Ambiguous or missing CVs stay unlinked. CV lookup never grants account access: a candidate needs an explicitly linked account to join; normal applications provide this link.
 2. Open the room as the interviewer, then sign in as the linked candidate in another browser or a private window. Two ordinary tabs share one login cookie. Invitation emails and scheduled session records are separate; use the saved room URL as the invitation link.
 3. Both participants choose **Join call** and allow microphone/camera access. Audio-only joining is available. The interviewer starts after both participants join and the call connects, and ends the session when finished.
-4. Each participant can consent to transcription. Capture starts only after both consent and the interview starts. The interviewer computer captures both call audio streams, and saved captions reopen newest first. Failed transcription and interrupted uploads offer retries; failed/unsent audio can be discarded.
+4. Each participant must consent to transcription. After the interview starts and both consent, the interviewer’s browser captures and mixes both call audio streams into short chunks; only the interviewer uploads them. The background worker transcribes them and saves captions, which appear newest first. Failed transcription and interrupted uploads offer retries; failed/unsent audio can be discarded. Transcription runs on this server by default; the optional Groq setting sends consented audio to Groq.
 
-Use `http://localhost:8080` on the host PC. On another device, use the host PC's LAN IP and port 8080. A plain HTTP LAN address is not a secure browser context by default, so camera, microphone and AudioWorklet access on the other device require the browser exception described below. `WEBRTC_ICE_SERVERS=[]` works for the same-PC demo; other networks may need a STUN/TURN relay. Signaling supports one API process. Reloading or leaving stops devices; rejoin/reconnect controls recover the call.
+Use `http://localhost:8080` on the host PC. On another device, use the host PC's LAN IP and port 8080. Normal browsers do not treat a LAN HTTP address as a secure context, so camera, microphone and AudioWorklet access on that device require the browser exception described below. Both devices must be able to reach the host. For media between different routers or networks, configure a STUN/TURN relay; `WEBRTC_ICE_SERVERS=[]` may work on the same reachable LAN. Signaling uses same-origin WebSockets and short-lived, single-use tickets because some browsers omit login cookies from WebSocket handshakes. Signaling supports one API process. Reloading or leaving stops devices; rejoin/reconnect controls recover the call.
 
-The worker defaults to local CPU faster-whisper with the multilingual `small` model. Language detection is automatic so English and Bangla can appear in the same interview, in their original scripts. A leftover `INTERVIEW_TRANSCRIPTION_LANGUAGE` entry in an older `.env` is ignored. Short phrases or rapid language switching can still be misidentified. Prepare weights before an offline demonstration:
+In local mode, the worker uses CPU faster-whisper with the multilingual `small` model. Language detection is automatic so English and Bangla can appear in the same interview, in their original scripts. A leftover `INTERVIEW_TRANSCRIPTION_LANGUAGE` entry in an older `.env` is ignored. Short phrases or rapid language switching can still be misidentified. Prepare local model weights before an offline demonstration:
 
 ```bash
 docker compose exec worker python -m app.modules.interviews.speech
@@ -106,7 +106,20 @@ docker compose exec worker python -m app.modules.interviews.speech
 
 Weights are cached in the `speech_models` Docker volume; initial download needs internet access. The worker warms the selected recognizer at startup. After both participants consent, the interviewer browser captures its microphone and remote call audio together. The candidate browser reads the same captions without uploading a second audio stream. Phrases flush after a pause, with a three-second maximum; silence is suppressed. Captions update every second and the newest appears first. `INTERVIEW_TRANSCRIPTION_THREADS=4` and `INTERVIEW_TRANSCRIPTION_CONCURRENCY=2` are configurable CPU defaults. CPU speed, accents, noise and chunk boundaries still affect latency and accuracy. Ending the interview stops capture; already captured audio finishes saving, shown as **Saving final captions**, then polling stops. Raw audio is removed after successful processing, including silence; failed and unsent audio retain their retry/discard controls.
 
-For faster recognition on a CPU-only host, optionally set `INTERVIEW_TRANSCRIPTION_PROVIDER=groq` and configure `GROQ_API_KEY`, then recreate backend and worker. This explicitly sends consented microphone clips to Groq's `whisper-large-v3-turbo` transcription endpoint. The room names Groq in the consent control; switching providers requires renewed consent from both participants. Saved chunks keep their original provider, so old local-only audio is never silently sent to Groq. Local remains the default and there is no automatic cloud fallback. Cloud speed, quota and accuracy require verification with your account.
+The default transcriber is local `faster-whisper small`. To use Groq **for interview transcription only**, set these in the project root `.env`:
+
+```env
+GROQ_API_KEY=your_groq_api_key
+INTERVIEW_TRANSCRIPTION_PROVIDER=groq
+```
+
+Then recreate the API and worker so they read the new setting:
+
+```bash
+docker compose up -d --no-deps --force-recreate backend worker
+```
+
+The interview worker sends consented audio chunks to Groq's `whisper-large-v3-turbo` transcription API. The Groq key is used by the server; do not put it in the browser. The general AI model selector is separate and excludes speech/transcription models, so Whisper is not offered for text generation. If Groq is also configured as an LLM provider, its text models can still appear in that selector. The room identifies Groq in the consent prompt; both participants must renew consent when the transcription provider changes. Each chunk retains its selected provider, so a queued local chunk is not silently sent to Groq. Local remains the default and there is no automatic cloud fallback. Cloud speed, quota and accuracy depend on your Groq account and network.
 
 Optional identity matching requires the candidate’s explicit enrollment consent in the room. Face images remain in browser memory; only a 256-value descriptor is sent to the server and stored encrypted in the database. The separate `interview_identity` volume stores an automatically generated private encryption key. References expire after 30 days; the worker deletes expired references within its next retention pass (normally one minute). Expired references immediately stop matching. Withdrawal or candidate/account deletion removes the reference and clears access to matches. Existing private backups may retain older copies; operators must apply the same retention policy to backups and protect the key.
 
