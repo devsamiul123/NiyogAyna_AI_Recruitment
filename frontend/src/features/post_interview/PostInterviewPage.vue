@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { listRecords, request } from '../../services/api.js'
 import { usePostInterview } from '../../composables/usePostInterview.js'
 import QAResults from './QAResults.vue'
+import ClaimResults from './ClaimResults.vue'
 import './post-interview.css'
 
 const route = useRoute(),
@@ -32,7 +33,8 @@ const ready = computed(
     workspace.value?.status === 'completed' &&
     workspace.value.turns.length &&
     !workspace.value.transcript_error &&
-    !needsReview.value
+    !needsReview.value &&
+    (activeKind.value !== 'claims' || workspace.value.cv_ready)
 )
 const stages = ['queued', 'prepare', 'analyze', 'validate', 'complete']
 const stageLabels = ['Queued', 'Prepare sources', 'Analyze', 'Check evidence', 'Saved']
@@ -200,6 +202,10 @@ onUnmounted(() => {
           {{ label }}
         </button>
       </nav>
+      <p v-if="activeKind === 'claims' && !workspace.cv_ready" class="notice">
+        Claim verification needs a linked CV with extracted text.
+        <RouterLink :to="'/cv-library/' + workspace.job_id">Open CV library</RouterLink>
+      </p>
       <section class="panel analysis-controls">
         <div class="analysis-row">
           <div>
@@ -307,6 +313,11 @@ onUnmounted(() => {
       </section>
       <QAResults
         v-if="activeKind === 'qa' && current?.result && current.source"
+        :result="current.result"
+        :source="current.source"
+      />
+      <ClaimResults
+        v-if="activeKind === 'claims' && current?.result && current.source"
         :result="current.result"
         :source="current.source"
       />

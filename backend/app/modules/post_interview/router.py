@@ -6,6 +6,7 @@ from app.integrations.ai import ProviderError
 from app.modules.ai.router import ProviderClient
 from app.modules.auth.dependencies import CurrentUser, Database, require_interviewer
 from app.modules.candidates.models import Candidate
+from app.modules.applications.models import ApplicationCV
 from app.modules.interviews.models import Interview
 from app.modules.jobs.models import Job
 from app.modules.post_interview.models import InterviewAnalysis, TranscriptReview
@@ -26,6 +27,7 @@ def list_interviews(user: CurrentUser, db: Database, offset: int = Query(0, ge=0
 def workspace(interview_id: UUID, user: CurrentUser, db: Database):
     interview = owned_interview(db, interview_id, user)
     job, candidate = db.get(Job, interview.job_id), db.get(Candidate, interview.candidate_id)
+    cv = db.get(ApplicationCV, interview.cv_id) if interview.cv_id else None
     error, turns = None, []
     try:
         turns = transcript_source(db, interview)
@@ -34,7 +36,8 @@ def workspace(interview_id: UUID, user: CurrentUser, db: Database):
     review = db.scalar(select(TranscriptReview).where(TranscriptReview.interview_id == interview.id))
     rows = db.scalars(select(InterviewAnalysis).where(InterviewAnalysis.interview_id == interview.id)).all()
     return {"interview_id": interview.id, "status": interview.status, "candidate_name": candidate.full_name, "job_title": job.title,
-            "job_version": job.current_version, "cv_id": interview.cv_id, "turns": turns, "transcript_hash": fingerprint(turns), "transcript_error": error,
+            "job_version": job.current_version, "job_id": job.id, "cv_id": interview.cv_id, "cv_ready": bool(cv and cv.job_id == job.id and cv.sections),
+            "turns": turns, "transcript_hash": fingerprint(turns), "transcript_error": error,
             "review": review.segments if review and review.transcript_hash == fingerprint(turns) else None,
             "features": KINDS, "analyses": [analysis_read(db, row, interview) for row in rows]}
 

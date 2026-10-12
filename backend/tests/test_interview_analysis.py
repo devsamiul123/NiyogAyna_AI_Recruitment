@@ -58,8 +58,8 @@ def review(client, path):
     return value
 
 
-def queue(client, path):
-    response = client.post(path + "/qa", json={"provider": "ollama", "model": "text-model", "max_attempts": 1})
+def queue(client, path, kind="qa"):
+    response = client.post(path + "/" + kind, json={"provider": "ollama", "model": "text-model", "max_attempts": 1})
     assert response.status_code == 202, response.text
     return UUID(response.json()["id"])
 
@@ -168,3 +168,66 @@ def test_split_review_keeps_original_words_and_order(client, db):
     assert client.put(path + "/transcript-review", json={"transcript_hash": value["transcript_hash"], "segments": segments}).status_code == 200
     segments.reverse()
     assert client.put(path + "/transcript-review", json={"transcript_hash": value["transcript_hash"], "segments": segments}).status_code == 422
+
+
+def linked_cv(db, interview):
+    from app.modules.applications.models import ApplicationCV
+    cv = ApplicationCV(job_id=interview.job_id, filename="fictional.pdf", file_type="pdf", size_bytes=100,
+        sections=[{"location": "Page 1", "text": "Five years of Python API experience. AWS certification. I use FastAPI.\nEmail: private@example.com"}])
+    db.add(cv)
+    db.flush()
+    interview.cv_id = cv.id
+    db.commit()
+    return cv
+
+
+def claims_result(source):
+    section = source["cv"]["sections"][0]
+    answer = source["turns"][1]
+    evidence = {"turn_id": answer["id"], "quote": answer["text"]}
+    return {"summary": "Check unsubstantiated claims with the candidate.", "claims": [
+        {"claim": "Five years of Python API experience.", "status": "unsupported", "reason": "The duration was not substantiated.",
+         "cv_evidence": {"section_id": section["id"], "quote": "Five years of Python API experience."},
+         "transcript_evidence": [evidence], "follow_up": "Could you describe the timeline of your API projects?"},
+        {"claim": "AWS certification.", "status": "undiscussed", "reason": "Certification was not discussed.",
+         "cv_evidence": {"section_id": section["id"], "quote": "AWS certification."}, "transcript_evidence": [],
+         "follow_up": "Which certification did you complete?"}]}
+
+
+def test_claims_require_linked_cv_and_keep_cv_and_candidate_evidence(client, db, analysis_provider):
+    path, interview = completed(client, db)
+    review(client, path)
+    assert client.post(path + "/claims", json={"provider": "ollama", "model": "text-model"}).status_code == 409
+    cv = linked_cv(db, interview)
+    identifier = queue(client, path, "claims")
+    source = db.get(InterviewAnalysis, identifier).source
+    assert "private@example.com" not in json.dumps(source)
+    analysis_provider.output = claims_result(source)
+    asyncio.run(AnalysisWorker(sessionmaker(bind=db.get_bind()), analysis_provider).run_one())
+    db.expire_all()
+    result = db.get(InterviewAnalysis, identifier)
+    assert result.status == "succeeded" and result.result["claims"][1]["status"] == "undiscussed"
+    cv = db.get(type(cv), cv.id)
+    cv.sections = [{"location": "Page 1", "text": "Changed CV content."}]
+    db.commit()
+    assert client.get(path).json()["analyses"][0]["stale"]
+
+
+@pytest.mark.parametrize("invalid", ["cv-quote", "speaker", "undiscussed", "follow-up"])
+def test_claim_flags_require_valid_sources_and_neutral_followups(client, db, analysis_provider, invalid):
+    path, interview = completed(client, db)
+    review(client, path)
+    linked_cv(db, interview)
+    source = db.get(InterviewAnalysis, queue(client, path, "claims")).source
+    result = claims_result(source)
+    item = result["claims"][0]
+    if invalid == "cv-quote":
+        item["cv_evidence"]["quote"] = "Invented certification"
+    elif invalid == "speaker":
+        item["transcript_evidence"] = [{"turn_id": source["turns"][0]["id"], "quote": source["turns"][0]["text"]}]
+    elif invalid == "undiscussed":
+        item["status"] = "undiscussed"
+    else:
+        item["follow_up"] = None
+    with pytest.raises(ValueError):
+        validate_output("claims", json.dumps(result), source)

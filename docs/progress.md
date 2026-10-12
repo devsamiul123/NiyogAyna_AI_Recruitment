@@ -248,3 +248,10 @@ Module 4 implementation (2026-10-12):
 | 4.1.4 | Implemented; automated checks passed | Explored/unexplored coverage quotes actual JD requirements; unexplored items have no invented evidence. |
 
 4.1 verification: six isolated Python 3.12 backend checks and all 103 frontend tests passed. Docker frontend production build and git diff --check passed. Cancellation/requeue, logout completion, access control, source changes and deletion cleanup were verified with fictional records and simulated model output. Windows production build lacked the pre-existing local Mermaid package; Docker's locked install passed. Live model quality, browser interaction and deployed migration remain pending.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 4.2.1 | Implemented; automated checks passed | Linked CV text comparison with candidate-only interview evidence, exact CV excerpts and source-staleness checks. |
+| 4.2.2 | Implemented; automated checks passed | Separate supported/contradiction/unsupported/undiscussed views and neutral human follow-up prompts; missing discussion is not negative evidence. |
+
+4.2 verification (2026-10-12): all 11 post-interview backend checks and Docker frontend production build passed. No live CVs or external LLM requests were used; AI interpretation and browser interaction remain pending.

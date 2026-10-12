@@ -1,10 +1,11 @@
 import json
-from app.modules.post_interview.schemas import QAOutput
+from app.modules.post_interview.schemas import QAOutput, ClaimsOutput
 from app.modules.screening.analysis import normalized, wire_schema
 
-OUTPUTS = {"qa": QAOutput}
+OUTPUTS = {"qa": QAOutput, "claims": ClaimsOutput}
 INSTRUCTIONS = {
     "qa": "Group interviewer questions and candidate answers in chronological order, retaining follow-ups, clarifications and multi-part answers. Evaluate relevance, technical/factual accuracy, completeness and clarity separately from 0 to 100. Use null when not assessable. Accuracy is an interview judgment, not externally verified truth. Never invent answers or speaker roles. Quote the supplied turn IDs as evidence. Map the main job requirements using exact excerpts from the job description/requirements. Mark requirements with no question or answer evidence unexplored, with empty evidence. Return summary, pairs and coverage in the supplied schema.",
+    "claims": "Compare only job-related CV claims with candidate interview statements. Copy each claim and its cv_evidence quote from the supplied CV section, with that section_id. For transcript_evidence cite only candidate turns. Distinguish supported (concrete supporting interview detail), contradiction (explicit incompatible statement), unsupported (discussed/asserted but no substantiation), and undiscussed (not discussed, empty transcript_evidence). Absence of discussion is not a contradiction or negative evidence. All non-supported statuses need a neutral follow_up question. These flags are human follow-up prompts, never accusations, deception findings or automated rejections. Return summary and claims.",
 }
 
 
@@ -66,8 +67,27 @@ def validate_qa(result, source):
 
 def validate_output(kind, output, source):
     result = OUTPUTS[kind].model_validate_json(output).model_dump()
-    validate_qa(result, source)
+    if kind == "qa":
+        validate_qa(result, source)
+    elif kind == "claims":
+        validate_claims(result, source)
     return result
+
+
+def validate_claims(result, source):
+    sections = {row["id"]: row for row in source["cv"]["sections"]}
+    for item in result["claims"]:
+        evidence = item["cv_evidence"]
+        section = sections.get(evidence["section_id"])
+        if not section or not normalized(evidence["quote"]) or normalized(evidence["quote"]) not in normalized(section["text"]):
+            raise ValueError("Claim evidence must match the linked CV")
+        if not normalized(item["claim"]) or normalized(item["claim"]) not in normalized(section["text"]):
+            raise ValueError("Claims must quote the linked CV rather than invent facts")
+        validate_evidence(item["transcript_evidence"], source, "candidate")
+        if item["status"] == "undiscussed" and item["transcript_evidence"] or item["status"] != "undiscussed" and not item["transcript_evidence"]:
+            raise ValueError("Undiscussed claims have no evidence; discussed claims require candidate evidence")
+        if item["status"] != "supported" and not (item["follow_up"] or "").strip():
+            raise ValueError("Flags require neutral follow-up prompts")
 
 
 def output_schema(kind):

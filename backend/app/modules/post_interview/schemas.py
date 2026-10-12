@@ -62,3 +62,22 @@ class QAOutput(StrictModel):
     summary: str = Field(min_length=1, max_length=2000)
     pairs: list[QuestionAnswer] = Field(min_length=1, max_length=50)
     coverage: list[Coverage] = Field(min_length=1, max_length=50)
+
+
+class CVEvidence(StrictModel):
+    section_id: str = Field(min_length=1, max_length=40)
+    quote: str = Field(min_length=1, max_length=2000)
+
+
+class Claim(StrictModel):
+    claim: str = Field(min_length=1, max_length=2000)
+    status: Literal["supported", "contradiction", "unsupported", "undiscussed"]
+    reason: str = Field(min_length=1, max_length=1500)
+    cv_evidence: CVEvidence
+    transcript_evidence: list[Evidence] = Field(max_length=10)
+    follow_up: str | None = Field(max_length=1000)
+
+
+class ClaimsOutput(StrictModel):
+    summary: str = Field(min_length=1, max_length=2000)
+    claims: list[Claim] = Field(min_length=1, max_length=50)

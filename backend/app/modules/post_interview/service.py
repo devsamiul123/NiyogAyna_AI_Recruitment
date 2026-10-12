@@ -8,9 +8,10 @@ from app.modules.interviews.models import InterviewAudioChunk
 from app.modules.interviews.sessions import session_for
 from app.modules.jobs.models import Job
 from app.modules.post_interview.models import InterviewAnalysis, TranscriptReview
-from app.modules.screening.analysis import normalized
+from app.modules.screening.analysis import normalized, scoring_sections
+from app.modules.applications.models import ApplicationCV
 
-KINDS = {"qa": "Question and answer analysis"}
+KINDS = {"qa": "Question and answer analysis", "claims": "CV claim verification"}
 ACTIVE = {"queued", "running", "retry_wait"}
 
 
@@ -59,9 +60,22 @@ def snapshot(db, interview, kind="qa"):
     job = db.get(Job, interview.job_id)
     raw = transcript_source(db, interview)
     turns = reviewed_turns(db, interview, raw)
-    return {"job": {"id": str(job.id), "version": job.current_version, "title": job.title,
+    source = {"job": {"id": str(job.id), "version": job.current_version, "title": job.title,
                     "description": job.description, "requirements": job.requirements or ""},
             "turns": turns, "transcript_hash": fingerprint(raw)}
+    if kind == "claims":
+        cv = db.get(ApplicationCV, interview.cv_id) if interview.cv_id else None
+        if not cv or cv.job_id != job.id or not cv.sections:
+            raise HTTPException(409, "Link this candidate’s CV and extract its text before claim verification")
+        try:
+            sections = scoring_sections(cv.sections, cv.screening_contact or {}, cv.profile)
+        except ValueError:
+            raise HTTPException(422, "CV exceeds analysis limits") from None
+        if not sections:
+            raise HTTPException(409, "The linked CV has no job-related text to compare")
+        source["cv"] = {"id": str(cv.id), "content_hash": cv.content_hash,
+                        "sections": [{**section, "id": f"cv:{index}"} for index, section in enumerate(sections)]}
+    return source
 
 
 def save_review(db, interview, payload):
