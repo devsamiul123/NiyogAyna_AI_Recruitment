@@ -11,7 +11,7 @@ from app.modules.post_interview.models import InterviewAnalysis, TranscriptRevie
 from app.modules.screening.analysis import normalized, scoring_sections
 from app.modules.applications.models import ApplicationCV
 
-KINDS = {"qa": "Question and answer analysis", "claims": "CV claim verification"}
+KINDS = {"qa": "Question and answer analysis", "claims": "CV claim verification", "scores": "Interview scoring"}
 ACTIVE = {"queued", "running", "retry_wait"}
 
 
@@ -60,6 +60,8 @@ def snapshot(db, interview, kind="qa"):
     job = db.get(Job, interview.job_id)
     raw = transcript_source(db, interview)
     turns = reviewed_turns(db, interview, raw)
+    if kind == "scores" and not any(row["speaker"] == "candidate" for row in turns):
+        raise HTTPException(409, "Candidate statements are required for interview scoring")
     source = {"job": {"id": str(job.id), "version": job.current_version, "title": job.title,
                     "description": job.description, "requirements": job.requirements or ""},
             "turns": turns, "transcript_hash": fingerprint(raw)}

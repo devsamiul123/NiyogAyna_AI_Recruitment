@@ -1,11 +1,13 @@
 import json
-from app.modules.post_interview.schemas import QAOutput, ClaimsOutput
+from app.modules.post_interview.schemas import QAOutput, ClaimsOutput, InterviewScores
 from app.modules.screening.analysis import normalized, wire_schema
 
-OUTPUTS = {"qa": QAOutput, "claims": ClaimsOutput}
+OUTPUTS = {"qa": QAOutput, "claims": ClaimsOutput, "scores": InterviewScores}
+SCORE_DIMENSIONS = ["technical_skill", "communication", "problem_solving", "response_relevance", "demonstrated_experience", "job_alignment"]
 INSTRUCTIONS = {
     "qa": "Group interviewer questions and candidate answers in chronological order, retaining follow-ups, clarifications and multi-part answers. Evaluate relevance, technical/factual accuracy, completeness and clarity separately from 0 to 100. Use null when not assessable. Accuracy is an interview judgment, not externally verified truth. Never invent answers or speaker roles. Quote the supplied turn IDs as evidence. Map the main job requirements using exact excerpts from the job description/requirements. Mark requirements with no question or answer evidence unexplored, with empty evidence. Return summary, pairs and coverage in the supplied schema.",
     "claims": "Compare only job-related CV claims with candidate interview statements. Copy each claim and its cv_evidence quote from the supplied CV section, with that section_id. For transcript_evidence cite only candidate turns. Distinguish supported (concrete supporting interview detail), contradiction (explicit incompatible statement), unsupported (discussed/asserted but no substantiation), and undiscussed (not discussed, empty transcript_evidence). Absence of discussion is not a contradiction or negative evidence. All non-supported statuses need a neutral follow_up question. These flags are human follow-up prompts, never accusations, deception findings or automated rejections. Return summary and claims.",
+    "scores": "Score the candidate's interview performance, using the reviewed transcript and job only. Return summary and six rating objects: technical_skill, communication, problem_solving, response_relevance, demonstrated_experience, job_alignment. Each rating has score (0–100 or null), reason and exact candidate evidence. Use null when the dimension was not assessable; lack of discussion is not a zero score. Communication assesses textual clarity and explanation only, never accent, grammar associated with identity, fluency in a non-required language, or audio delivery. Do not infer qualifications or use CV scores. Do not predict hiring outcomes or compute an overall score; the server computes that transparently.",
 }
 
 
@@ -71,6 +73,13 @@ def validate_output(kind, output, source):
         validate_qa(result, source)
     elif kind == "claims":
         validate_claims(result, source)
+    elif kind == "scores":
+        for key in SCORE_DIMENSIONS:
+            validate_rating(result[key], source)
+        scores = [result[key]["score"] for key in SCORE_DIMENSIONS if result[key]["score"] is not None]
+        result["assessed_dimensions"] = len(scores)
+        result["overall_score"] = round(sum(scores) / len(scores), 1) if len(scores) == len(SCORE_DIMENSIONS) else None
+        result["score_basis"] = "interview"
     return result
 
 

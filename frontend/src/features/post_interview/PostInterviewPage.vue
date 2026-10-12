@@ -5,6 +5,7 @@ import { listRecords, request } from '../../services/api.js'
 import { usePostInterview } from '../../composables/usePostInterview.js'
 import QAResults from './QAResults.vue'
 import ClaimResults from './ClaimResults.vue'
+import ScoreResults from './ScoreResults.vue'
 import './post-interview.css'
 
 const route = useRoute(),
@@ -318,6 +319,11 @@ onUnmounted(() => {
       />
       <ClaimResults
         v-if="activeKind === 'claims' && current?.result && current.source"
+        :result="current.result"
+        :source="current.source"
+      />
+      <ScoreResults
+        v-if="activeKind === 'scores' && current?.result && current.source"
         :result="current.result"
         :source="current.source"
       />

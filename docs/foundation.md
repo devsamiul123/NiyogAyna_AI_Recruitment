@@ -159,3 +159,9 @@ Verified (2026-10-12): six isolated Python 3.12 backend checks, all 103 frontend
 The optional claim analysis uses the completed interview's linked, extracted CV and reviewed candidate turns. Comparison inputs omit contact details and sensitive CV lines. Claims and CV citations must quote saved sections; discussed findings require candidate citations. Supported, contradiction, unsupported and undiscussed are separate categories. Undiscussed claims have no invented transcript evidence; non-supported flags require neutral follow-up questions and never imply deception or automatic rejection. CV edits/deletion invalidate source fingerprints.
 
 Verified (2026-10-12): all 11 post-interview backend checks and the Docker frontend build passed, including absent CV handling, personal-data filtering, CV staleness, fabricated citations, wrong speakers, undiscussed validation and mandatory follow-up prompts. Live LLM interpretation and browser visual interaction remain unverified.
+
+## 4.3 Interview scoring
+
+Interview scores use reviewed candidate statements and the current JD, independently of CV scoring. Six nullable dimensions cover technical skill, textual communication, problem solving, response relevance, demonstrated experience and job alignment. Every assessable score needs matching candidate evidence. The server shows an equal-weight overall mean only when all six dimensions are assessable; missing evidence is never converted to zero. The interviewer view shows each judgment, justification and source excerpts. Scores are review aids and do not trigger hiring decisions.
+
+Verified (2026-10-12): all 13 post-interview backend checks and Docker frontend production build passed. Checks cover independent interview source inputs, aggregate calculation, nullable dimensions and unsupported numeric scores. Live scoring quality and browser interaction remain unverified.

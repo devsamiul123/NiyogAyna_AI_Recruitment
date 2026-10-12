@@ -255,3 +255,10 @@ Module 4 implementation (2026-10-12):
 | 4.2.2 | Implemented; automated checks passed | Separate supported/contradiction/unsupported/undiscussed views and neutral human follow-up prompts; missing discussion is not negative evidence. |
 
 4.2 verification (2026-10-12): all 11 post-interview backend checks and Docker frontend production build passed. No live CVs or external LLM requests were used; AI interpretation and browser interaction remain pending.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 4.3.1 | Implemented; automated checks passed | Technical skill, communication and problem-solving scores plus relevance, experience and job alignment; server-calculated overall mean when fully assessable. |
+| 4.3.2 | Implemented; automated checks passed | Per-dimension reasons and candidate transcript evidence; nullable scores and explicit missing-evidence handling. |
+
+4.3 verification (2026-10-12): all 13 post-interview backend checks and Docker frontend production build passed with fictional records and simulated model output. Live LLM scoring quality and browser interaction remain pending.

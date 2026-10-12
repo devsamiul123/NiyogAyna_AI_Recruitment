@@ -81,3 +81,13 @@ class Claim(StrictModel):
 class ClaimsOutput(StrictModel):
     summary: str = Field(min_length=1, max_length=2000)
     claims: list[Claim] = Field(min_length=1, max_length=50)
+
+
+class InterviewScores(StrictModel):
+    summary: str = Field(min_length=1, max_length=2000)
+    technical_skill: Rating
+    communication: Rating
+    problem_solving: Rating
+    response_relevance: Rating
+    demonstrated_experience: Rating
+    job_alignment: Rating

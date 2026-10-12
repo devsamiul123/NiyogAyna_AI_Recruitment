@@ -150,6 +150,36 @@
 .post-interview-page p {
   white-space: pre-wrap;
 }
+.interview-score-summary {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.score-orbit {
+  width: 150px;
+  height: 150px;
+  flex: 0 0 150px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.score-orbit > div {
+  width: 126px;
+  height: 126px;
+  border-radius: 50%;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.score-orbit strong {
+  font-size: 36px;
+  color: #0f172a;
+}
+.score-orbit small {
+  color: #64748b;
+}
 @media (max-width: 800px) {
   .analysis-settings,
   .coverage-grid,

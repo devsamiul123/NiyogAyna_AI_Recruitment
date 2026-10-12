@@ -231,3 +231,36 @@ def test_claim_flags_require_valid_sources_and_neutral_followups(client, db, ana
         item["follow_up"] = None
     with pytest.raises(ValueError):
         validate_output("claims", json.dumps(result), source)
+
+
+def scores_result(source):
+    from app.modules.post_interview.analysis import SCORE_DIMENSIONS
+    answer = source["turns"][1]
+    return {"summary": "Relevant API implementation approach.", **{key: {"score": 80, "reason": "The stated approach is relevant.",
+        "evidence": [{"turn_id": answer["id"], "quote": answer["text"]}]} for key in SCORE_DIMENSIONS}}
+
+
+def test_interview_scoring_has_independent_dimensions_and_transparent_overall(client, db, analysis_provider):
+    path, _ = completed(client, db)
+    review(client, path)
+    identifier = queue(client, path, "scores")
+    source = db.get(InterviewAnalysis, identifier).source
+    assert "cv" not in source
+    analysis_provider.output = scores_result(source)
+    asyncio.run(AnalysisWorker(sessionmaker(bind=db.get_bind()), analysis_provider).run_one())
+    db.expire_all()
+    result = db.get(InterviewAnalysis, identifier).result
+    assert result["overall_score"] == 80 and result["assessed_dimensions"] == 6 and result["score_basis"] == "interview"
+
+
+def test_unassessed_dimensions_are_not_zero_and_scores_need_candidate_evidence(client, db, analysis_provider):
+    path, _ = completed(client, db)
+    review(client, path)
+    source = db.get(InterviewAnalysis, queue(client, path, "scores")).source
+    output = scores_result(source)
+    output["problem_solving"] = {"score": None, "reason": "No problem-solving exercise was captured.", "evidence": []}
+    result = validate_output("scores", json.dumps(output), source)
+    assert result["overall_score"] is None and result["assessed_dimensions"] == 5
+    output["technical_skill"]["evidence"] = []
+    with pytest.raises(ValueError):
+        validate_output("scores", json.dumps(output), source)
