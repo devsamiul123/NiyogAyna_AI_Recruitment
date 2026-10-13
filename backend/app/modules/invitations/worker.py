@@ -51,7 +51,7 @@ class InvitationWorker:
                 return
             if not valid_delivery(db, job, record):
                 record.status = "cancelled"
-                record.error_message = "Job, CV, contact or interview time changed before delivery"
+                record.error_message = "Job, CV, contact, session or interview time changed before delivery"
                 db.commit()
                 return
             state = {

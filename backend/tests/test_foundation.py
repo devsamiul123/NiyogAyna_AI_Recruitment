@@ -1,4 +1,4 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,9 +15,17 @@ def make_job(client, title="Frontend developer"):
 
 
 def make_candidate(client, job_id):
-    response = client.post("/api/v1/candidates", json={"job_id": job_id, "full_name": "Sample Candidate", "email": "sample@example.com"})
-    assert response.status_code == 201
-    return response.json()
+    from app.modules.candidates.models import Candidate
+    database = app.dependency_overrides[get_db]()
+    db = next(database)
+    try:
+        record = Candidate(job_id=UUID(job_id), full_name="Sample Candidate", email="sample@example.com")
+        db.add(record)
+        db.commit()
+        return {"id": str(record.id)}
+    finally:
+        database.close()
+
 
 
 def test_create_read_and_persist(client):
@@ -40,11 +48,11 @@ def test_invalid_job_input(client, payload):
     assert all(set(error) == {"field", "message"} for error in response.json()["detail"])
 
 
-def test_candidate_validation_and_unknown_job(client):
+def test_manual_candidate_creation_is_removed(client):
     payload = {"job_id": str(uuid4()), "full_name": "Sample Candidate", "email": "sample@example.com"}
-    assert client.post("/api/v1/candidates", json=payload).status_code == 404
+    assert client.post("/api/v1/candidates", json=payload).status_code == 405
     payload["email"] = "invalid"
-    assert client.post("/api/v1/candidates", json=payload).status_code == 422
+    assert client.post("/api/v1/candidates", json=payload).status_code == 405
 
 
 def test_interview_rejects_other_job_and_naive_time(client):

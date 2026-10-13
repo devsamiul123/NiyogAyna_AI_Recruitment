@@ -17,6 +17,8 @@ export const stageLabel = (value) =>
     queued: 'Waiting for worker',
     prepare: 'Preparing CV',
     reading: 'Reading document',
+    embedding_requirements: 'Preparing job vectors',
+    indexing_cvs: 'Indexing and matching CVs',
     ocr: 'Reading image text',
     profile: 'Analyzing saved text',
     retry_wait: 'Waiting to retry',

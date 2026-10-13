@@ -60,12 +60,12 @@ function mount(job, values = {}, Component = JobDetail, router = null) {
     parentNode: element => element.parent, nextSibling: element => element.parent?.children[element.parent.children.indexOf(element) + 1] || null,
   })
   const root = node('root')
-  const props = reactive(Component === JobsPage ? {} : { job, events: [], providers: [{ id: 'ollama', label: 'Local', configured: true }, { id: 'gemini', label: 'Gemini', configured: true }], ...values })
+  const props = reactive([JobDetail, JobEditor, JobWeights].includes(Component) ? { job, events: [], providers: [{ id: 'ollama', label: 'Local', configured: true }, { id: 'gemini', label: 'Gemini', configured: true }], ...values } : { ...values })
   const app = renderer.createApp({ render: () => h(Component, props) })
   if (router) app.use(router)
   app.mount(root)
   return { root, props, stop: () => app.unmount(), find: predicate => descendants(root).find(predicate),
-    button: label => descendants(root).find(element => element.type === 'button' && content(element) === label) }
+    button: label => descendants(root).find(element => element.type === 'button' && content(element).trim() === label) }
 }
 
 async function flush() {
@@ -178,6 +178,10 @@ test('request version history omits JD snapshots, attempts are visible, and new 
     const left = ui.find(element => element.props.class === 'jd-main-column')
     assert.ok(!content(left).includes('Missing or Recommended Information') && !content(left).includes('Confirm salary.'))
     const right = ui.find(element => element.props.class === 'jd-workflow-column')
+    const refinement = ui.find(element => element.props.class === 'jd-refinement')
+    assert.equal(refinement.parent, left.parent)
+    assert.equal(refinement.parent.children.at(-1), refinement)
+    assert.equal(ui.find(element => element.props.class === 'jd-document-scroll').props.tabindex, '0')
     assert.ok(content(right).includes('Missing or Recommended Information') && content(right).includes('Confirm salary.'))
     assert.ok(content(right).indexOf('Version history') < content(right).indexOf('Missing or Recommended Information'))
     assert.ok(!content(workflow).includes('Confirm salary.') && !content(history).includes('Confirm salary.'))
@@ -257,6 +261,7 @@ function pageFetch(calls) {
   let deleted = false
   return async (path, options) => {
     calls.push({ path, options })
+    if (options?.method === 'PATCH') return new Response(JSON.stringify(savedJob({ current_version: 3 })))
     if (options?.method === 'DELETE') { deleted = true; return new Response(null, { status: 204 }) }
     if (path.endsWith('/jobs/generate')) return new Response(JSON.stringify({ id: 'job', title: 'Developer', generation_status: 'queued' }), { status: 202 })
     if (path.endsWith('/ai/providers')) return new Response(JSON.stringify([{ id: 'ollama', label: 'Local', configured: true, local: true }]))
@@ -269,7 +274,7 @@ function pageFetch(calls) {
   }
 }
 
-test('job list opens isolated details and provides separate Edit, Delete and Score weights actions', async () => {
+test('job list keeps actions in job details and retains explicit deletion', async () => {
   const originalFetch = globalThis.fetch
   const calls = []
   globalThis.fetch = pageFetch(calls)
@@ -282,13 +287,15 @@ test('job list opens isolated details and provides separate Edit, Delete and Sco
     assert.equal(ui.find(element => element.props.id === 'job-title'), undefined)
     const edit = ui.find(element => element.type === 'a' && content(element) === 'Edit')
     const weights = ui.find(element => element.type === 'a' && content(element) === 'Score weights')
-    assert.equal(edit.props.href, '/jobs/job/edit')
-    assert.equal(weights.props.href, '/jobs/job/weights')
+    assert.equal(edit, undefined)
+    assert.equal(weights, undefined)
     const card = ui.find(element => element.type === 'article' && element.props.class === 'job-card')
     await dispatch(card, 'click')
     assert.equal(router.currentRoute.value.path, '/jobs/job')
     assert.equal(ui.find(element => element.props.class === 'jobs-card-list'), undefined)
     assert.ok(content(ui.root).includes('Back to Jobs') && content(ui.root).includes('Saved body'))
+    assert.equal(ui.find(element => element.type === 'a' && content(element) === 'Edit').props.href, '/jobs/job/edit')
+    assert.equal(ui.find(element => element.type === 'a' && content(element) === 'Score weights').props.href, '/jobs/job/weights')
     await router.push('/jobs')
     await flush()
     await dispatch(ui.button('Delete'), 'click')
@@ -321,4 +328,71 @@ test('dedicated creation form submits once and navigates to the progress/details
     assert.ok(content(ui.root).includes('Workflow progress'))
     assert.equal(ui.find(element => element.props.id === 'job-title'), undefined)
   } finally { ui.stop(); globalThis.fetch = originalFetch }
+})
+
+
+const PublishingPage = (await import(await compileComponent(new URL('../src/features/publishing/PublishingPage.vue', import.meta.url)))).default
+const ProcessingStep = (await import(await compileComponent(new URL('../src/features/cvs/ProcessingStep.vue', import.meta.url)))).default
+const ExtractionBatch = (await import(await compileComponent(new URL('../src/features/cvs/ExtractionBatch.vue', import.meta.url)))).default
+
+test('job child screens return to the same job description, including edit cancel and save', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = pageFetch([])
+  const router = pageRouter()
+  await router.push('/jobs/job/edit')
+  await router.isReady()
+  const ui = mount(null, {}, JobsPage, router)
+  let publishing
+  try {
+    await flush()
+    assert.equal(ui.find(element => element.props.class === 'jobs-back').props.href, '/jobs/job')
+    await dispatch(ui.button('Cancel'), 'click')
+    assert.equal(router.currentRoute.value.path, '/jobs/job')
+    await router.push('/jobs/job/edit')
+    await flush()
+    await dispatch(ui.find(element => element.type === 'form'), 'submit')
+    await flush()
+    assert.equal(router.currentRoute.value.path, '/jobs/job')
+    await router.push('/jobs/job/weights')
+    await flush()
+    assert.equal(ui.find(element => element.props.class === 'jobs-back').props.href, '/jobs/job')
+    await router.push('/jobs/job/publish')
+    globalThis.fetch = async path => new Response(JSON.stringify(path.endsWith('/jobs/job') ? savedJob() : []))
+    publishing = mount(null, {}, PublishingPage, router)
+    await flush()
+    assert.equal(publishing.find(element => element.props.class === 'jobs-back').props.href, '/jobs/job')
+  } finally { publishing?.stop(); ui.stop(); globalThis.fetch = originalFetch }
+})
+
+test('shared CV step keeps run and failed retry separate and disables unavailable actions', async () => {
+  const events = []
+  const ui = mount(null, { number: '04', title: 'Semantic matching', caption: 'Compare CVs', count: 2,
+    readyLabel: 'CVs ready to match', action: 'Semantic matching', retryCount: 1,
+    onRun: () => events.push('run'), onRetry: () => events.push('retry') }, ProcessingStep)
+  try {
+    await dispatch(ui.button('Semantic matching'), 'click')
+    await dispatch(ui.button('Retry failed CVs (1)'), 'click')
+    assert.deepEqual(events, ['run', 'retry'])
+    ui.props.disabled = true
+    ui.props.retryCount = 0
+    await flush()
+    assert.equal(ui.button('Semantic matching').props.disabled, true)
+    assert.equal(ui.button('Retry failed CVs (0)').props.disabled, true)
+  } finally { ui.stop() }
+})
+
+test('semantic batch uses shared stage, progress and cancellation UI without invented per-file progress', async () => {
+  let cancelled
+  const ui = mount(null, { batch: { id: 'semantic', sequence: 1, operation: 'semantic', status: 'running',
+    stage: 'indexing_cvs', progress: 50, total: 4, counts: { matching: 1, close: 1, unmatched: 0, failed: 0, cancelled: 0 },
+    embedding_model: 'embedding-model' }, onCancel: id => { cancelled = id } }, ExtractionBatch)
+  try {
+    assert.ok(content(ui.root).includes('Semantic matching'))
+    assert.ok(content(ui.root).includes('2 of 4 finished'))
+    assert.ok(content(ui.root).includes('Indexing and matching CVs'))
+    assert.equal(ui.find(element => element.type === 'progress').props.value, 50)
+    assert.ok(!content(ui.root).includes('undefined') && !content(ui.root).includes('Attempt'))
+    await dispatch(ui.button('Cancel batch'), 'click')
+    assert.equal(cancelled, 'semantic')
+  } finally { ui.stop() }
 })

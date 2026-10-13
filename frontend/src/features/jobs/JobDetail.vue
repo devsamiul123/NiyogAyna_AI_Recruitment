@@ -105,62 +105,27 @@ function shortInformation(message) {
             <template v-if="job.version_metadata"> · {{ timestamp(job.version_metadata.created_at) }}</template>
           </p>
         </div>
-        <JobDocument v-if="job.description" :text="job.description" />
-        <div v-else class="jd-awaiting">
-          <h2>Creating your job description</h2>
-          <p class="muted">The full document will appear here when generation completes. Follow the workflow on the right.</p>
+        <div class="actions jd-document-actions"><RouterLink :to="'/jobs/' + job.id + '/publish'" class="button secondary">Publish &amp; applications</RouterLink><RouterLink :to="'/jobs/' + job.id + '/weights'" class="button secondary">Score weights</RouterLink><RouterLink v-if="job.current_version" :to="'/jobs/' + job.id + '/edit'" class="button secondary">Edit</RouterLink></div>
+        <div class="jd-document-scroll" role="region" aria-label="Job description content" tabindex="0">
+          <JobDocument v-if="job.description" :text="job.description" />
+          <div v-else class="jd-awaiting">
+            <h2>Creating your job description</h2>
+            <p class="muted">The full document will appear here when generation completes. Follow the workflow on the right.</p>
+          </div>
+          <details v-if="job.sources?.length" class="jd-source-note">
+            <summary>Company references used for this generation</summary>
+            <ul>
+              <li v-for="source in job.sources" :key="source.chunk_id">
+                {{ source.filename }}
+                ·
+                {{ source.location }}
+                <span v-if="!source.available" class="text-error"> · Source unavailable</span>
+              </li>
+            </ul>
+            <p class="muted field-help">References show material supplied to the model. Review generated claims against these documents.</p>
+          </details>
         </div>
-        <details v-if="job.sources?.length" class="jd-source-note">
-          <summary>Company references used for this generation</summary>
-          <ul>
-            <li v-for="source in job.sources" :key="source.chunk_id">
-              {{ source.filename }}
-              ·
-              {{ source.location }}
-              <span v-if="!source.available" class="text-error"> · Source unavailable</span>
-            </li>
-          </ul>
-          <p class="muted field-help">References show material supplied to the model. Review generated claims against these documents.</p>
-        </details>
       </section>
-      <form v-if="job.description" class="jd-refinement" @submit.prevent="regenerate">
-        <div class="refinement-heading">
-          <span class="refinement-mark" aria-hidden="true">↻</span>
-          <div>
-            <p class="eyebrow">DOCUMENT UPDATE</p>
-            <h2>Refine this job description</h2>
-            <p class="muted">Supply missing details or correct the wording. Each successful update saves a complete new version.</p>
-          </div>
-        </div>
-        <fieldset :disabled="saving || busy || active || !!job.pending_revision">
-          <label for="revision-prompt">Additional information or corrections</label>
-          <textarea id="revision-prompt" v-model="form.prompt" required maxlength="10000" rows="5" placeholder="Add confirmed details, change requirements, or explain what should be improved…"></textarea>
-          <div class="jd-model-grid">
-            <div>
-              <label for="revision-provider">Provider</label>
-              <select id="revision-provider" v-model="form.provider" required>
-                <option disabled value="">Choose provider</option>
-                <option v-for="provider in providers" :key="provider.id" :value="provider.id" :disabled="!provider.configured">{{ provider.label || provider.id }}</option>
-              </select>
-            </div>
-            <div>
-              <div class="model-heading">
-                <label for="revision-model">Model</label>
-                <button type="button" class="text-button" :disabled="modelsLoading || !form.provider" @click="loadModels(true)">Refresh</button>
-              </div>
-              <select id="revision-model" v-model="form.model" required :disabled="modelsLoading || !models.length">
-                <option disabled value="">{{ modelsLoading ? 'Loading models…' : 'Choose model' }}</option>
-                <option v-for="model in models" :key="model.id" :value="model.id">{{ model.label }}</option>
-              </select>
-            </div>
-          </div>
-          <p class="muted field-help">Uses the current saved JD and your new instructions. Cloud providers receive this information and retrieved company excerpts. Failed updates keep the saved JD.</p>
-          <div class="actions">
-            <button :disabled="!form.prompt.trim() || !form.model || modelsLoading">{{ active || saving ? 'Updating JD…' : 'Regenerate JD' }}</button>
-            <span class="muted field-help">Your instructions remain here for further corrections.</span>
-          </div>
-        </fieldset>
-      </form>
     </div>
     <aside class="jd-workflow-column">
       <section class="panel jd-workflow" aria-labelledby="workflow-heading">
@@ -236,5 +201,43 @@ function shortInformation(message) {
         <p v-else class="muted field-help">{{ job.recommendations_generated ? 'No additional details identified.' : 'Regenerate to identify missing details.' }}</p>
       </section>
     </aside>
+    <form v-if="job.description" class="jd-refinement" @submit.prevent="regenerate">
+      <div class="refinement-heading">
+        <span class="refinement-mark" aria-hidden="true">↻</span>
+        <div>
+          <p class="eyebrow">DOCUMENT UPDATE</p>
+          <h2>Refine this job description</h2>
+          <p class="muted">Supply missing details or correct the wording. Each successful update saves a complete new version.</p>
+        </div>
+      </div>
+      <fieldset :disabled="saving || busy || active || !!job.pending_revision">
+        <label for="revision-prompt">Additional information or corrections</label>
+        <textarea id="revision-prompt" v-model="form.prompt" required maxlength="10000" rows="3" placeholder="Add confirmed details, change requirements, or explain what should be improved…"></textarea>
+        <div class="jd-model-grid">
+          <div>
+            <label for="revision-provider">Provider</label>
+            <select id="revision-provider" v-model="form.provider" required>
+              <option disabled value="">Choose provider</option>
+              <option v-for="provider in providers" :key="provider.id" :value="provider.id" :disabled="!provider.configured">{{ provider.label || provider.id }}</option>
+            </select>
+          </div>
+          <div>
+            <div class="model-heading">
+              <label for="revision-model">Model</label>
+              <button type="button" class="text-button" :disabled="modelsLoading || !form.provider" @click="loadModels(true)">Refresh</button>
+            </div>
+            <select id="revision-model" v-model="form.model" required :disabled="modelsLoading || !models.length">
+              <option disabled value="">{{ modelsLoading ? 'Loading models…' : 'Choose model' }}</option>
+              <option v-for="model in models" :key="model.id" :value="model.id">{{ model.label }}</option>
+            </select>
+          </div>
+        </div>
+        <p class="muted field-help">Uses the current saved JD and your new instructions. Cloud providers receive this information and retrieved company excerpts. Failed updates keep the saved JD.</p>
+        <div class="actions">
+          <button :disabled="!form.prompt.trim() || !form.model || modelsLoading">{{ active || saving ? 'Updating JD…' : 'Regenerate JD' }}</button>
+          <span class="muted field-help">Your instructions remain here for further corrections.</span>
+        </div>
+      </fieldset>
+    </form>
   </div>
 </template>

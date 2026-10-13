@@ -7,9 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.modules.candidates.models import Candidate
-from app.modules.candidates.schemas import CandidateCreate, CandidateRead
+from app.modules.candidates.schemas import CandidateRead
 from app.modules.jobs.models import Job
-from app.modules.auth.models import User
 from app.modules.auth.dependencies import CurrentUser
 
 router = APIRouter(prefix="/candidates", tags=["Candidates"])
@@ -24,21 +23,51 @@ def list_candidates(user: CurrentUser, db: Database, job_id: UUID | None = None,
     return db.scalars(query.offset(offset).limit(limit)).all()
 
 
-@router.post("", response_model=CandidateRead, status_code=201)
-def create_candidate(payload: CandidateCreate, user: CurrentUser, db: Database):
-    if not db.scalar(select(Job.id).where(Job.id == payload.job_id, Job.owner_id == user.id)):
+@router.get("/directory")
+def candidate_directory(user: CurrentUser, db: Database, job_id: UUID | None = None, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100)):
+    from app.modules.interviews.models import Interview
+    from app.modules.applications.models import JobApplication, ApplicationCV
+    from app.modules.screening.service import current_matches, match_read, ranking
+    if user.role != "interviewer":
+        raise HTTPException(403, "Interviewer access required")
+    jobs = {job.id: job for job in db.scalars(select(Job).where(Job.owner_id == user.id))}
+    if job_id and job_id not in jobs:
         raise HTTPException(404, "Job not found")
-    values = payload.model_dump()
-    if payload.user_id:
-        account = db.get(User, payload.user_id)
-        if not account or account.role != "candidate":
-            raise HTTPException(422, "Choose a candidate account")
-        values.update(email=account.email, full_name=account.full_name)
-    candidate = Candidate(**values)
-    db.add(candidate)
-    db.commit()
-    db.refresh(candidate)
-    return candidate
+    candidates = db.scalars(select(Candidate).where(Candidate.job_id.in_(jobs)).order_by(Candidate.full_name, Candidate.id)).all()
+    groups, membership = {}, {}
+    for candidate in candidates:
+        key = str(candidate.user_id or candidate.id)
+        row = groups.setdefault(key, {"id": key, "full_name": candidate.full_name, "email": candidate.email, "job_ids": [], "applications": 0, "eligible_jobs": 0, "appointed": 0, "participated": 0, "score": None})
+        row["job_ids"].append(str(candidate.job_id))
+        membership[candidate.id] = row
+    applications = db.scalars(select(JobApplication).where(JobApplication.job_id.in_(jobs))).all()
+    by_cv = {}
+    for application in applications:
+        if application.candidate_id in membership:
+            membership[application.candidate_id]["applications"] += 1
+            by_cv[application.id] = membership[application.candidate_id]
+    for interview in db.scalars(select(Interview).where(Interview.job_id.in_(jobs))):
+        row = membership.get(interview.candidate_id)
+        if row:
+            row["appointed"] += 1
+            row["participated"] += int(interview.candidate_joined_at is not None)
+    cvs = db.scalars(select(ApplicationCV).where(ApplicationCV.job_id.in_(jobs))).all()
+    cv_rows = {cv.id: by_cv[cv.application_id] for cv in cvs if cv.application_id in by_cv}
+    eligible = {key: set() for key in groups}
+    for job in jobs.values():
+        for cv_id, (match, cv, search) in current_matches(db, job).items():
+            row = cv_rows.get(cv_id)
+            if row and match_read(match, cv, search, job)["eligible"]:
+                eligible[row["id"]].add(str(job.id))
+        if job_id == job.id:
+            for scored in ranking(db, job)["candidates"]:
+                row = cv_rows.get(scored["cv_id"])
+                if row and not scored["stale"]:
+                    row["score"] = scored["result"]["total_score"]
+    for row in groups.values():
+        row["eligible_jobs"] = len(eligible[row["id"]])
+    result = [row for row in groups.values() if not job_id or str(job_id) in row["job_ids"]]
+    return {"total": len(result), "candidates": result[offset:offset + limit]}
 
 
 @router.get("/{candidate_id}", response_model=CandidateRead)

@@ -27,6 +27,7 @@ from app.modules.screening.embeddings import Embeddings
 from app.modules.invitations.worker import InvitationWorker
 from app.integrations.mail import Mailer
 from app.modules.interviews.transcript_worker import TranscriptWorker
+from app.modules.post_interview.worker import AnalysisWorker
 
 class JobRemoved(Exception):
     pass
@@ -170,6 +171,7 @@ async def main():
                 Worker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
                 DocumentWorker(SessionLocal).run(stop),
                 TranscriptWorker(SessionLocal).run(stop),
+                AnalysisWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
                 IdentityRetentionWorker(SessionLocal).run(stop),
                 InvitationWorker(SessionLocal, Mailer(settings)).run(stop),
                 PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),

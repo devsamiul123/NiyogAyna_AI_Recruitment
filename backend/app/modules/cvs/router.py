@@ -11,7 +11,7 @@ from app.modules.applications.models import ApplicationCV
 from app.modules.applications.service import cv_path, cv_read
 from app.modules.cvs.models import CVExtractionBatch
 from app.modules.cvs.service import ACTIVE, batch_read, cancel_batch, queue_extraction
-from app.modules.cvs.synthetic import SyntheticRequest, generate, download_set
+from app.modules.cvs.synthetic import SyntheticRequest, DummyTranscriptRequest, generate, download_set
 from app.modules.cvs.storage import MAX_BATCH_BYTES, MAX_BATCH_FILES, MAX_JOB_FILES, TYPES, store_cv
 from app.modules.jobs.models import Job
 from app.modules.jobs.service import owned_job
@@ -195,3 +195,15 @@ def synthetic_download(job_id: UUID, set_id: UUID, user: CurrentUser, db: Databa
     owned_job(db, job_id, user.id)
     return Response(download_set(db, job_id, set_id), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="synthetic-cvs-{set_id}.zip"'})
+
+
+@router.get("/jobs/{job_id}/dummy-scored")
+def dummy_candidates(job_id: UUID, user: CurrentUser, db: Database):
+    from app.modules.cvs.synthetic import dummy_scored
+    return dummy_scored(db, owned_job(db, job_id, user.id))
+
+
+@router.post("/jobs/{job_id}/dummy-transcripts", status_code=201)
+def dummy_transcripts(job_id: UUID, payload: DummyTranscriptRequest, user: CurrentUser, db: Database):
+    from app.modules.cvs.synthetic import generate_transcripts
+    return generate_transcripts(db, owned_job(db, job_id, user.id), payload)

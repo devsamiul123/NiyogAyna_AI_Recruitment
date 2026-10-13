@@ -2,18 +2,25 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.modules.auth.dependencies import require_admin
 from app.workflows.graph import build_graph
 from app.workflows.job_description import build_job_graph
+from app.workflows.interview_analysis import build_analysis_graph
 
 router = APIRouter(prefix="/api/v1/admin/diagrams", tags=["Workflow diagrams"], dependencies=[Depends(require_admin)])
 REGISTRY = {
     "ai_request": ("AI request", build_graph),
     "job_description": ("Job description generation", build_job_graph),
     "job_revision": ("Job description revision", build_job_graph),
+    "interview_analysis": ("Post-interview analysis", build_analysis_graph),
 }
 
 
 def workflow_diagram(key):
     title, factory = REGISTRY[key]
-    graph = factory(None, None, None, None) if factory is build_job_graph else factory(None, None, None)
+    if factory is build_job_graph:
+        graph = factory(None, None, None, None)
+    elif factory is build_analysis_graph:
+        graph = factory(None)
+    else:
+        graph = factory(None, None, None)
     return {"id": key, "title": title, "mermaid": graph.get_graph().draw_mermaid()}
 
 

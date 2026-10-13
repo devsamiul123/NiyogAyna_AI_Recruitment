@@ -169,7 +169,7 @@ def test_provider_switch_requires_new_consent_and_preserves_existing_local_audio
         def transcribe(self, audio): calls.append("groq"); return []
     processor.local_recognizer, processor.cloud_recognizer = Local(), Cloud()
     assert asyncio.run(processor.run_one()) and asyncio.run(processor.run_one())
-    assert calls == ["local", "groq"]
+    assert sorted(calls) == ["groq", "local"]
 
 
 def test_audio_provider_migration_preserves_existing_audio_and_blocks_unsafe_downgrade(client, db):

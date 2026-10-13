@@ -1,9 +1,11 @@
 import io
+from datetime import datetime, timezone
 import json
 import random
+import secrets
 import re
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile
 from fastapi import HTTPException, UploadFile
@@ -32,6 +34,7 @@ class SyntheticRequest(BaseModel):
     notes: str = Field(default="", max_length=2000)
     email: str = Field(default="", max_length=320)
     sections: list[str] = Field(default=CATEGORIES, min_length=1, max_length=8)
+    create_accounts: bool = False
     seed: int = Field(default=42, ge=0, le=2147483647, strict=True)
 
     @field_validator("email")
@@ -164,6 +167,7 @@ def generate(db, job, user, settings):
     if count + settings.count > MAX_JOB_FILES:
         raise HTTPException(409, "This generation would exceed the 1,000 CV limit for this job")
     mix, rng, set_id, paths, files = distribution(settings), random.Random(settings.seed), uuid4(), [], []
+    credentials = []
     labels = [label for label, number in mix.items() for _ in range(number)]
     rng.shuffle(labels)
     scanned = set(rng.sample(range(settings.count), round(settings.count * settings.scanned_percent / 100)))
@@ -188,6 +192,25 @@ def generate(db, job, user, settings):
             paths.append(cv_path(values["id"], settings.file_type))
             cv = ApplicationCV(**values, job_id=job.id, import_hash=values["content_hash"], uploaded_by=user.id, source="synthetic",
                                synthetic_details={"set_id": str(set_id), "seed": settings.seed, "intended_match": label, "image_based": index in scanned, "job_version": job.current_version})
+            if settings.create_accounts:
+                from app.modules.auth.models import User
+                from app.modules.auth.security import hash_password
+                from app.modules.candidates.models import Candidate
+                from app.modules.applications.models import JobApplication
+                username = f"dummy-{set_id.hex}-{index + 1}@example.invalid"
+                password = secrets.token_urlsafe(16)
+                name = f"Dummy Applicant {index + 1:03d}"
+                account = User(email=username, full_name=name, role="candidate", password_hash=hash_password(password))
+                db.add(account)
+                db.flush()
+                candidate = Candidate(job_id=job.id, user_id=account.id, full_name=name, email=username)
+                db.add(candidate)
+                db.flush()
+                application = JobApplication(job_id=job.id, user_id=account.id, candidate_id=candidate.id, job_version=job.current_version, status="submitted", submitted_at=datetime.now(timezone.utc))
+                db.add(application)
+                db.flush()
+                cv.application_id = application.id
+                credentials.append({"cv_id": str(cv.id), "username": username, "password": password})
             db.add(cv)
             db.flush()
             files.append(cv_read(cv))
@@ -197,7 +220,7 @@ def generate(db, job, user, settings):
         for path in paths:
             path.unlink(missing_ok=True)
         raise
-    return {"set_id": set_id, "stored": len(files), "distribution": mix, "image_based": len(scanned), "files": files}
+    return {"set_id": set_id, "stored": len(files), "distribution": mix, "image_based": len(scanned), "files": files, "credentials": credentials}
 
 
 def download_set(db, job_id, set_id):
@@ -216,3 +239,51 @@ def download_set(db, job_id, set_id):
             manifest.append({"filename": cv.filename, **cv.synthetic_details})
         archive.writestr("test-manifest.json", json.dumps(manifest, indent=2))
     return output.getvalue()
+
+
+class DummyTranscriptRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cv_ids: list[UUID] = Field(min_length=1, max_length=50)
+    questions: int = Field(default=6, ge=2, le=12)
+
+
+def dummy_scored(db, job):
+    from app.modules.screening.service import ranking
+    return [row for row in ranking(db, job)["candidates"] if row["source"] == "synthetic" and not row["stale"]]
+
+
+def generate_transcripts(db, job, settings):
+    from datetime import datetime, timedelta, timezone
+    from app.modules.applications.models import JobApplication
+    from app.modules.interviews.models import Interview, InterviewAudioChunk
+    from app.modules.screening.analysis import scoring_sections
+    if len(set(settings.cv_ids)) != len(settings.cv_ids):
+        raise HTTPException(422, "Choose unique CVs")
+    eligible = {row["cv_id"]: row for row in dummy_scored(db, job)}
+    if any(cv_id not in eligible for cv_id in settings.cv_ids):
+        raise HTTPException(409, "Choose current scored dummy applications only")
+    rows = []
+    for cv_id in settings.cv_ids:
+        cv = db.get(ApplicationCV, cv_id)
+        application = db.get(JobApplication, cv.application_id) if cv.application_id else None
+        if not application:
+            raise HTTPException(409, "This dummy CV needs a linked candidate account; generate it with accounts enabled")
+        existing = db.scalar(select(Interview).where(Interview.cv_id == cv.id, Interview.synthetic.is_(True)))
+        if existing:
+            rows.append({"id": str(existing.id), "cv_id": str(cv.id), "existing": True})
+            continue
+        start = datetime.now(timezone.utc) - timedelta(minutes=settings.questions * 2)
+        interview = Interview(job_id=job.id, candidate_id=application.candidate_id, candidate_user_id=application.user_id, cv_id=cv.id, scheduled_at=start, started_at=start, ended_at=start + timedelta(minutes=settings.questions * 2), interviewer_joined_at=start, candidate_joined_at=start, status="completed", synthetic=True)
+        db.add(interview)
+        db.flush()
+        sections = scoring_sections(cv.sections or [], cv.screening_contact or {}, cv.profile)
+        fallback = "This fictional applicant has no additional job-related example in the generated CV."
+        for index in range(settings.questions):
+            section = sections[index % len(sections)] if sections else {"text": fallback}
+            question = f"For the {job.title} role, explain your experience related to example {index + 1}."
+            answer = "This is a fictional interview answer based on my test CV: " + section["text"][:1800]
+            for speaker, text, offset in [("interviewer", question, index * 120000), ("candidate", answer, index * 120000 + 15000)]:
+                db.add(InterviewAudioChunk(interview_id=interview.id, speaker=speaker, client_id=uuid4(), offset_ms=offset, duration_ms=10000, status="ready", result=[{"text": text, "start_ms": 0, "end_ms": 10000}], audio=None, transcription_provider="local"))
+        rows.append({"id": str(interview.id), "cv_id": str(cv.id), "existing": False})
+    db.commit()
+    return {"interviews": rows}

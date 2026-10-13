@@ -21,3 +21,5 @@ router.include_router(screening_router)
 
 from app.modules.invitations.router import router as invitations_router
 router.include_router(invitations_router)
+from app.modules.post_interview.router import router as post_interview_router
+router.include_router(post_interview_router)

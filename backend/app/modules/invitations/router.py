@@ -29,10 +29,7 @@ def list_invitations(
         "configured": configured(get_settings()),
         "invitations": [invitation_read(row) for row in rows],
         "total": db.scalar(select(func.count()).select_from(InterviewInvitation).where(InterviewInvitation.job_id == job.id)),
-        "reserved_cv_ids": list(db.scalars(select(InterviewInvitation.cv_id).where(
-            InterviewInvitation.job_id == job.id, InterviewInvitation.job_version == job.current_version,
-            (InterviewInvitation.status != "cancelled") | (InterviewInvitation.attempts >= 3)
-        ))),
+        "reserved_cv_ids": [],
     }
 
 
@@ -67,7 +64,7 @@ def retry(job_id: UUID, invitation_id: UUID, user: CurrentUser, db: Database):
     if record.status != "failed" or record.attempts >= 3:
         raise HTTPException(409, "Only failed invitations with fewer than three attempts can retry")
     if not valid_delivery(db, job, record):
-        raise HTTPException(409, "Job, candidate contact or interview time changed; this invitation cannot retry")
+        raise HTTPException(409, "Job, candidate contact, session or interview time changed; this invitation cannot retry")
     ensure_capacity(db, 1)
     record.status, record.error_message = "queued", None
     db.commit()

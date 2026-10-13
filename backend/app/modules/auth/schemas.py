@@ -1,10 +1,12 @@
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, StringConstraints, field_validator
+
+DummyUsername = Annotated[str, StringConstraints(pattern=r"^dummy-[0-9a-f]{32}-[0-9]+@example\.invalid$")]
 
 class Login(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    email: EmailStr = Field(max_length=254)
+    email: EmailStr | DummyUsername = Field(max_length=254)
     password: SecretStr = Field(min_length=1, max_length=128)
 
     @field_validator("email", mode="before")
@@ -13,6 +15,7 @@ class Login(BaseModel):
         return value.strip().lower() if isinstance(value, str) else value
 
 class Registration(Login):
+    email: EmailStr = Field(max_length=254)
     full_name: str = Field(min_length=1, max_length=200)
     password: SecretStr = Field(min_length=12, max_length=128)
 
@@ -44,6 +47,6 @@ class AccountDelete(BaseModel):
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
-    email: EmailStr
+    email: str = Field(max_length=254)
     full_name: str
     role: Literal["admin", "interviewer", "candidate"]

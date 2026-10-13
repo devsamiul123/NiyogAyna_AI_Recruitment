@@ -4,6 +4,7 @@ import JobsPage from '../features/jobs/JobsPage.vue'
 import CandidatesPage from '../features/candidates/CandidatesPage.vue'
 import InterviewSessionsPage from '../features/interviews/InterviewSessionsPage.vue'
 import InterviewRoomPage from '../features/interviews/InterviewRoomPage.vue'
+import PostInterviewPage from '../features/post_interview/PostInterviewPage.vue'
 import LoginPage from '../features/auth/LoginPage.vue'
 import CandidateHomePage from '../features/auth/CandidateHomePage.vue'
 import RegistrationPage from '../features/auth/RegistrationPage.vue'
@@ -42,13 +43,17 @@ const router = createRouter({
     { path: '/jobs/:jobId/weights', component: JobsPage, meta: { interviewer: true, jobView: 'weights' } },
     { path: '/jobs/:jobId/publish', component: PublishingPage, meta: { interviewer: true } },
     { path: '/jobs/:jobId', component: JobsPage, meta: { interviewer: true } },
-    { path: '/synthetic-cvs', component: SyntheticCVPage, meta: { interviewer: true } },
+    { path: '/synthetic-cvs', redirect: '/cv-library' },
+    { path: '/dummy-job-apply', redirect: '/cv-library' },
+    { path: '/cv-library/:jobId/dummy-applications', component: SyntheticCVPage, props: true, meta: { interviewer: true } },
     { path: '/scoring', component: ScoringPage, meta: { interviewer: true } },
     { path: '/scoring/:jobId', component: ScoringPage, meta: { interviewer: true } },
     { path: '/cv-library', component: CVLibraryPage, meta: { interviewer: true } },
     { path: '/cv-library/:jobId', component: CVLibraryPage, meta: { interviewer: true } },
     { path: '/candidates', component: CandidatesPage, meta: { interviewer: true } },
     { path: '/interviews', component: InterviewSessionsPage, meta: { interviewer: true } },
+    { path: '/interview-analysis', component: PostInterviewPage, meta: { interviewer: true } },
+    { path: '/interview-analysis/:interviewId', component: PostInterviewPage, meta: { interviewer: true } },
     { path: '/interviews/:sessionId', component: InterviewRoomPage, meta: { interviewer: true } },
     { path: '/candidate/interviews', component: InterviewSessionsPage, meta: { candidate: true } },
     { path: '/candidate/interviews/:sessionId', component: InterviewRoomPage, meta: { candidate: true } },

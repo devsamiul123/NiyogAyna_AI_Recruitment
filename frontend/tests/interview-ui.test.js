@@ -14,13 +14,14 @@ async function compile(path) {
     const name = match[1]
     let target
     if (name === 'vue-router') target = 'data:text/javascript,' + encodeURIComponent('export const useRoute = () => ({ params: { sessionId: "room" } })')
-    else if (name.includes('/composables/')) {
+    else if (name.includes('/composables/') && !name.includes('useInvitations')) {
       const functionName = /use\w+/.exec(name)[0]
       target = 'data:text/javascript,' + encodeURIComponent(`export const ${functionName} = () => globalThis.interviewTestMocks.${functionName}`)
     } else if (name.endsWith('.vue')) {
       const component = await compile(name.slice(2))
-      globalThis.InterviewTestIdentityPanel = component
-      target = 'data:text/javascript,export default globalThis.InterviewTestIdentityPanel'
+      globalThis.InterviewTestComponents ||= {}
+      globalThis.InterviewTestComponents[name] = component
+      target = 'data:text/javascript,' + encodeURIComponent('export default globalThis.InterviewTestComponents[' + JSON.stringify(name) + ']')
     } else target = name.startsWith('.') ? new URL(name, url).href : import.meta.resolve(name)
     code = code.replace(match[0], 'from ' + JSON.stringify(target))
   }
@@ -29,6 +30,7 @@ async function compile(path) {
 const Sessions = await compile('InterviewSessionsPage.vue')
 const Room = await compile('InterviewRoomPage.vue')
 const Identity = await compile('IdentityPanel.vue')
+const SessionList = await compile('InterviewSessionList.vue')
 function element(type, text = '') {
   const el = { type, text, props: {}, style: {}, children: [], parent: null, value: '', listeners: {}, tagName: type.toUpperCase(),
     getRootNode: () => globalThis.document, play: async () => {},
@@ -62,13 +64,14 @@ async function change(el, value) {
   await flush()
 }
 
-test('scheduling automatically looks up the candidate CV and submits without a manual CV choice', async () => {
+test('one scheduling form creates a session without email or a manual CV choice', async () => {
   globalThis.interviewTestMocks = { useAuth: { user: ref({ role: 'interviewer' }) } }
   const original = globalThis.fetch
   const calls = []
   globalThis.fetch = async (url, options) => {
     calls.push({ url, options })
-    const value = url.includes('/candidate-cv/') ? { cv_id: 'cv', filename: 'linked.pdf' }
+    const value = url.includes('/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
+      : url.includes('/ranking') ? { candidates: [], cohort: null }
       : url.includes('/candidates') ? [{ id: 'candidate', job_id: 'job', full_name: 'Alex', user_id: 'account' }]
       : url.includes('/jobs') ? [{ id: 'job', title: 'Engineer' }] : []
     return new Response(JSON.stringify(value), { status: 200 })
@@ -76,18 +79,24 @@ test('scheduling automatically looks up the candidate CV and submits without a m
   const ui = mount(Sessions)
   try {
     await flush()
-    await change(ui.find((el) => el.props.id === 'session-job'), 'job')
-    await change(ui.find((el) => el.props.id === 'session-candidate'), 'candidate')
-    assert.equal(ui.find((el) => el.props.id === 'session-cv'), undefined)
-    assert(content(ui.root).includes('CV linked automatically: linked.pdf'))
-    const date = ui.find((el) => el.props.type === 'datetime-local')
+    await change(ui.find(el => el.props.id === 'session-job'), 'job')
+    await flush()
+    ui.find(el => el.props['aria-label'] === 'Send invitation email').props['onUpdate:modelValue'](false)
+    await flush()
+    await ui.find(el => el.type === 'button' && content(el).trim() === 'Select first 50').props.onClick()
+    await flush()
+    assert.equal(ui.find(el => el.props.id === 'session-cv'), undefined)
+    const date = ui.find(el => el.props.type === 'datetime-local')
     date.value = '2030-01-01T10:00'
     for (const fn of date.listeners.input || []) await fn({ target: date })
-    await ui.find((el) => el.type === 'form').props.onSubmit({ preventDefault() {} })
-    const sent = calls.find((call) => call.options.method === 'POST')
+    await flush()
+    await ui.find(el => el.type === 'form').props.onSubmit({ preventDefault() {} })
+    const sent = calls.find(call => call.options.method === 'POST')
     const payload = JSON.parse(sent.options.body)
-    assert.equal(payload.candidate_id, 'candidate')
+    assert.equal(sent.url, '/api/v1/interview-sessions/bulk')
+    assert.deepEqual(payload.candidate_ids, ['candidate'])
     assert.equal('cv_id' in payload, false)
+    assert.equal(calls.some(call => call.options.method === 'POST' && call.url.includes('/invitations/')), false)
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
@@ -128,4 +137,131 @@ test('a candidate can withdraw the stored face reference after the interview end
     assert.equal(withdrawn, 1)
     assert.equal(ui.find((el) => el.type === 'button' && content(el) === 'Check now'), undefined)
   } finally { ui.stop() }
+})
+
+
+test('bulk scheduling shares the selected job, candidate list and staggered start input', async () => {
+  globalThis.interviewTestMocks = { useAuth: { user: ref({ role: 'interviewer' }) } }
+  const original = globalThis.fetch, actions = []
+  globalThis.fetch = async (url, options) => {
+    if (options.method === 'POST') { actions.push({ url, body: JSON.parse(options.body) }); return new Response('[]') }
+    const value = url.includes('/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
+      : url.includes('/ranking') ? { candidates: [] }
+      : url.includes('/candidates') ? [{ id: 'one', job_id: 'job', full_name: 'Alex' }, { id: 'two', job_id: 'job', full_name: 'Robin' }]
+      : url.includes('/jobs') ? [{ id: 'job', title: 'Engineer' }] : []
+    return new Response(JSON.stringify(value))
+  }
+  const ui = mount(Sessions)
+  try {
+    await flush()
+    await change(ui.find(el => el.props.id === 'session-job'), 'job')
+    await flush()
+    ui.find(el => el.props['aria-label'] === 'Send invitation email').props['onUpdate:modelValue'](false)
+    await flush()
+    await ui.find(el => el.type === 'button' && content(el).trim() === 'Select first 50').props.onClick()
+    await flush()
+    const date = ui.find(el => el.props.type === 'datetime-local')
+    date.value = '2030-01-01T10:00'
+    for (const fn of date.listeners.input || []) await fn({ target: date })
+    await flush()
+    const interval = ui.find(el => el.props.type === 'number')
+    interval.props['onUpdate:modelValue'](45)
+    await flush()
+    assert(content(ui.root).includes('2 interviews to schedule'))
+    await ui.find(el => el.type === 'form').props.onSubmit({ preventDefault() {} })
+    assert.equal(actions[0].url, '/api/v1/interview-sessions/bulk')
+    assert.deepEqual(actions[0].body.candidate_ids, ['one', 'two'])
+    assert.equal(actions[0].body.interval_minutes, 45)
+  } finally { ui.stop(); globalThis.fetch = original }
+})
+
+
+test('schedule and email share one job/time form and refresh saved rooms plus linked delivery history', async () => {
+  globalThis.interviewTestMocks = { useAuth: { user: ref({ role: 'interviewer' }) } }
+  const original = globalThis.fetch, actions = []
+  let saved = false
+  const candidate = { id: 'score', cv_id: 'cv', filename: 'alex.pdf', contact: { name: 'Alex', email: 'alex@example.com' } }
+  const session = { id: 'room', job_id: 'job', candidate_id: 'candidate', candidate_name: 'Alex', job_title: 'Engineer', scheduled_at: '2030-01-01T10:00:00Z', status: 'scheduled', candidate_account_linked: true }
+  globalThis.fetch = async (url, options) => {
+    if (options.method === 'POST') { actions.push({ url, body: JSON.parse(options.body) }); saved = true; return new Response('[]') }
+    const value = url.includes('/invitations/') ? { configured: true, invitations: saved ? [{ id: 'invitation', interview_id: 'room', candidate_name: 'Alex', recipient: 'alex@example.com', scheduled_at: session.scheduled_at, meeting_url: 'http://localhost:8080/candidate/interviews', status: 'queued', attempts: 0, job_version: 1 }] : [], total: saved ? 1 : 0, reserved_cv_ids: saved ? ['cv'] : [] }
+      : url.includes('/ranking') ? { candidates: [candidate], cohort: null }
+      : url.includes('/candidates') ? []
+      : url.includes('/jobs') ? [{ id: 'job', title: 'Engineer', current_version: 1, approved_version: 1 }]
+      : saved ? [session] : []
+    return new Response(JSON.stringify(value))
+  }
+  const ui = mount(Sessions)
+  try {
+    await flush()
+    await change(ui.find(el => el.props.id === 'session-job'), 'job')
+    await flush()
+    await ui.find(el => el.type === 'input' && el.props.type === 'checkbox' && el.props.onChange).props.onChange()
+    await flush()
+    const date = ui.find(el => el.props.type === 'datetime-local')
+    date.value = '2030-01-01T10:00'
+    for (const fn of date.listeners.input || []) await fn({ target: date })
+    await flush()
+    ui.find(el => el.props['aria-label'] === 'Confirm interview details').props['onUpdate:modelValue'](true)
+    await flush()
+    assert.equal(descendants(ui.root).filter(el => el.props.id === 'session-job').length, 1)
+    assert.equal(descendants(ui.root).filter(el => el.props.type === 'datetime-local').length, 1)
+    await ui.find(el => el.type === 'form' && el.props.class === 'stack interview-plan-form').props.onSubmit({ preventDefault() {} })
+    await flush(); await flush()
+    assert.equal(actions.length, 1)
+    assert.equal(actions[0].url, '/api/v1/invitations/jobs/job')
+    assert.deepEqual(actions[0].body.score_ids, ['score'])
+    assert.equal(actions[0].body.interval_minutes, 30)
+    assert(content(ui.root).includes('Sessions saved and invitations queued'))
+    assert(content(ui.root).includes('Your sessions') && content(ui.root).includes('Delivery history'))
+    assert(ui.find(el => el.type === 'a' && content(el) === 'Join room' && el.props.href === '/interviews/room'))
+    assert(ui.find(el => el.type === 'a' && content(el) === 'Open session' && el.props.href === '/interviews/room'))
+  } finally { ui.stop(); globalThis.fetch = original }
+})
+
+test('candidate interview view never loads private ranking or delivery history', async () => {
+  globalThis.interviewTestMocks = { useAuth: { user: ref({ role: 'candidate' }) } }
+  const original = globalThis.fetch, calls = []
+  globalThis.fetch = async url => { calls.push(url); return new Response('[]') }
+  const ui = mount(Sessions)
+  try {
+    await flush()
+    assert(calls.every(url => url.includes('/interview-sessions?')))
+    assert(!content(ui.root).includes('Delivery history') && !content(ui.root).includes('Schedule & invite'))
+  } finally { ui.stop(); globalThis.fetch = original }
+})
+
+
+test('session list follows its job, searches candidate names, and confirms deletion before requesting it', async () => {
+  const original = globalThis.fetch, calls = []
+  let deleted = 0
+  const sessions = [
+    { id: 'one', job_id: 'job', candidate_name: 'Alex', job_title: 'Engineer', status: 'scheduled', scheduled_at: '2030-01-01T10:00:00Z' },
+    { id: 'two', job_id: 'job', candidate_name: 'Robin', job_title: 'Engineer', status: 'completed', scheduled_at: '2030-01-01T10:30:00Z' },
+    { id: 'other', job_id: 'other-job', candidate_name: 'Alex', job_title: 'Designer', status: 'scheduled', scheduled_at: '2030-01-02T10:00:00Z' },
+  ]
+  globalThis.fetch = async (url, options) => { calls.push({ url, method: options.method }); return new Response(null, { status: 204 }) }
+  const ui = mount(SessionList, { sessions, jobId: 'job', role: 'interviewer', onDeleted: () => { deleted++ } })
+  let guest
+  try {
+    assert.equal(ui.find(el => el.props.id === 'sessions-candidate-filter'), undefined)
+    assert(!content(ui.root).includes('Designer'))
+    ui.find(el => el.props.id === 'sessions-candidate-search').props['onUpdate:modelValue'](' alex ')
+    await flush()
+    assert(!content(ui.root).includes('Robin'))
+    await ui.find(el => el.props['aria-label'] === 'Delete interview session for Alex').props.onClick()
+    await flush()
+    assert.equal(calls.length, 0)
+    assert(ui.find(el => el.props.role === 'alertdialog'))
+    await ui.find(el => el.type === 'button' && content(el).trim() === 'Cancel').props.onClick()
+    await flush()
+    assert.equal(calls.length, 0)
+    await ui.find(el => el.props['aria-label'] === 'Delete interview session for Alex').props.onClick()
+    await flush()
+    await ui.find(el => el.type === 'button' && content(el).trim() === 'Delete session and data').props.onClick()
+    assert.deepEqual(calls, [{ url: '/api/v1/interview-sessions/one', method: 'DELETE' }])
+    assert.equal(deleted, 1)
+    guest = mount(SessionList, { sessions, jobId: 'job', role: 'candidate' })
+    assert.equal(guest.find(el => el.props['aria-label']?.startsWith('Delete interview session')), undefined)
+  } finally { guest?.stop(); ui.stop(); globalThis.fetch = original }
 })

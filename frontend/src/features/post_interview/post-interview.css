@@ -1,0 +1,224 @@
+.post-interview-page {
+  max-width: 1240px;
+  margin: 0 auto;
+}
+.post-interview-page .panel {
+  margin-bottom: 20px;
+}
+.analysis-eyebrow {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.analysis-heading,
+.analysis-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.analysis-heading {
+  margin: 24px 0;
+}
+.analysis-heading h2,
+.analysis-row h2 {
+  margin: 0;
+}
+.analysis-row p {
+  margin: 6px 0;
+}
+.interview-picker select {
+  max-width: 680px;
+}
+.analysis-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px 0 16px;
+}
+.analysis-tabs button {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+.analysis-tabs button.selected {
+  background: #0f172a;
+  color: white;
+  border-color: #0f172a;
+}
+.analysis-settings {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 0.7fr 0.6fr;
+  gap: 16px;
+  margin: 20px 0;
+}
+.analysis-settings label {
+  margin-top: 0;
+}
+.analysis-progress {
+  border-top: 1px solid #e2e8f0;
+  margin-top: 24px;
+  padding-top: 20px;
+}
+.post-interview-page progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #0d9488;
+  margin: 12px 0;
+}
+.analysis-stepper {
+  display: flex;
+  padding: 0;
+  gap: 20px;
+  list-style: none;
+  font-size: 12px;
+  color: #94a3b8;
+}
+.analysis-stepper .reached {
+  color: #0f766e;
+  font-weight: 600;
+}
+.coverage-grid,
+.rating-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.coverage-item,
+.rating-item {
+  padding: 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+.coverage-item.unexplored {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+.rating-item h3 {
+  margin: 0;
+  text-transform: capitalize;
+  font-size: 14px;
+}
+.answer-block {
+  background: #f8fafc;
+  border-radius: 10px;
+  padding: 20px;
+  margin: 20px 0;
+}
+.follow-up {
+  border-left: 3px solid #cbd5e1;
+  padding: 12px 16px;
+  margin: 12px 0;
+}
+.rating-grid {
+  margin-top: 20px;
+}
+.evidence-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0;
+}
+.evidence-detail {
+  padding: 16px;
+  border-radius: 8px;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.evidence-detail blockquote {
+  margin: 14px 0;
+  padding-left: 12px;
+  border-left: 3px solid #0d9488;
+}
+.review-editor {
+  max-height: 680px;
+  overflow: auto;
+  margin-top: 20px;
+}
+.review-row {
+  border-top: 1px solid #e2e8f0;
+  padding: 16px 0;
+}
+.review-row select {
+  max-width: 240px;
+  margin-bottom: 8px;
+}
+.post-interview-page p {
+  white-space: pre-wrap;
+}
+.interview-score-summary {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.score-orbit {
+  width: 150px;
+  height: 150px;
+  flex: 0 0 150px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.score-orbit > div {
+  width: 126px;
+  height: 126px;
+  border-radius: 50%;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.score-orbit strong {
+  font-size: 36px;
+  color: #0f172a;
+}
+.score-orbit small {
+  color: #64748b;
+}
+.balance-bar {
+  height: 18px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0d9488;
+}
+.balance-bar span {
+  height: 100%;
+  display: block;
+  background: #475569;
+}
+.claim-contradiction {
+  background: #ffedd5;
+  color: #9a3412;
+}
+.claim-unsupported {
+  background: #fef3c7;
+  color: #92400e;
+}
+.claim-supported {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+@media (max-width: 800px) {
+  .interview-score-summary {
+    flex-wrap: wrap;
+  }
+  .analysis-settings,
+  .coverage-grid,
+  .rating-grid {
+    grid-template-columns: 1fr;
+  }
+  .analysis-heading,
+  .analysis-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .analysis-stepper {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}

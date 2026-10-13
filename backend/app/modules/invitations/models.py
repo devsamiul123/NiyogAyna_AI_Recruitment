@@ -7,10 +7,11 @@ from app.db.base import Base, Record
 
 class InterviewInvitation(Record, Base):
     __tablename__ = "interview_invitations"
-    __table_args__ = (UniqueConstraint("cv_id", "job_version"),)
+    __table_args__ = (UniqueConstraint("interview_id"),)
     job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     cv_id: Mapped[UUID] = mapped_column(ForeignKey("application_cvs.id", ondelete="CASCADE"), index=True)
     score_id: Mapped[UUID] = mapped_column(ForeignKey("cv_scoring_items.id", ondelete="CASCADE"))
+    interview_id: Mapped[UUID | None] = mapped_column(ForeignKey("interviews.id", ondelete="CASCADE"), index=True)
     job_version: Mapped[int] = mapped_column(Integer)
     cv_revision: Mapped[int] = mapped_column(Integer)
     recipient: Mapped[str] = mapped_column(String(320))

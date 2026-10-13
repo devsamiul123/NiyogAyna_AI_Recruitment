@@ -83,6 +83,18 @@ async def notify(socket, value):
         pass
 
 
+async def close_session_connections(session_id):
+    for key, ticket in list(signal_tickets.items()):
+        if ticket["session_id"] == session_id:
+            signal_tickets.pop(key, None)
+    room = rooms.pop(session_id, {})
+    for socket in room.values():
+        try:
+            await asyncio.wait_for(socket.close(1008, reason="Interview session deleted"), timeout=3)
+        except (RuntimeError, WebSocketDisconnect, asyncio.TimeoutError, OSError):
+            pass
+
+
 @router.websocket("/{session_id}/signal")
 async def signal_socket(socket: WebSocket, session_id: UUID, db: Database):
     role = None

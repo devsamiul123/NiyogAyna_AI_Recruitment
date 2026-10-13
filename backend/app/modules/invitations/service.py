@@ -1,8 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from app.integrations.mail import mailbox
-from app.modules.applications.models import ApplicationCV
+from app.modules.applications.models import ApplicationCV, JobApplication
+from app.modules.candidates.models import Candidate
+from app.modules.interviews.models import Interview
 from app.modules.invitations.models import InterviewInvitation
 from app.modules.screening.models import ScoringBatch, ScoringItem
 from app.modules.screening.service import approved_job, ranking
@@ -32,7 +34,7 @@ def selected_candidate(db, job, score_id):
 
 def invitation_read(record):
     return {
-        "id": record.id, "cv_id": record.cv_id, "score_id": record.score_id,
+        "id": record.id, "cv_id": record.cv_id, "score_id": record.score_id, "interview_id": record.interview_id,
         "job_version": record.job_version, "recipient": record.recipient,
         "candidate_name": record.candidate_name, "scheduled_at": utc(record.scheduled_at),
         "meeting_url": record.meeting_url, "message": record.message,
@@ -50,6 +52,47 @@ def ensure_capacity(db, count):
         raise HTTPException(409, "Invitation queue is full; wait for pending mail")
 
 
+def schedule_invited_candidate(db, job, item, contact, email, scheduled_at):
+    cv = db.get(ApplicationCV, item.cv_id)
+    application = db.get(JobApplication, cv.application_id) if cv.application_id else None
+    candidate = db.get(Candidate, application.candidate_id) if application and application.candidate_id else None
+    if not candidate:
+        earlier = db.scalar(select(Interview).where(Interview.job_id == job.id, Interview.cv_id == cv.id)
+                            .order_by(Interview.created_at.desc(), Interview.id.desc()).limit(1))
+        if earlier:
+            candidate = db.get(Candidate, earlier.candidate_id)
+    if not candidate:
+        candidate = Candidate(job_id=job.id, full_name=(contact.get("name") or cv.filename)[:200], email=email)
+        db.add(candidate)
+        db.flush()
+    if candidate.job_id != job.id:
+        raise HTTPException(409, "The scored CV application belongs to another job")
+    account_id = application.user_id if application else candidate.user_id
+    if application and candidate.user_id not in {None, application.user_id}:
+        raise HTTPException(409, "The CV application and candidate account links disagree")
+    appointments = db.scalars(select(Interview).where(
+        Interview.job_id == job.id, Interview.candidate_id == candidate.id,
+        Interview.scheduled_at == scheduled_at
+    ).with_for_update()).all()
+    if len(appointments) > 1:
+        raise HTTPException(409, "Multiple sessions already exist at this appointment time; choose another time")
+    record = appointments[0] if appointments else None
+    if record:
+        if record.status != "scheduled" or record.cv_id not in {None, cv.id}:
+            raise HTTPException(409, "The candidate already has another interview at this exact appointment time")
+        record.cv_id = cv.id
+        if account_id:
+            if record.candidate_user_id not in {None, account_id}:
+                raise HTTPException(409, "The existing session belongs to another candidate account")
+            record.candidate_user_id = account_id
+    else:
+        record = Interview(job_id=job.id, candidate_id=candidate.id, candidate_user_id=account_id,
+                           cv_id=cv.id, scheduled_at=scheduled_at)
+        db.add(record)
+    db.flush()
+    return record
+
+
 def queue_invitations(db, job, payload):
     approved_job(job)
     if not payload.contacts_reviewed:
@@ -58,18 +101,32 @@ def queue_invitations(db, job, payload):
         raise HTTPException(422, "Select each scored candidate once")
     ensure_capacity(db, len(payload.score_ids))
     records = []
+    selected = []
     for score_id in payload.score_ids:
         candidate, item, email = selected_candidate(db, job, score_id)
+        selected.append((candidate, item, email))
+    candidate_ids = set()
+    for index, (candidate, item, email) in enumerate(selected):
+        scheduled_at = payload.scheduled_at + timedelta(minutes=index * payload.interval_minutes)
+        session = schedule_invited_candidate(db, job, item, candidate["contact"], email, scheduled_at)
+        if session.candidate_id in candidate_ids:
+            raise HTTPException(409, "Select only one scored CV per candidate for this interview batch")
+        candidate_ids.add(session.candidate_id)
         existing = db.scalar(select(InterviewInvitation).where(
-            InterviewInvitation.cv_id == item.cv_id, InterviewInvitation.job_version == job.current_version
+            InterviewInvitation.interview_id == session.id
         ).with_for_update())
+        if not existing:
+            existing = db.scalar(select(InterviewInvitation).where(
+                InterviewInvitation.interview_id.is_(None), InterviewInvitation.cv_id == item.cv_id,
+                InterviewInvitation.job_version == job.current_version, InterviewInvitation.scheduled_at == scheduled_at
+            ).with_for_update())
         if existing and (existing.status != "cancelled" or existing.attempts >= 3):
-            raise HTTPException(409, "A selected candidate already has an invitation for this job version")
+            raise HTTPException(409, "This appointment already has an invitation; use delivery history for email retries")
         values = {
             "job_id": job.id, "cv_id": item.cv_id, "score_id": item.id, "job_version": job.current_version,
             "cv_revision": item.cv_revision, "recipient": email,
             "candidate_name": (candidate["contact"].get("name") or "")[:200], "job_title": job.title,
-            "scheduled_at": payload.scheduled_at, "meeting_url": payload.meeting_url, "message": payload.message,
+            "scheduled_at": scheduled_at, "interview_id": session.id, "meeting_url": payload.meeting_url, "message": payload.message,
             "status": "queued", "error_message": None,
         }
         if existing:
@@ -88,6 +145,9 @@ def valid_delivery(db, job, record):
         job.approved_version != job.current_version or job.current_version != record.job_version
         or utc(record.scheduled_at) <= datetime.now(timezone.utc)
     ):
+        return False
+    session = db.scalar(select(Interview).where(Interview.id == record.interview_id).with_for_update()) if record.interview_id else None
+    if not session or session.job_id != job.id or session.cv_id != record.cv_id or session.status != "scheduled" or utc(session.scheduled_at) != utc(record.scheduled_at):
         return False
     cv = db.scalar(select(ApplicationCV).where(ApplicationCV.id == record.cv_id).with_for_update())
     if not cv or cv.screening_revision != record.cv_revision:

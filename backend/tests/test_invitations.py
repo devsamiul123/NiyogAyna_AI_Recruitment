@@ -5,12 +5,16 @@ from uuid import UUID
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import sessionmaker
 from app.core.config import Settings, get_settings
 from app.integrations.mail import Mailer, MailError, invitation_message
 from app.modules.applications.models import ApplicationCV
 from app.modules.invitations.models import InterviewInvitation
+from app.modules.interviews.models import Interview
+from app.modules.candidates.models import Candidate
+from app.modules.applications.models import JobApplication
+from app.modules.auth.models import User
 from app.modules.invitations.worker import InvitationWorker
 from test_auth import login
 from test_screening import setup_job, search, score_payload, drain, worker, scoring_provider
@@ -66,10 +70,11 @@ def processor(db, mailer):
 def test_selected_invitations_persist_send_individually_and_prevent_duplicates(client, db, ranked, meeting_url):
     job_id, ids, rows = ranked
     path = f"/api/v1/invitations/jobs/{job_id}"
-    response = client.post(path, json=payload(rows, meeting_url=meeting_url))
+    values = payload(rows, meeting_url=meeting_url)
+    response = client.post(path, json=values)
     assert response.status_code == 202, response.text
     assert all(row["status"] == "queued" and row["meeting_url"] == meeting_url for row in response.json())
-    assert client.post(path, json=payload(rows)).status_code == 409
+    assert client.post(path, json=values).status_code == 409
     assert client.get(path).json()["total"] == 2
     login(client, "candidate")
     mailer = FakeMailer()
@@ -99,6 +104,7 @@ def test_invitation_input_rejections_are_atomic(client, db, ranked, change):
     job_id, ids, rows = ranked
     assert client.post(f"/api/v1/invitations/jobs/{job_id}", json=payload(rows, **change)).status_code == 422
     assert db.scalar(select(func.count()).select_from(InterviewInvitation)) == 0
+    assert db.scalar(select(func.count()).select_from(Interview)) == 0
 
 
 def test_missing_contact_and_stale_score_reject_entire_selection(client, db, ranked):
@@ -233,3 +239,202 @@ def test_migration_matches_orm_and_blocks_loss_of_invitations(client, db, ranked
         assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
     with pytest.raises(RuntimeError, match="invitations exist"):
         command.downgrade(Config("alembic.ini"), "0015_semantic_screening")
+
+
+def test_default_meeting_link_is_saved_and_used_in_delivery(client, db, ranked):
+    job_id, ids, rows = ranked
+    values = payload(rows)
+    del values["meeting_url"]
+    response = client.post(f"/api/v1/invitations/jobs/{job_id}", json=values)
+    assert response.status_code == 202, response.text
+    expected = "http://localhost:8080/candidate/interviews"
+    assert all(row["meeting_url"] == expected for row in response.json())
+    mailer = FakeMailer()
+    asyncio.run(drain(processor(db, mailer)))
+    assert len(mailer.sent) == len(rows)
+    assert all(state["meeting_url"] == expected for state in mailer.sent)
+
+
+def test_inviting_creates_staggered_sessions_with_exact_cv_and_delivery_links(client, db, ranked):
+    job_id, ids, rows = ranked
+    response = client.post(f"/api/v1/invitations/jobs/{job_id}", json=payload(rows, interval_minutes=45))
+    assert response.status_code == 202, response.text
+    records = response.json()
+    sessions = [db.get(Interview, UUID(row["interview_id"])) for row in records]
+    assert len(set(row.id for row in sessions)) == len(rows)
+    assert (sessions[1].scheduled_at - sessions[0].scheduled_at).total_seconds() == 2700
+    for invitation, session in zip(records, sessions):
+        assert str(session.cv_id) == invitation["cv_id"] and session.status == "scheduled"
+        assert session.scheduled_at.isoformat() in invitation["scheduled_at"]
+    history = client.get(f"/api/v1/invitations/jobs/{job_id}").json()
+    assert {row["interview_id"] for row in history["invitations"]} == {row["interview_id"] for row in records}
+    assert len(client.get("/api/v1/interview-sessions").json()) == len(rows)
+
+
+def link_scored_application(db, job_id, row):
+    account = db.scalar(select(User).where(User.role == "candidate"))
+    candidate = Candidate(job_id=UUID(job_id), user_id=account.id, full_name=account.full_name, email=account.email)
+    db.add(candidate)
+    db.flush()
+    application = JobApplication(job_id=UUID(job_id), user_id=account.id, candidate_id=candidate.id, job_version=1, status="submitted")
+    db.add(application)
+    db.flush()
+    db.get(ApplicationCV, UUID(row["cv_id"])).application_id = application.id
+    db.commit()
+    return candidate
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_explicit_application_identity_is_used_and_existing_appointment_reused(client, db, ranked, legacy):
+    job_id, ids, rows = ranked
+    candidate = link_scored_application(db, job_id, rows[0])
+    if legacy:
+        candidate.user_id = None
+        db.commit()
+    values = payload(rows[:1])
+    response = client.post("/api/v1/interview-sessions/bulk", json={
+        "job_id": job_id, "candidate_ids": [str(candidate.id)], "scheduled_at": values["scheduled_at"],
+    })
+    assert response.status_code == 201, response.text
+    identifier = response.json()[0]["id"]
+    result = client.post(f"/api/v1/invitations/jobs/{job_id}", json=values)
+    assert result.status_code == 202, result.text
+    assert result.json()[0]["interview_id"] == identifier
+    assert db.scalar(select(func.count()).select_from(Interview)) == 1
+    login(client, "candidate")
+    sessions = client.get("/api/v1/interview-sessions").json()
+    assert len(sessions) == 1 and sessions[0]["id"] == identifier
+    assert client.post(f"/api/v1/interview-sessions/{identifier}/join").status_code == 200
+
+
+def test_same_time_in_progress_appointment_rejects_entire_invitation_batch(client, db, ranked):
+    job_id, ids, rows = ranked
+    candidate = link_scored_application(db, job_id, rows[1])
+    values = payload(rows)
+    earlier = datetime.fromisoformat(values["scheduled_at"]) + timedelta(minutes=30)
+    assert client.post("/api/v1/interview-sessions/bulk", json={
+        "job_id": job_id, "candidate_ids": [str(candidate.id)], "scheduled_at": earlier.isoformat(),
+    }).status_code == 201
+    db.scalar(select(Interview).where(Interview.candidate_id == candidate.id)).status = "in_progress"
+    db.commit()
+    result = client.post(f"/api/v1/invitations/jobs/{job_id}", json=values)
+    assert result.status_code == 409, result.text
+    assert db.scalar(select(func.count()).select_from(Interview)) == 1
+    assert db.scalar(select(func.count()).select_from(InterviewInvitation)) == 0
+    assert db.scalar(select(func.count()).select_from(Candidate)) == 1
+
+
+def test_imported_cv_email_does_not_grant_an_existing_account_session_access(client, db, ranked):
+    job_id, ids, rows = ranked
+    cv = db.get(ApplicationCV, UUID(rows[0]["cv_id"]))
+    cv.screening_contact = {"email": "candidate@example.com", "name": "Separate imported candidate"}
+    db.commit()
+    result = client.post(f"/api/v1/invitations/jobs/{job_id}", json=payload(rows[:1]))
+    assert result.status_code == 202, result.text
+    identifier = result.json()[0]["interview_id"]
+    session = db.get(Interview, UUID(identifier))
+    assert session.candidate_user_id is None and db.get(Candidate, session.candidate_id).user_id is None
+    login(client, "candidate")
+    assert client.get("/api/v1/interview-sessions").json() == []
+    assert client.get(f"/api/v1/interview-sessions/{identifier}").status_code == 404
+
+
+def test_retry_and_email_cancellation_keep_the_session_and_changed_session_blocks_delivery(client, db, ranked):
+    job_id, ids, rows = ranked
+    path = f"/api/v1/invitations/jobs/{job_id}"
+    values = payload(rows[:1])
+    record = client.post(path, json=values).json()[0]
+    identifier = UUID(record["interview_id"])
+    asyncio.run(drain(processor(db, FakeMailer(MailError("Safe failure")))))
+    assert client.post(path + '/' + record["id"] + '/retry').status_code == 202
+    assert db.scalar(select(func.count()).select_from(Interview)) == 1
+    assert client.post(path + '/' + record["id"] + '/cancel').status_code == 200
+    assert db.get(Interview, identifier).status == "scheduled"
+    result = client.post(path, json=values)
+    assert result.status_code == 202 and result.json()[0]["interview_id"] == str(identifier)
+    db.expire_all()
+    session = db.get(Interview, identifier)
+    session.scheduled_at += timedelta(minutes=15)
+    db.commit()
+    mailer = FakeMailer()
+    asyncio.run(drain(processor(db, mailer)))
+    assert not mailer.sent
+    db.expire_all()
+    assert db.get(InterviewInvitation, UUID(record["id"])).status == "cancelled"
+    assert db.scalar(select(func.count()).select_from(Interview)) == 1
+
+
+def test_deleting_a_session_cascades_its_pending_invitation(client, db, ranked):
+    job_id, ids, rows = ranked
+    path = f"/api/v1/invitations/jobs/{job_id}"
+    record = client.post(path, json=payload(rows[:1])).json()[0]
+    db.execute(delete(Interview).where(Interview.id == UUID(record["interview_id"])))
+    db.commit()
+    mailer = FakeMailer()
+    asyncio.run(drain(processor(db, mailer)))
+    assert not mailer.sent
+    db.expire_all()
+    row = db.get(InterviewInvitation, UUID(record["id"]))
+    assert row is None
+
+
+def test_mismatched_application_account_cannot_change_session_access(client, db, ranked):
+    job_id, ids, rows = ranked
+    candidate = link_scored_application(db, job_id, rows[0])
+    candidate.user_id = db.scalar(select(User.id).where(User.role == "interviewer"))
+    db.commit()
+    result = client.post(f"/api/v1/invitations/jobs/{job_id}", json=payload(rows[:1]))
+    assert result.status_code == 409, result.text
+    assert db.scalar(select(func.count()).select_from(Interview)) == 0
+    assert db.scalar(select(func.count()).select_from(InterviewInvitation)) == 0
+
+
+def test_repeat_round_creates_distinct_session_and_email_for_same_candidate_job(client, db, ranked):
+    job_id, ids, rows = ranked
+    path = f"/api/v1/invitations/jobs/{job_id}"
+    values = payload(rows[:1])
+    first = client.post(path, json=values)
+    assert first.status_code == 202, first.text
+    later = {**values, "scheduled_at": (datetime.fromisoformat(values["scheduled_at"]) + timedelta(days=1)).isoformat()}
+    second = client.post(path, json=later)
+    assert second.status_code == 202, second.text
+    assert first.json()[0]["id"] != second.json()[0]["id"]
+    assert first.json()[0]["interview_id"] != second.json()[0]["interview_id"]
+    sessions = db.scalars(select(Interview)).all()
+    assert len(sessions) == 2 and len({row.candidate_id for row in sessions}) == 1
+    assert client.get(path).json()["reserved_cv_ids"] == []
+    assert client.post(path, json=later).status_code == 409
+    mailer = FakeMailer()
+    asyncio.run(drain(processor(db, mailer)))
+    assert len(mailer.sent) == 2 and len({row["scheduled_at"] for row in mailer.sent}) == 2
+
+
+def test_session_delete_cascades_audio_review_analysis_and_mail_only_for_that_round(client, db, ranked):
+    from uuid import uuid4
+    from app.modules.interviews.models import InterviewAudioChunk, InterviewIdentityReference
+    from app.modules.post_interview.models import TranscriptReview, InterviewAnalysis
+    from app.modules.jobs.models import Job
+    job_id, ids, rows = ranked
+    candidate = link_scored_application(db, job_id, rows[0])
+    path = f"/api/v1/invitations/jobs/{job_id}"
+    values = payload(rows[:1])
+    first = client.post(path, json=values).json()[0]
+    later = {**values, "scheduled_at": (datetime.fromisoformat(values['scheduled_at']) + timedelta(days=1)).isoformat()}
+    second = client.post(path, json=later).json()[0]
+    for record in [first, second]:
+        identifier = UUID(record['interview_id'])
+        db.add(InterviewAudioChunk(interview_id=identifier, client_id=uuid4(), speaker='candidate', offset_ms=0, duration_ms=1000, status='ready', audio=b'fictional-audio', result=[{'text':'Fictional answer', 'start_ms':0, 'end_ms':1000}]))
+        db.add(TranscriptReview(interview_id=identifier, transcript_hash='fictional', segments=[]))
+        db.add(InterviewAnalysis(interview_id=identifier, kind='qa', provider='ollama', model='fictional', max_attempts=1, timeout_seconds=120, source_hash='fictional', source={}, result={'summary':'Fictional result'}))
+    db.add(InterviewIdentityReference(candidate_id=candidate.id, user_id=candidate.user_id, encrypted_descriptor=b'fictional-reference', consented_at=datetime.now(timezone.utc), expires_at=datetime.now(timezone.utc)+timedelta(days=30)))
+    db.commit()
+    assert client.delete('/api/v1/interview-sessions/' + first['interview_id']).status_code == 204
+    db.expire_all()
+    assert db.get(Interview, UUID(second['interview_id']))
+    for model in [InterviewAudioChunk, TranscriptReview, InterviewAnalysis, InterviewInvitation, InterviewIdentityReference]:
+        assert db.scalar(select(func.count()).select_from(model)) == 1
+    assert client.delete('/api/v1/interview-sessions/' + second['interview_id']).status_code == 204
+    db.expire_all()
+    for model in [Interview, InterviewAudioChunk, TranscriptReview, InterviewAnalysis, InterviewInvitation, InterviewIdentityReference]:
+        assert db.scalar(select(func.count()).select_from(model)) == 0
+    assert db.get(Candidate, candidate.id) and db.get(Job, UUID(job_id)) and db.get(ApplicationCV, UUID(rows[0]['cv_id']))
