@@ -1,191 +1,283 @@
 # NiyogAyna
 
-An AI-assisted recruitment workspace for job creation, CV screening, interview invitations and live interviews.
+An AI-assisted recruitment workspace for creating jobs, collecting CVs, screening candidates, conducting interviews and reviewing interview evidence.
 
-Built with **Vue 3**, **FastAPI**, **LangGraph**, and **PostgreSQL with pgvector**. Docker Compose runs the web app, API, background worker, and database.
+Built with **Vue 3, FastAPI, LangGraph and PostgreSQL/pgvector**. Docker Compose runs the application, API, background worker and database. Jobs continue processing when you navigate away or sign out.
 
-## Available today
+## Install from a blank computer
 
-- Role-based access for administrators, interviewers, and candidates.
-- Account management and basic job, candidate, and interview records.
-- Admin company document library: PDF/DOCX upload, background processing, source-linked search, and deletion.
-- Jobs workspace: complete JD generation, missing/recommended information, manual title/body editing, repeatable regeneration, version history, separate score weights and publication approval.
-- Blogger/Bluesky publishing with application links, candidate job browsing and private PDF/DOCX CV submissions.
-- Job-linked Applied Jobs: bulk uploads, native text extraction, OCR, optional AI summaries, background progress, retries and cancellation.
-- Synthetic PDF/DOCX CV generation with configurable content, image-based files and an optional shared demo email.
-- Semantic matching against approved JDs, evidence-based weighted scoring, candidate rankings, reviewed contacts and CSV export.
-- Interview invitation emails with individual recipient email editing, scheduling, HTTP/HTTPS interview links and delivery history.
-- Private interview rooms with WebRTC video/audio, reconnect controls, consented English/Bangla transcription, and optional face-reference matching with an interviewer profile.
-- Post-interview analysis with automatic participant labels, Q&A evaluation, CV claim follow-ups, interview scores and interview quality findings linked to transcript evidence.
-- Admin previews and downloads of existing LangGraph workflow diagrams using Mermaid.
+Follow these steps in order. Docker supplies Python, Node.js, PostgreSQL, pgvector and Tesseract OCR; you do not need to install them separately for this setup.
 
-Consolidated candidate assessments, candidate comparison and hiring reports are planned. See [implementation progress](docs/progress.md) for exact scope.
+### 1. Install the prerequisites
 
-## Quick start
+- Install [Git](https://git-scm.com/install/).
+- Install and start [Docker Desktop](https://docs.docker.com/desktop/). On Windows, follow the [Windows installation guide](https://docs.docker.com/desktop/setup/install/windows-install/) and use Linux containers with the WSL 2 backend. Complete any required reboot before continuing. Linux users can instead install [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin.
+- Use a current Chrome or Edge browser for interview calls.
+- Keep an internet connection available for the initial images, packages and model downloads. Local AI and speech recognition need additional memory and disk space; requirements depend on the models you choose.
 
-Install Docker Desktop or Docker Engine with Compose v2, then open the project directory.
+Open a new PowerShell window on Windows, or a terminal on Linux/macOS, and check:
 
-1. Copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell, or `cp .env.example .env` on Linux/macOS). Set your own `POSTGRES_PASSWORD`.
-2. Build and start the services:
+```bash
+git --version
+docker version
+docker compose version
+```
 
-   ```bash
-   docker compose up --build -d --wait
-   ```
+`docker version` must show both Client and Server. If the Server is unavailable, start Docker and wait for it to finish loading. This project requires Compose v2.
 
-3. Create the first administrator; the command prompts for a password:
+### 2. Download the project
 
-   ```bash
-   docker compose exec backend python -m app.modules.auth.create_admin --email admin@example.com --name "Administrator"
-   ```
+```bash
+git clone https://github.com/samiul30230/NiyogAyna.git
+cd NiyogAyna
+```
 
-Open the [application](http://localhost:8080) or [API documentation](http://localhost:8000/docs). Migrations run automatically at startup.
+Run all following Docker commands from this directory, where `compose.yaml` is located.
 
-If a build fails with `files.pythonhosted.org ... Read timed out`, retry the same build command. The backend uses pip 26.2.1, a 120-second read timeout, bounded connection/download-resume retries and persistent BuildKit caches for Python and Debian packages. Downloaded packages can be reused after a failed build; changing Python requirements does not reinstall Tesseract. The API and worker share the `niyogayna-backend` image; build `backend` to update both. Initial downloads can still take time on a slow connection. Avoid clearing the builder cache during retries. For readable progress, use `docker compose --progress plain build backend`, then `docker compose up -d --wait`. Startup without code changes does not need `--build`.
+### 3. Create your configuration
 
-## Using the workspace
+PowerShell:
 
-| Role | Workspace |
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+Linux/macOS:
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` with your text editor. Set a private `POSTGRES_PASSWORD` instead of the example value. Keep these defaults for a first same-PC setup:
+
+```env
+FRONTEND_PORT=8080
+BACKEND_PORT=8000
+APPLICATION_BASE_URL=http://localhost:8080
+SESSION_COOKIE_SECURE=false
+INTERVIEW_TRANSCRIPTION_PROVIDER=local
+```
+
+Provider and SMTP keys can stay blank while you start the app and create accounts. AI generation/scoring/analysis requires a text provider; semantic matching requires the Ollama embedding model. Configure those in step 6. Keep `.env` private and out of Git.
+
+### 4. Build and start
+
+```bash
+docker compose up --build -d --wait
+docker compose ps
+```
+
+The first build downloads dependencies and may take several minutes. Database migrations run automatically before the API starts. Expect `db`, `backend` and `frontend` to be healthy and `worker` to be running; the worker has no Compose health check.
+
+Open:
+
+- **Application:** [http://localhost:8080](http://localhost:8080)
+- **API documentation:** [http://localhost:8000/docs](http://localhost:8000/docs)
+- **API readiness:** [http://localhost:8000/health/ready](http://localhost:8000/health/ready)
+
+The database is private to the Docker network; no separate host PostgreSQL installation or database port is required.
+
+### 5. Create accounts
+
+Create the first administrator:
+
+```bash
+docker compose exec backend python -m app.modules.auth.create_admin --email admin@example.com --name "Administrator"
+```
+
+Replace the example email/name with your own. The command asks for a password twice; input is hidden. Passwords must contain 12-128 characters. There is no default admin password.
+
+1. Sign in at the application as this administrator.
+2. In **Manage accounts**, use **Create a staff account** to create an **Interviewer**.
+3. Sign out and sign in as the interviewer to create jobs.
+4. Candidates use public registration, then sign in to **Open jobs** at `/candidate/jobs` and apply. To test both roles simultaneously, use separate browser profiles or a private window; ordinary tabs share a login cookie.
+
+### 6. Enable AI and semantic matching
+
+**Text AI:** configure at least one provider in `.env`, then choose its text model in the application. Supported settings are:
+
+| Provider | Required configuration |
 | --- | --- |
-| Administrator | Manage staff/accounts and account links. Use **Company documents** for company files and **Workflow diagrams** to view and download Mermaid graphs. |
-| Interviewer | Create/refine JDs, approve weights and publish jobs. Collect/process CVs in **Applied Jobs**, generate dummy test applications within a job collection, then use **Scoring & ranking** to review results or generate scored dummy interview transcripts. In **Interviews**, schedule sessions, review recipient emails, send invitations and track delivery; conduct calls with saved transcripts. |
-| Candidate | Register/sign in, browse **Open jobs**, apply with a PDF/DOCX CV, follow **My applications**, join assigned **Interviews** and manage your profile. |
+| Gemini | `GEMINI_API_KEY` |
+| Mistral | `MISTRAL_API_KEY` |
+| Groq | `GROQ_API_KEY` |
+| OpenRouter | `OPENROUTER_API_KEY` |
+| Cloudflare Workers AI | `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` |
+| Local Ollama | Running Ollama with an installed text model; `OLLAMA_BASE_URL` |
 
-Company documents support files up to **10 MB**. Company-document processing does not include OCR for scanned PDFs. Search uses local keyword matching with page/paragraph references. Job generation sends the requirements and retrieved excerpts to the selected provider; ordinary document processing stays local.
+Provider access, quotas and model availability depend on your account. API keys stay on the server. Selecting a cloud text model sends the relevant job/CV/transcript content to that provider.
 
-For job generation, configure provider credentials in `.env`, or run Ollama locally with an installed model. Docker uses `http://host.docker.internal:11434`; local development uses `http://localhost:11434`.
-
-CV uploads support PDF/DOCX files up to **10 MB** each, with up to **50 files / 100 MB** per bulk upload. CV text extraction includes Tesseract OCR; the Docker image supplies English and Bengali language data. Uploading stores files; **Extract text**, **Analyze with AI** and **Semantic** are explicit actions. Synthetic generation creates 1–50 CVs per request and can create candidate accounts with credentials returned once.
-
-For semantic matching, install the embedding model on the Ollama host:
+**Semantic matching:** install [Ollama](https://ollama.com/download) on the host computer, start it, then download the embedding model:
 
 ```bash
 ollama pull nomic-embed-text
+ollama list
 ```
 
-Keep `CV_EMBEDDING_MODEL=nomic-embed-text:latest` unless you configure another compatible 768-dimensional model. Approve the job and save its score weights, extract CV text, then run **Semantic** in Applied Jobs. Use **Scoring & ranking** to score current matching/close candidates with the selected AI provider and review the evidence. AI summaries before matching are optional. See [screening setup](docs/development.md#semantic-search-and-scoring).
+Keep these values in the project's `.env`:
 
-For publishing, configure the canonical `APPLICATION_BASE_URL` and Bluesky app-password or Blogger OAuth settings in `.env`. Blogger posts the full JD; Bluesky posts its title and application link. See [platform setup](docs/development.md#platform-configuration). Live publication requires valid platform permissions; automated checks use synthetic responses.
+```env
+OLLAMA_BASE_URL=http://host.docker.internal:11434
+CV_EMBEDDING_MODEL=nomic-embed-text:latest
+```
 
-## Interview invitation email setup
+Ollama runs separately from Compose. The embedding model must return 768-dimensional vectors. A cloud text API key does not replace this embedding setup.
 
-Set your mail provider's outgoing SMTP settings in `.env`:
+To use Ollama for text generation too, install a text model, for example `ollama pull llama3.2:3b`, and select it in the UI. This is a starter example, not a quality guarantee; CPU-only analysis can exceed the default timeout.
 
-| Variable | Value |
-| --- | --- |
-| `SMTP_HOST` | SMTP hostname, without `http://` or `https://`. |
-| `SMTP_PORT` | Provider's SMTP port: commonly `587` for STARTTLS or `465` for SSL. |
-| `SMTP_SECURITY` | `starttls` for port 587 or `ssl` for port 465, matching the provider's settings. |
-| `SMTP_USERNAME` | SMTP login, often the full mailbox address; leave blank only if authentication is unnecessary. |
-| `SMTP_PASSWORD` | Mailbox or app password required by the provider; set together with the username. |
-| `SMTP_FROM_EMAIL` | Valid sender address permitted by the mail provider. |
-| `SMTP_TIMEOUT_SECONDS` | Socket timeout in seconds; default `20`. |
-
-After changing configuration, reload the API and worker:
+Verify that the API container can reach Ollama:
 
 ```bash
-docker compose up -d backend worker
+docker compose exec backend python -c "import urllib.request; print(urllib.request.urlopen('http://host.docker.internal:11434/api/tags', timeout=10).status)"
 ```
 
-In **Interviews**, choose a job, select current scored candidates, and use each CV's **Edit email** control when needed. Set the first interview time and batch spacing, review the HTTP/HTTPS link (default `http://localhost:8080/candidate/interviews`), then confirm and choose **Schedule & send invitations**. Open email edits must be saved or cancelled first. Sessions and invitation records are saved together; delivery runs in the background. Turn off **Send invitation email** to schedule other applicants without SMTP.
+Expect `200`. If host access works but container access fails, follow [Ollama's environment/network setup](https://docs.ollama.com/faq#how-do-i-configure-ollama-server). Set `OLLAMA_HOST=0.0.0.0:11434` in the **host operating system**, then restart Ollama. On Windows, quit the tray app, set the user environment variable and reopen it. Restrict firewall access to the trusted Docker/private network; Ollama's API is not authenticated by this project. Setting this variable only in the project's `.env` does not configure the host Ollama service.
 
-The worker sends one email per selected CV, including when synthetic CVs share a demo inbox. **Sent** means SMTP acceptance, not confirmed inbox delivery. Failed invitations support bounded manual retries; uncertain delivery requires mail-server review. Live SMTP authentication and inbox delivery remain unverified by project tests.
+After changing project `.env` settings, recreate the API and worker:
 
-## Running a local interview
+```bash
+docker compose up -d --no-deps --force-recreate backend worker
+```
 
-1. In **Interviews**, choose a job, select one or more candidates and set the start time (plus spacing for a batch). Use **Schedule & send invitations**, or turn off email to schedule only. The candidate's application CV is linked automatically. Previously linked imported CVs are reused; otherwise a single imported CV with the candidate's saved contact email is selected. Ambiguous or missing CVs stay unlinked. CV lookup never grants account access: a candidate needs an explicitly linked account to join; normal applications provide this link.
-2. Open the room as the interviewer, then sign in as the linked candidate in another browser or a private window. Two ordinary tabs share one login cookie. New invitations link to their saved sessions. The default meeting link opens the candidate interview list; an individual room URL can also be supplied.
-3. Both participants choose **Join call** and allow microphone/camera access. Audio-only joining is available. The interviewer starts after both participants join and the call connects, and ends the session when finished.
-4. Each participant must consent to transcription. After the interview starts and both consent, the interviewer’s browser captures each call audio track separately into short, speaker-labelled chunks; only the interviewer uploads them. The background worker transcribes them and saves captions, which appear newest first. Failed transcription and interrupted uploads offer retries; failed/unsent audio can be discarded. Transcription runs on this server by default; the optional Groq setting sends consented audio to Groq.
+### 7. Prepare speech recognition
 
-Use `http://localhost:8080` on the host PC. On another device, use the host PC's LAN IP and port 8080. Normal browsers do not treat a LAN HTTP address as a secure context, so camera, microphone and AudioWorklet access on that device require the browser exception described below. Both devices must be able to reach the host. For media between different routers or networks, configure a STUN/TURN relay; `WEBRTC_ICE_SERVERS=[]` may work on the same reachable LAN. Signaling uses same-origin WebSockets and short-lived, single-use tickets because some browsers omit login cookies from WebSocket handshakes. Signaling supports one API process. Reloading or leaving stops devices; rejoin/reconnect controls recover the call.
-
-In local mode, the worker uses CPU faster-whisper with the multilingual `small` model. Language detection is automatic so English and Bangla can appear in the same interview, in their original scripts. A leftover `INTERVIEW_TRANSCRIPTION_LANGUAGE` entry in an older `.env` is ignored. Short phrases or rapid language switching can still be misidentified. Prepare local model weights before an offline demonstration:
+Local transcription uses CPU **faster-whisper small**, with automatic language detection for English and Bangla in their original scripts. Prepare the model before the first call:
 
 ```bash
 docker compose exec worker python -m app.modules.interviews.speech
 ```
 
-Weights are cached in the `speech_models` Docker volume; initial download needs internet access. The worker warms the selected recognizer at startup. After both participants consent, the interviewer browser captures its microphone and remote call audio through separate capture processors, labelled **Interviewer** and **Candidate**. The candidate browser reads the same captions without uploading a second audio stream. Phrases flush after a pause, with a three-second maximum; silence is suppressed. Captions update every second and the newest appears first. `INTERVIEW_TRANSCRIPTION_THREADS=4` and `INTERVIEW_TRANSCRIPTION_CONCURRENCY=2` are configurable CPU defaults. CPU speed, accents, noise and chunk boundaries still affect latency and accuracy. Ending the interview stops capture; already captured audio finishes saving, shown as **Saving final captions**, then polling stops. Raw audio is removed after successful processing, including silence; failed and unsent audio retain their retry/discard controls.
+The initial download needs internet; weights persist in the `speech_models` volume. No host Whisper installation is needed. Latency depends on CPU speed, noise and speech boundaries.
 
-The default transcriber is local `faster-whisper small`. To use Groq **for interview transcription only**, set these in the project root `.env`:
+Alternatively, use Groq cloud transcription **only for interviews**:
 
 ```env
 GROQ_API_KEY=your_groq_api_key
 INTERVIEW_TRANSCRIPTION_PROVIDER=groq
 ```
 
-Then recreate the API and worker so they read the new setting:
+Recreate `backend worker` using the command above. The server sends consented audio to Groq's `whisper-large-v3-turbo` API. Speech models are excluded from text-model selectors. There is no automatic cloud fallback, and both participants must renew consent when the provider changes.
 
-```bash
-docker compose up -d --no-deps --force-recreate backend worker
+## Use the recruitment workflow
+
+| Workspace | What to do |
+| --- | --- |
+| **Jobs** | Create/refine a JD, review versions, save score weights and approve the current version. Edit, weights and publishing actions are inside job details and return there. |
+| **Applied Jobs** | Choose a job, collect candidate uploads or import CVs, then explicitly run **Extract text**, optional **Analyze with AI**, and **Semantic** using that job's approved JD. |
+| **Scoring & ranking** | Score only current matching/close CVs individually or in batches. Review compact rankings, evidence, profile summaries, contact details and CSV export. Unmatched CVs are excluded. |
+| **Candidates** | Browse compact account-linked rows and application, eligibility and interview counts. Choose a job to show its current CV score. Candidates enter through applications or dummy generation. |
+| **Interviews** | Select a job, choose candidates, preview appointments and schedule one or up to 50 sessions. Email and delivery history are in this workspace. Further rounds for the same job/candidate use different appointment times. |
+| **Interview analysis** | Select job then candidate/completed interview, choose a text model and explicitly run evidence-linked analysis. |
+| **Admin** | Manage accounts/links, upload company documents and view/download existing LangGraph diagrams. |
+
+CV uploads accept PDF/DOCX up to **10 MB each**, or **50 files / 100 MB** per bulk upload. Extraction includes native text and Tesseract English/Bengali OCR for image-based CVs. Company documents also accept PDF/DOCX up to 10 MB, but their extraction does not include OCR; retrieval uses local keyword matching with source references.
+
+Uploading does not automatically start CV text/AI/semantic processing. Later uploads wait for a new explicit request. Queues persist across navigation/logout; failed items can retry singly or in batches, and unfinished items/batches can be cancelled. Saved results remain available. Semantic matching requires extracted text and an approved JD; scoring also requires saved job weights. See [screening setup](docs/development.md#semantic-search-and-scoring) for details.
+
+### Schedule and send invitations
+
+SMTP is optional for schedule-only use. For email, fill the provider's settings in `.env`:
+
+```env
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_SECURITY=starttls
+SMTP_USERNAME=your_mailbox_login
+SMTP_PASSWORD=your_mailbox_or_app_password
+SMTP_FROM_EMAIL=sender@example.com
+SMTP_TIMEOUT_SECONDS=20
 ```
 
-The interview worker sends consented audio chunks to Groq's `whisper-large-v3-turbo` transcription API. The Groq key is used by the server; do not put it in the browser. The general AI model selector is separate and excludes speech/transcription models, so Whisper is not offered for text generation. If Groq is also configured as an LLM provider, its text models can still appear in that selector. The room identifies Groq in the consent prompt; both participants must renew consent when the transcription provider changes. Each chunk retains its selected provider, so a queued local chunk is not silently sent to Groq. Local remains the default and there is no automatic cloud fallback. Cloud speed, quota and accuracy depend on your Groq account and network.
+Use `ssl` with port `465` if required by your mail provider. The hostname must not contain `http://` or `https://`. Replace all example values, then recreate `backend worker`.
 
-Optional identity matching requires the candidate’s explicit enrollment consent in the room. Face images remain in browser memory; only a 256-value descriptor is sent to the server and stored encrypted in the database. The separate `interview_identity` volume stores an automatically generated private encryption key. References expire after 30 days; the worker deletes expired references within its next retention pass (normally one minute). Expired references immediately stop matching. Withdrawal or candidate/account deletion removes the reference and clears access to matches. Existing private backups may retain older copies; operators must apply the same retention policy to backups and protect the key.
+In **Interviews**, choose a job and keep **Send invitation email** on to select current scored matching/close candidates. Review/edit recipient emails, set the first appointment and spacing, check the meeting link and confirm. Sessions and queued invitations are saved atomically; delivery runs in the background. Turn email off to schedule other applicants without SMTP.
 
-The local BlazeFace/MobileFace assets are served by this app; no face images go to cloud services. Join with the camera enabled, consent to face matching and choose **Save face reference**; the first check runs immediately. Failed GPU initialization or inference falls back to CPU. The interviewer’s candidate panel shows the linked CV summary, current score and areas to explore independently of optional face matching. Candidates never receive hiring scores. Missing or low-confidence faces display **Unknown**. The similarity threshold is a demo heuristic, not a calibrated probability; self-enrollment has no independent identity proof or spoof detection. Matching never grants account access or blocks an interview.
+The default link is `http://localhost:8080/candidate/interviews`. For another device, change it to the reachable host address. **Sent** means SMTP acceptance, not inbox delivery. Failed mail supports bounded retries; uncertain delivery needs mail-server review. Cancelling/retrying email preserves its session. Confirmed **Delete** removes session-owned transcript/audio, reviews, analyses and linked invitations while retaining the candidate, CV, application and other rounds.
 
-Automated protocol/controller tests and synthetic local model checks passed. Live browser camera/microphone quality and diverse face/speech accuracy still require verification.
+Optional Blogger/Bluesky publishing needs platform credentials and a reachable `APPLICATION_BASE_URL`; see [platform configuration](docs/development.md#platform-configuration).
 
-## Compact interviewer workspaces
+### Conduct an interview on one PC or a LAN
 
-**Candidates** shows one row per explicitly linked account, with application, semantic eligibility, scheduled-session and joined-session counts across your jobs. Filter by a job to show its current CV score. Manual candidate creation has been removed; candidates enter through applications or the dummy generator.
+1. Use an explicitly account-linked candidate/application. Imported contact email alone does not grant room access.
+2. Open the assigned room as interviewer and candidate in separate browser sessions. Both choose **Join call** and allow microphone/camera access; audio-only joining is supported.
+3. The interviewer starts the connected session. After both participants consent to transcription, the host browser captures interviewer and candidate audio tracks separately and uploads short labelled chunks.
+4. The worker saves transcripts; both participants see newest captions first. Speaker labels identify the audio channel, not different people sharing one microphone. Pause-based capture has a three-second maximum chunk length; upload, queues and recognition still add latency.
+5. End the session and wait for **Saving final captions** to finish. Retry/discard failed audio before analysis. Saved transcript turns allow speaker corrections.
 
-**Interviews** supports one candidate or up to 50 selected candidates through one scheduling form, with a first interview time and stagger interval. Email mode saves sessions and queues invitations atomically, reuses matching scheduled appointments and allows further rounds at different times. Schedule-only mode sends no email. Your sessions and delivery history share the top job selection, with candidate-name search. Lists and the JD reader are bounded to 90vh. Retrying/cancelling email preserves the room; deleting a session removes its transcript, audio, analyses, reviews and linked mail after confirmation.
+On the host PC, use `http://localhost:8080`. For another device:
 
-**Applied Jobs** groups processing limits/provider selection above Extract text, Analyze with AI and Semantic matching. Their progress appears in the shared Processing queue. **Scoring & ranking** shows rankings at full width, with candidate selection and scoring controls together below. Job publishing, weights and editing actions are inside the job description view.
+- Connect both devices to a reachable private LAN without client isolation. Find the host IPv4 address using `ipconfig` on Windows.
+- Open `http://HOST_IP:8080` on the other device. Its `localhost` refers to itself. Allow inbound TCP 8080 on the host's private-network firewall if needed.
+- In Chrome on the other device, open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add the exact origin such as `http://192.168.1.20:8080`, enable it and relaunch. Verify `window.isSecureContext` is `true` in that page's developer console and grant camera/microphone permission. Keep `SESSION_COOKIE_SECURE=false` for this HTTP test setup.
+- Set `APPLICATION_BASE_URL` and invitation links to the same reachable origin. If using a different `FRONTEND_PORT`, update all URLs and the browser exception accordingly.
 
-**Generate dummy applications**, inside an **Applied Jobs** job collection, generates fictional PDF/DOCX CVs and optionally creates unique candidate accounts with submitted applications. Username/email and generated passwords appear once in the result; only password hashes are stored, and credentials are not in the CV ZIP. The CV count resets after submission to prevent repeated clicks; the job stays selected. After matching and scoring account-linked dummy CVs, open the job in **Scoring & ranking**, expand its **Test tools**, and select eligible CVs to create template-based completed test interviews with labelled transcripts. These are explicitly marked **Dummy interview**; generation does not capture media, call an LLM or send email, and repeated requests reuse the existing test interview.
+Signaling uses same-origin WebSockets through port 8080; the API port remains host-only. `WEBRTC_ICE_SERVERS=[]` may work on one LAN. Different routers/networks may need configured STUN/TURN servers even when the page and signaling are reachable. One API process and one worker process are supported.
 
-## Post-interview analysis
+LAN HTTP is for private testing with synthetic data: it has no transport encryption. Exposed deployments need HTTPS and `SESSION_COOKIE_SECURE=true`. No Caddy setup is included.
 
-Open **Interview analysis** in the interviewer navigation or **Analyze interview** on a completed session. Analysis requires a completed interview and saved captions. If transcription is still running, wait; retry or discard failed audio before continuing.
+Optional face enrollment needs candidate consent. Local browser models send only an encrypted stored descriptor, not face images; references expire after 30 days. Similarity/Unknown states assist review and never grant access or block an interview. Real face and live-media accuracy require separate validation.
 
-Choose the **job**, then the **candidate/completed interview**. New interviews automatically label the local and remote audio channels; no speaker editor is shown in Interview analysis. The saved interview room allows corrections beside transcript turns, including older mixed recordings. A mixed turn containing both voices cannot be reliably assigned to one person without splitting or replacing that recording; use a clearly marked dummy transcript for repeatable tests instead of guessing. Labels identify the audio channel, not different people sharing one microphone.
+### Review completed interviews
 
-Choose a configured **text AI provider and model**, set the time limit and attempt count, then explicitly run one analysis tab:
+**Interview analysis** requires a completed session, saved captions and available speaker labels. New captures label both tracks automatically; older mixed turns need correction in the saved room. Analysis offers:
 
-- **Question and answer analysis** groups questions, answers and follow-ups, evaluates relevance/accuracy/completeness/clarity, and shows unexplored job requirements.
-- **CV claim verification** compares the linked CV's extracted text with candidate statements. Supported, contradiction, unsupported and undiscussed are separate categories. Flags are neutral follow-up prompts; absent discussion is not a negative result.
-- **Interview scoring** shows six evidence-backed dimensions. Missing evidence stays unscored. The overall score is the equal-weight mean and appears only when all dimensions are assessable.
-- **Interview quality** reviews question value and competency coverage, shows transcript word share and timestamp estimates where available, and suggests improvements for the next interview. It does not infer consistency across candidates from a single conversation.
+- **Question and answer analysis:** grouped exchanges/follow-ups, relevance, accuracy, completeness, clarity and unexplored JD requirements.
+- **CV claim verification:** linked CV evidence with supported, contradiction, unsupported and undiscussed findings; missing discussion is not negative evidence.
+- **Interview scoring:** six nullable evidence-backed dimensions; the equal-weight overall score appears only when all dimensions are assessable.
+- **Interview quality:** question value, coverage, approximate word share/time estimates and grounded next-interview improvements.
 
-The background worker runs analysis while you navigate elsewhere or sign out. Progress, bounded retries and cancellation are saved. Cancellation stops the active provider stream, and old output cannot overwrite a new request. Loading the workspace never starts AI analysis automatically. Transcript text, the JD and, for claim verification, relevant CV excerpts are sent to the explicitly selected text provider; its API key stays on the server.
+Set the model, time limit and attempts, then start an analysis explicitly. It continues in the worker while you sign out. Citations open saved source turns; source changes mark affected results outdated. Strict citation/speaker validation rejects ungrounded output, and cancelled output cannot overwrite a newer run. These results require human review and do not make hiring decisions. Live AI judgment quality and browser visual interaction remain unverified.
 
-Evidence controls open the quoted excerpt and full reviewed source turn with its time range. Results retain their source snapshot. Changes to the JD, speaker review or linked CV mark affected results outdated; rerun them before use. AI judgments require human review and do not trigger hiring decisions. Input limits are 1,500 source turns, 100,000 transcript characters and 160,000 serialized source characters; oversized input is rejected rather than silently truncated. Live model judgment quality and browser visual interaction still need validation.
+### Generate test data
 
-## Wi-Fi HTTP interview setup
+Inside a job's **Applied Jobs** collection, choose **Generate dummy applications**. Generate fictional PDF/DOCX files and optional candidate accounts/applications; credentials appear once, and only password hashes are stored. The form resets its count after submission. After matching and scoring eligible account-linked dummy CVs, open **Scoring & ranking -> Test tools** to generate labelled template interview transcripts. These are marked dummy interviews, do not send mail or capture audio/call an LLM, and repeated requests reuse them.
 
-The app serves HTTP on port 8080. On the host PC, open `http://localhost:8080`. On another device on the same reachable LAN, use the host PC's Wi-Fi IPv4 address, for example `http://192.168.1.20:8080`. `localhost` on the other device points to that device, not the host PC. Sign in separately on both devices.
+## Start, stop and update
 
-Normal browsers treat a LAN HTTP address as an insecure context and block camera, microphone and AudioWorklet APIs. If you choose a browser flag that treats an insecure origin as secure, add the exact HTTP origin including its port on the **other device**, restart the browser and verify `window.isSecureContext` is `true` in that page. `localhost` on the host PC already works as a secure context. The room displays a setup message and disables joining if the browser still considers the page insecure. Keep `SESSION_COOKIE_SECURE=false` in `.env` for this HTTP setup.
+| Action | Command from the project directory |
+| --- | --- |
+| Start existing images | `docker compose up -d --wait` |
+| Rebuild after code updates | `docker compose up --build -d --wait` |
+| Reload backend/worker environment | `docker compose up -d --no-deps --force-recreate backend worker` |
+| Check services | `docker compose ps` |
+| Inspect recent logs | `docker compose logs --tail=100 backend worker` |
+| Check migration revision | `docker compose exec backend alembic current` |
+| Stop without deleting data | `docker compose down` |
 
-Allow inbound TCP 8080 through the host firewall on your private network if required. Both devices must reach the host PC and must not be isolated by Wi-Fi client isolation. Browser signaling uses `ws://` on the same address. `WEBRTC_ICE_SERVERS=[]` may work on one LAN; configure a STUN/TURN relay if media cannot connect even when signaling succeeds. HTTP carries login cookies, call signaling and interview data without transport encryption; use this only on a private test network with synthetic data.
+Drain active interviews and processing before updating/restarting. `--force-recreate` uses existing images; it does not rebuild changed code. The API and worker share `niyogayna-backend`, so no separate worker image is expected.
 
-## Development
+Persistent volumes hold PostgreSQL records/vectors, original company/CV files, logs, speech weights and the face-reference encryption key. Original CVs are private files; extracted text, profiles, vectors and analysis results are database records. Back up the database, private files and identity key together before moving an installation. **Do not use `docker compose down -v` unless you intend to delete the stored data.** Changing `.env`'s database password alone does not change a password already initialized in a PostgreSQL volume.
 
-Use Python 3.12 (the tested Docker runtime) and Node.js 24. Local PostgreSQL must have pgvector installed before migrations; Compose builds it into the database image. Install backend requirements in a virtual environment, then run these commands from their respective folders:
+## Troubleshooting
 
-```bash
-# backend
-python -m pip install -r requirements-dev.txt
-python -m pytest -q
+| Problem | Check |
+| --- | --- |
+| Docker cannot connect | Start Docker Desktop, use Linux containers and recheck `docker version`. |
+| First build is slow or a download times out | Retry the same build. BuildKit caches and bounded download retries reuse dependencies. Use `docker compose --progress plain build backend` for readable output; avoid clearing caches during retries. |
+| Port 8080/8000 is occupied | Change `FRONTEND_PORT`/`BACKEND_PORT` in `.env`, recreate affected services and update URLs. |
+| API is unhealthy / a page returns 500 | Inspect backend logs and `/health/ready`; check migration revision and database health. Do not delete volumes to troubleshoot. |
+| Jobs remain queued | Check the worker is running and inspect its logs. Navigation/logout does not stop processing. |
+| No text models / Ollama unreachable | Configure a provider key or install a local text model; run the container-to-Ollama check in step 6, then recreate the API/worker after config changes. |
+| Semantic matching fails | Confirm Ollama is reachable, `nomic-embed-text` is installed, CV text is extracted and the current JD is approved. |
+| Analysis times out or rejects evidence | Review saved speaker labels and provider/model settings; choose a compatible/faster text model or adjust the time limit/attempts. Long CPU inference and provider quotas can still delay completion. |
+| Another device cannot join | Check reachable host IP/port, same LAN, firewall, browser secure-context exception and candidate account link. Media-only failures may need STUN/TURN. |
+| Captions are delayed | Prepare the local model or configure Groq, check worker backlog and CPU/network load; both participants must consent. |
+| Invitation is not delivered | Verify SMTP credentials/security/sender permissions and delivery history; SMTP acceptance does not guarantee inbox arrival. |
 
-# frontend
-npm ci
-npm test
-npm run build
-```
+## Development and project layout
 
-See [development and testing](docs/development.md) for local servers, configuration, and focused checks.
+Docker is the recommended installation path. For local development, use Python 3.12, Node.js 24, PostgreSQL with pgvector, and Tesseract English/Bengali data for OCR. See [development and testing](docs/development.md) for virtual environments, local API/worker/frontend commands and isolated checks.
 
-## Security and storage
+| Folder | Purpose |
+| --- | --- |
+| `backend/app/modules/` | Authentication, jobs, CVs, screening, interviews, invitations and post-interview APIs/data/services. |
+| `backend/app/workflows/` | LangGraph workflows and the background worker entry point. |
+| `backend/migrations/` | Alembic database schema upgrades. |
+| `frontend/src/` | Vue pages, navigation, components and API composables. |
+| `infra/postgres/` | PostgreSQL image build with pgvector; application logic stays in backend/frontend. |
+| `docs/` | Design, setup details, verification records, WBS and Redmine text. |
 
-Access is enforced by the API. Sessions use HttpOnly cookies; uploads have bounded size, format checks, private storage, and isolated parsing. Files, database records, and logs persist in separate Docker volumes. Company documents belong to the company workspace and remain when their uploading admin is deleted.
+API access is role/owner-scoped with HttpOnly session cookies. Uploads have size/format checks, private storage and isolated parsing. Malware scanning, multi-company tenancy, login throttling and account recovery are not implemented. Detailed verified behavior and remaining limits are in [foundation](docs/foundation.md) and [progress](docs/progress.md); blank-PC installation has not been rerun on every OS.
 
-Keep secrets out of Git. Exposed deployments require HTTPS and `SESSION_COOKIE_SECURE=true`. Malware scanning, multi-company tenancy, login throttling, and account recovery are not implemented. Use synthetic data for demonstrations.
-
-## Project documentation
-
-[Design and limits](docs/foundation.md) · [Progress](docs/progress.md) · [Work breakdown](docs/wbs.json) · [Development](docs/development.md) · [Model discovery](docs/model-discovery.md)
+[Development](docs/development.md) | [Design and limits](docs/foundation.md) | [Progress](docs/progress.md) | [Work breakdown](docs/wbs.json) | [Model discovery](docs/model-discovery.md)
