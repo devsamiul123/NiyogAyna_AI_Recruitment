@@ -6,7 +6,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
-from sqlalchemy import create_engine, delete, func, select
+from sqlalchemy import create_engine, delete, func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import get_settings
@@ -38,20 +38,20 @@ with Session(engine) as db:
     candidate = Candidate(job_id=job.id, full_name="Fictional candidate", email="candidate@example.invalid")
     db.add(candidate)
     db.flush()
-    interview = Interview(job_id=job.id, candidate_id=candidate.id, scheduled_at=datetime.now(timezone.utc),
-                          status="completed", ended_at=datetime.now(timezone.utc))
-    db.add(interview)
-    db.flush()
-    for speaker, text, offset in [("interviewer", "How do you build Python APIs?", 0), ("candidate", "I use FastAPI.", 1000)]:
-        db.add(InterviewAudioChunk(interview_id=interview.id, client_id=uuid4(), speaker=speaker, status="ready", offset_ms=offset,
-                                  duration_ms=1000, result=[{"text": text, "start_ms": 0, "end_ms": 1000}]))
-    interview_id, job_id = interview.id, job.id
+    interview_id = uuid4()
+    db.execute(text("INSERT INTO interviews (id, job_id, candidate_id, scheduled_at, status, ended_at) VALUES (:id, :job, :candidate, :time, 'completed', :time)"),
+               {"id": interview_id, "job": job.id, "candidate": candidate.id, "time": datetime.now(timezone.utc)})
+    for speaker, transcript_text, offset in [("interviewer", "How do you build Python APIs?", 0), ("candidate", "I use FastAPI.", 1000)]:
+        db.add(InterviewAudioChunk(interview_id=interview_id, client_id=uuid4(), speaker=speaker, status="ready", offset_ms=offset,
+                                  duration_ms=1000, result=[{"text": transcript_text, "start_ms": 0, "end_ms": 1000}]))
+    job_id = job.id
     db.commit()
 command.upgrade(config, "head")
 with engine.connect() as connection:
     assert not compare_metadata(MigrationContext.configure(connection), Base.metadata)
 with Session(engine) as db:
     interview = db.get(Interview, interview_id)
+    assert interview.synthetic is False
     assert interview.status == "completed" and db.get(Job, job_id).title == "Fictional API role"
     raw = transcript_source(db, interview)
     save_review(db, interview, ReviewInput(transcript_hash=fingerprint(raw), segments=[

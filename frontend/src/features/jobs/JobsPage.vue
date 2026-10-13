@@ -15,6 +15,7 @@ const { providers, models, documents, jobs, selected, events, eventsHasMore, his
 const form = reactive({ title: '', requirements: '', provider: '', model: '', document_ids: [] })
 const detailId = computed(() => route.params.jobId || '')
 const view = computed(() => route.meta.jobView || (detailId.value ? 'detail' : 'list'))
+const backTo = computed(() => ['edit', 'weights'].includes(view.value) ? '/jobs/' + detailId.value : '/jobs')
 const selectedProvider = computed(() => providers.value.find(provider => provider.id === form.provider))
 const deleteTarget = ref(null)
 const deleting = ref(false)
@@ -54,7 +55,7 @@ async function create() {
 
 async function saved(id) {
   await refreshSelected(id)
-  await router.push('/jobs')
+  await router.push('/jobs/' + id)
 }
 
 async function deleteJob() {
@@ -94,7 +95,7 @@ onUnmounted(stop)
 <template>
   <header class="page-header jobs-header">
     <div>
-      <RouterLink v-if="view !== 'list'" to="/jobs" class="jobs-back">← Back to Jobs</RouterLink>
+      <RouterLink v-if="view !== 'list'" :to="backTo" class="jobs-back">{{ backTo === '/jobs' ? '← Back to Jobs' : '← Back to job description' }}</RouterLink>
       <template v-else>
         <p class="eyebrow">RECRUITMENT WORKSPACE</p>
         <h1>Jobs</h1>
@@ -170,10 +171,6 @@ onUnmounted(stop)
           <p v-if="activeStatuses.has(job.generation_status)" class="muted field-help job-card-progress">{{ job.generation_progress }}% · {{ job.generation_stage }}</p>
         </div>
         <div class="actions job-card-actions" @click.stop>
-          <RouterLink :to="'/jobs/' + job.id + '/publish'" class="button secondary">Publish &amp; applications</RouterLink>
-          <RouterLink :to="'/jobs/' + job.id + '/weights'" class="button secondary">Score weights</RouterLink>
-          <RouterLink v-if="job.current_version" :to="'/jobs/' + job.id + '/edit'" class="button secondary">Edit</RouterLink>
-          <button v-else class="secondary" disabled>Edit</button>
           <button class="text-button delete-button" :disabled="deleting" @click="confirmDeletion(job, $event)">Delete</button>
         </div>
       </article>
@@ -193,7 +190,7 @@ onUnmounted(stop)
   <template v-else-if="detailId">
     <p v-if="detailLoading" class="notice" role="status">Loading job details…</p>
     <template v-else-if="selected">
-      <JobEditor v-if="view === 'edit'" :key="selected.id + '-edit'" :job="selected" @saved="saved" @cancel="router.push('/jobs')" />
+      <JobEditor v-if="view === 'edit'" :key="selected.id + '-edit'" :job="selected" @saved="saved" @cancel="router.push('/jobs/' + selected.id)" />
       <JobWeights v-else-if="view === 'weights'" :key="selected.id + '-weights'" :job="selected" @updated="refreshSelected" />
       <JobDetail v-else :key="selected.id" :job="selected" :events="events" :providers="providers" :busy="saving" :history-loading="historyLoading" :events-has-more="eventsHasMore" :workspace-error="error" @retry="retryJob" @updated="refreshSelected" @older-history="loadOlderHistory" @older-events="loadOlderEvents" />
     </template>

@@ -82,7 +82,7 @@ onUnmounted(() => { stopped = true; previewRequest++; refreshRequest++; clearInt
 </script>
 
 <template>
-  <header class="page-header"><RouterLink to="/jobs" class="jobs-back">← Back to Jobs</RouterLink><p class="eyebrow">JOB PUBLISHING</p><h1>{{ job?.title || 'Publish a job' }}</h1><p class="muted">Open applications, preview your post and publish to Blogger or Bluesky.</p></header>
+  <header class="page-header"><RouterLink :to="'/jobs/' + route.params.jobId" class="jobs-back">← Back to job description</RouterLink><p class="eyebrow">JOB PUBLISHING</p><h1>{{ job?.title || 'Publish a job' }}</h1><p class="muted">Open applications, preview your post and publish to Blogger or Bluesky.</p></header>
   <p v-if="loading" role="status" class="notice">Loading publishing details…</p>
   <p v-if="error" role="alert" class="notice error">{{ error }}</p>
   <p v-if="notice" role="status" class="notice">{{ notice }}</p>

@@ -10,9 +10,8 @@ const error = ref('')
 const links = computed(() => user.value?.role === 'interviewer' ? [
   { to: '/', label: 'Overview' },
   { to: '/jobs', label: 'Jobs' },
-  { to: '/cv-library', label: 'CV library' },
+  { to: '/cv-library', label: 'Applied Jobs' },
   { to: '/scoring', label: 'Scoring & ranking' },
-  { to: '/synthetic-cvs', label: 'Synthetic CVs' },
   { to: '/candidates', label: 'Candidates' },
   { to: '/interviews', label: 'Interviews' },
   { to: '/interview-analysis', label: 'Interview analysis' },

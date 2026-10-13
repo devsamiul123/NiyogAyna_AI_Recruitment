@@ -1,0 +1,536 @@
+.compact-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.compact-heading h2 {
+  margin: 0;
+  margin-right: auto;
+}
+.compact-heading > div {
+  min-width: 180px;
+}
+.compact-heading label,
+.compact-fields label {
+  margin-top: 0;
+  font-size: 12px;
+}
+.compact-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.compact-fields > div {
+  min-width: 0;
+}
+.compact-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0;
+  font-size: 13px;
+}
+.compact-check input,
+.compact-table input[type='checkbox'] {
+  width: auto;
+  min-height: 0;
+}
+.compact-selection {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  max-height: 200px;
+  overflow: auto;
+  gap: 0 12px;
+}
+.compact-table-wrap {
+  overflow-x: auto;
+}
+.compact-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+.compact-table th {
+  color: #64748b;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: #f8fafc;
+}
+.compact-table td,
+.compact-table th {
+  padding: 10px 12px;
+  border-bottom: 1px solid #e8edf4;
+  vertical-align: middle;
+}
+.compact-table td small {
+  display: block;
+  color: #64748b;
+  font-size: 11px;
+  margin-top: 3px;
+}
+.compact-table .actions {
+  margin: 0;
+  flex-wrap: nowrap;
+  font-size: 12px;
+}
+.compact-output {
+  display: block;
+  min-height: 38px;
+  padding: 9px 12px;
+  background: #f1f5f9;
+  border-radius: 6px;
+}
+.dummy-page .panel {
+  padding: 18px;
+  margin-bottom: 16px;
+}
+.dummy-customization {
+  margin: 12px 0;
+}
+.dummy-customization > summary {
+  margin-bottom: 12px;
+}
+.jd-document-actions {
+  margin: 12px 0 20px;
+}
+.cv-processing-top {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.cv-processing-top .cv-model-fields {
+  margin: 0;
+}
+.cv-processing-top .cv-model-help {
+  margin-top: 6px;
+}
+.cv-workspace > .cv-upload-panel,
+.cv-workspace > .cv-processing-hub {
+  margin-bottom: 22px;
+}
+.cv-processing-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto auto auto auto auto;
+  gap: 10px 18px;
+  padding-top: 18px;
+}
+.cv-processing-step {
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+.cv-processing-step + .cv-processing-step {
+  border-left: 1px solid #e2e8f0;
+  padding-left: 18px;
+}
+.cv-processing-step .cv-section-heading {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+  margin: 0;
+}
+.cv-processing-step h2 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+.cv-step-ready {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+.cv-step-ready strong {
+  font-size: 26px;
+  line-height: 1;
+  color: #24364e;
+}
+.cv-step-ready span {
+  font-size: 12px;
+  color: #64748b;
+}
+.cv-processing-step > button {
+  width: 100%;
+  min-height: 38px;
+  margin: 0;
+}
+.cv-step-help {
+  padding-top: 2px;
+}
+.cv-processing-note {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid #e2e8f0;
+}
+.cv-queue-panel > .cv-batch-list + .cv-batch-list {
+  margin-top: 14px;
+}
+.cv-workspace .cv-upload-panel {
+  padding: 16px 20px;
+}
+.cv-workspace .cv-dropzone {
+  padding: 12px;
+  min-height: 0;
+}
+.cv-workspace .cv-dropzone svg {
+  width: 24px;
+  height: 24px;
+}
+.scr-scoring-layout.compact-scoring-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.compact-scoring-layout > main,
+.compact-scoring-layout > aside {
+  min-width: 0;
+}
+.compact-score-controls {
+  padding: 16px 0 0;
+  margin-top: 16px;
+  border-top: 1px solid #e2e8f0;
+}
+.compact-score-controls > select {
+  max-width: 480px;
+}
+.compact-score-controls .scr-field-row {
+  max-width: 480px;
+}
+.compact-score-controls .scr-primary-action {
+  width: auto;
+}
+@media (max-width: 1000px) {
+  .cv-processing-steps {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    gap: 18px;
+  }
+  .cv-processing-step {
+    grid-row: auto;
+    grid-template-rows: auto;
+    gap: 10px;
+  }
+  .cv-processing-step + .cv-processing-step {
+    border-left: 0;
+    padding-left: 0;
+    padding-top: 16px;
+    border-top: 1px solid #e2e8f0;
+  }
+}
+@media (max-width: 700px) {
+  .cv-processing-top {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .compact-heading > div {
+    flex: 1;
+  }
+  .compact-table td,
+  .compact-table th {
+    padding: 9px 8px;
+  }
+}
+
+.jd-detail-layout {
+  align-items: stretch;
+  gap: 18px;
+}
+.jd-detail-layout .jd-main-column {
+  position: relative;
+  min-height: 0;
+  height: 90vh;
+  align-self: start;
+}
+.jd-main-column > .jd-paper {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 24px 28px;
+  margin: 0;
+}
+.jd-document-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-right: 8px;
+  overscroll-behavior: contain;
+}
+.jd-detail-layout > .jd-refinement {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 18px 22px;
+}
+.jd-refinement .refinement-heading {
+  margin-bottom: 10px;
+}
+.jd-refinement .refinement-heading h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+.jd-refinement .refinement-heading p,
+.jd-refinement .actions {
+  margin: 0;
+}
+.jd-refinement fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.65fr);
+  gap: 8px 18px;
+}
+.jd-refinement label[for='revision-prompt'] {
+  grid-column: 1;
+  margin: 0;
+}
+.jd-refinement #revision-prompt {
+  grid-column: 1;
+  grid-row: 2 / 4;
+  min-height: 96px;
+  margin: 0;
+}
+.jd-refinement .jd-model-grid {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-self: center;
+  margin: 0;
+}
+.jd-refinement .field-help,
+.jd-refinement .actions {
+  grid-column: 1 / -1;
+}
+.jd-refinement .jd-model-grid label {
+  margin-top: 0;
+}
+.scr-ranked-card,
+.scr-top-ranked {
+  grid-template-columns: 30px minmax(0, 1fr) 92px;
+  gap: 12px;
+  padding: 13px 12px;
+  margin: 0;
+}
+.scr-ranked-list {
+  gap: 4px;
+}
+.scr-candidate-contact {
+  margin-top: 4px;
+  gap: 4px 12px;
+}
+.scr-candidate-highlight {
+  margin: 6px 0;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.scr-weighted-bar {
+  max-width: 480px;
+  height: 5px;
+}
+.scr-dimension-labels {
+  margin-top: 5px;
+  gap: 10px;
+}
+.scr-candidate-score {
+  gap: 3px;
+}
+.scr-candidate-score > strong {
+  font-size: 23px;
+}
+.scr-candidate-score button {
+  margin-top: 3px;
+  min-height: 30px;
+  padding: 5px 10px;
+}
+.scr-detail-body {
+  padding: 18px 22px;
+}
+.scr-detail-body > section {
+  padding: 12px 0;
+  margin: 0;
+}
+.scr-score-hero {
+  padding: 14px 18px;
+}
+.dummy-transcript-tools > summary {
+  font-size: 14px;
+  font-weight: 600;
+}
+.dummy-transcript-tools > .scr-caption {
+  margin: 10px 0;
+}
+.dummy-transcript-tools .compact-heading > div {
+  max-width: 230px;
+}
+@media (max-width: 900px) {
+  .jd-detail-layout .jd-main-column {
+    height: 90vh;
+  }
+  .jd-refinement fieldset {
+    display: block;
+  }
+  .jd-refinement #revision-prompt,
+  .jd-refinement .jd-model-grid,
+  .jd-refinement .actions {
+    margin: 10px 0;
+  }
+}
+@media (max-width: 640px) {
+  .jd-main-column > .jd-paper {
+    padding: 18px;
+  }
+  .scr-ranked-card,
+  .scr-top-ranked {
+    grid-template-columns: 24px minmax(0, 1fr) 76px;
+    gap: 8px;
+    padding: 12px 8px;
+  }
+}
+
+.scr-score-hero > div {
+  gap: 6px;
+}
+.scr-score-hero strong {
+  font-size: 32px;
+}
+.scr-standout {
+  padding: 12px 0;
+}
+.scr-standout p {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 6px 0;
+}
+.scr-dimension {
+  padding: 12px 0;
+}
+.scr-dimension p {
+  margin: 6px 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.scr-profile-section {
+  padding: 10px 0;
+}
+
+.interview-workspace {
+  display: grid;
+  gap: 18px;
+}
+.interview-planning-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  align-items: flex-end;
+  margin: 0;
+}
+.interview-planning-header h1,
+.interview-planning-header p {
+  margin: 0 0 6px;
+}
+.interview-job-picker {
+  width: min(320px, 100%);
+  flex-shrink: 0;
+}
+.interview-job-picker label {
+  margin: 0 0 6px;
+}
+.interview-workspace .panel {
+  margin: 0;
+  padding: 20px;
+}
+.interview-plan-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+.interview-plan-form > .invitation-preview,
+.interview-plan-form > .invitation-confirm,
+.interview-plan-form > .interview-appointment-preview,
+.interview-plan-form > p,
+.interview-plan-form > button {
+  grid-column: 1 / -1;
+}
+.interview-plan-form > button {
+  width: fit-content;
+}
+.interview-recipient-search {
+  min-width: 220px;
+  max-width: 350px;
+  flex: 1;
+}
+.interview-appointment-preview ol {
+  display: grid;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+  margin: 10px 0 0;
+  padding-left: 24px;
+}
+.interview-appointment-preview li > span {
+  margin-left: 12px;
+  color: #64748b;
+  font-size: 12px;
+}
+.interview-history-scroll {
+  max-height: 380px;
+  overflow-y: auto;
+}
+.interview-history-scroll .text-error {
+  max-width: 300px;
+  margin: 5px 0 0;
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  .interview-planning-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .interview-job-picker {
+    width: 100%;
+  }
+  .interview-plan-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+.jd-detail-layout .jd-workflow-column {
+  max-height: 90vh;
+  overflow-y: auto;
+  align-content: start;
+  scrollbar-gutter: stable;
+}
+.interview-sessions-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  overflow: hidden;
+}
+.interview-sessions-scroll {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.interview-sessions-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.interview-planner .invitation-recipients,
+.interview-manual-candidates.compact-selection {
+  max-height: 90vh;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.session-delete-confirm h3 {
+  margin: 0 0 6px;
+}

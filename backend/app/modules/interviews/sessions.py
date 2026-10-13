@@ -1,12 +1,12 @@
 from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import AwareDatetime, BaseModel, ConfigDict, field_validator
-from sqlalchemy import and_, func, or_, select
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import and_, delete, func, or_, select
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.applications.models import ApplicationCV, JobApplication
 from app.modules.candidates.models import Candidate
-from app.modules.interviews.models import Interview
+from app.modules.interviews.models import Interview, InterviewIdentityReference
 from app.modules.jobs.models import Job
 from app.modules.jobs.service import owned_job
 from app.core.config import get_settings
@@ -57,7 +57,7 @@ def session_read(db, record, role):
     consent = {speaker: {**value, "enabled": bool(value.get("enabled") and value.get("provider", "local") == provider)}
                for speaker, value in (record.transcription_consent or {}).items()}
     return {"id": record.id, "job_id": record.job_id, "candidate_id": record.candidate_id,
-            "job_title": job.title, "candidate_name": candidate.full_name, "scheduled_at": record.scheduled_at,
+            "synthetic": record.synthetic, "job_title": job.title, "candidate_name": candidate.full_name, "scheduled_at": record.scheduled_at,
             "transcription_consent": consent, "server_now": datetime.now(timezone.utc), "status": record.status, "started_at": record.started_at, "ended_at": record.ended_at,
             "interviewer_joined_at": record.interviewer_joined_at, "candidate_joined_at": record.candidate_joined_at,
             "candidate_account_linked": bool(record.candidate_user_id or candidate.user_id), "role": role, "cv_id": record.cv_id,
@@ -116,6 +116,8 @@ def create_session(payload: SessionCreate, user: CurrentUser, db: Database):
         application = db.get(JobApplication, cv.application_id)
         if not application or application.candidate_id != candidate.id:
             raise HTTPException(422, "The CV application belongs to another candidate")
+    if db.scalar(select(Interview.id).where(Interview.job_id == job.id, Interview.candidate_id == candidate.id, Interview.scheduled_at == payload.scheduled_at)):
+        raise HTTPException(409, "This candidate already has a session at the selected time")
     record = Interview(job_id=job.id, candidate_id=candidate.id, scheduled_at=payload.scheduled_at,
                        candidate_user_id=candidate.user_id, cv_id=cv.id if cv else None)
     db.add(record)
@@ -123,10 +125,72 @@ def create_session(payload: SessionCreate, user: CurrentUser, db: Database):
     return session_read(db, record, "interviewer")
 
 
+class BulkSessions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    job_id: UUID
+    candidate_ids: list[UUID] = Field(min_length=1, max_length=50)
+    scheduled_at: AwareDatetime
+    interval_minutes: int = Field(default=30, ge=5, le=240)
+
+    @field_validator("scheduled_at")
+    @classmethod
+    def future(cls, value):
+        if value <= datetime.now(timezone.utc):
+            raise ValueError("Choose a future interview time")
+        return value.astimezone(timezone.utc)
+
+
+@router.post("/bulk", status_code=201)
+def bulk_sessions(payload: BulkSessions, user: CurrentUser, db: Database):
+    from datetime import timedelta
+    if user.role != "interviewer":
+        raise HTTPException(403, "Interviewer access required")
+    job = owned_job(db, payload.job_id, user.id)
+    if len(set(payload.candidate_ids)) != len(payload.candidate_ids):
+        raise HTTPException(422, "Choose unique candidates")
+    candidates = {row.id: row for row in db.scalars(select(Candidate).where(Candidate.id.in_(payload.candidate_ids), Candidate.job_id == job.id))}
+    if len(candidates) != len(payload.candidate_ids):
+        raise HTTPException(422, "Every candidate must belong to the selected job")
+    SessionCreate(job_id=job.id, candidate_id=payload.candidate_ids[0], scheduled_at=payload.scheduled_at)
+    records = []
+    for index, candidate_id in enumerate(payload.candidate_ids):
+        candidate = candidates[candidate_id]
+        scheduled_at = payload.scheduled_at + timedelta(minutes=index * payload.interval_minutes)
+        if db.scalar(select(Interview.id).where(Interview.job_id == job.id, Interview.candidate_id == candidate.id, Interview.scheduled_at == scheduled_at)):
+            raise HTTPException(409, "A selected candidate already has a session at that appointment time")
+        cv = candidate_cv(db, candidate)
+        record = Interview(job_id=job.id, candidate_id=candidate.id, scheduled_at=scheduled_at, candidate_user_id=candidate.user_id, cv_id=cv.id if cv else None)
+        db.add(record)
+        records.append(record)
+    db.commit()
+    return [session_read(db, record, "interviewer") for record in records]
+
+
 @router.get("/{session_id}")
 def read_session(session_id: UUID, user: CurrentUser, db: Database):
     record, role = session_for(db, session_id, user)
     return session_read(db, record, role)
+
+
+@router.delete("/{session_id}", status_code=204)
+async def delete_session(session_id: UUID, user: CurrentUser, db: Database):
+    if user.role != "interviewer":
+        raise HTTPException(403, "Only the interviewer can delete a session")
+    snapshot = db.get(Interview, session_id)
+    if not snapshot:
+        raise HTTPException(404, "Interview session not found")
+    owned_job(db, snapshot.job_id, user.id)
+    record = db.scalar(select(Interview).where(Interview.id == session_id).with_for_update())
+    if not record:
+        raise HTTPException(404, "Interview session not found")
+    candidate_id = record.candidate_id
+    db.delete(record)
+    db.flush()
+    if not db.scalar(select(Interview.id).where(Interview.candidate_id == candidate_id)):
+        db.execute(delete(InterviewIdentityReference).where(InterviewIdentityReference.candidate_id == candidate_id))
+    db.commit()
+    from app.modules.interviews.signaling import close_session_connections
+    await close_session_connections(session_id)
 
 
 @router.post("/{session_id}/join")

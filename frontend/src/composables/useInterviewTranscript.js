@@ -13,7 +13,8 @@ export function useInterviewTranscript(options = {}) {
   const error = ref('')
   const capturing = ref(false)
   const loaded = ref(false)
-  let id, role, context, source, remoteSource, processor, timer
+  let id, role, context, timer
+  let channels = []
   let uploading = false
   let uploadTask
   let version = 0
@@ -22,11 +23,15 @@ export function useInterviewTranscript(options = {}) {
   let storageTasks = Promise.resolve()
   let sessionStatus = 'scheduled'
   let uploadClosed = false
+  const deletedSessions = new Set()
   const schedule = options.schedule || setTimeout
   const cancel = options.cancel || clearTimeout
   function uploadPending() {
+    if (uploadClosed || stopped) return Promise.resolve()
     if (uploadTask) return uploadTask
-    uploadTask = uploadStored().finally(() => { uploadTask = null })
+    uploadTask = uploadStored().finally(() => {
+      uploadTask = null
+    })
     return uploadTask
   }
   async function uploadStored() {
@@ -43,6 +48,7 @@ export function useInterviewTranscript(options = {}) {
         body.append('client_id', row.client_id)
         body.append('offset_ms', String(row.offset_ms))
         if (row.mixed) body.append('mixed', 'true')
+        if (row.speaker_label) body.append('speaker_label', row.speaker_label)
         body.append('file', row.blob, 'audio.wav')
         await api('/interview-sessions/' + id + '/audio', { method: 'POST', body, timeoutMs: 30000 })
         await queue.remove(row.client_id)
@@ -51,11 +57,13 @@ export function useInterviewTranscript(options = {}) {
       if (current === version) error.value = ''
     } catch (exception) {
       if (!stopped && current === version) {
-        error.value = exception.message
+        if (exception.status === 404) await purgeDeletedSession(current)
+        else error.value = exception.message
         if (exception.status === 409 && sessionStatus === 'completed') uploadClosed = true
       }
+    } finally {
+      uploading = false
     }
-    finally { uploading = false }
   }
   async function refresh() {
     if (stopped || !id) return
@@ -73,11 +81,16 @@ export function useInterviewTranscript(options = {}) {
       pending.value = value.pending
       errors.value = value.errors
       if (!uploadClosed) uploadPending()
-    } catch (exception) { if (!stopped && current === version) error.value = exception.message }
-    finally {
+    } catch (exception) {
+      if (!stopped && current === version) {
+        if (exception.status === 404) await purgeDeletedSession(current)
+        else error.value = exception.message
+      }
+    } finally {
       if (!stopped && current === version) {
         if (timer) cancel(timer)
-        if (sessionStatus !== 'completed' || pending.value || (unsent.value && !uploadClosed)) timer = schedule(refresh, 1000)
+        if (sessionStatus !== 'completed' || pending.value || (unsent.value && !uploadClosed))
+          timer = schedule(refresh, 1000)
       }
     }
   }
@@ -95,62 +108,123 @@ export function useInterviewTranscript(options = {}) {
     error.value = ''
     const current = version
     await refresh()
-    if (current === version && !stopped) loaded.value = true
+    if (current === version && !stopped && !deletedSessions.has(id)) loaded.value = true
   }
   async function consent(enabled) {
     if (!enabled) await stopCapture()
-    await api('/interview-sessions/' + id + '/transcription-consent', { method: 'POST', body: JSON.stringify({ enabled }) })
+    await api('/interview-sessions/' + id + '/transcription-consent', {
+      method: 'POST',
+      body: JSON.stringify({ enabled })
+    })
   }
   async function startCapture(stream, remoteStream, session) {
-    if (!loaded.value || session.id !== id || session.role !== 'interviewer' || capturing.value || context || stopped || !stream || !remoteStream?.getAudioTracks().length) return
+    if (
+      !loaded.value ||
+      session.id !== id ||
+      session.role !== 'interviewer' ||
+      capturing.value ||
+      context ||
+      stopped ||
+      !stream ||
+      !remoteStream?.getAudioTracks().length
+    )
+      return
     const current = version
     sessionStatus = session.status || 'in_progress'
     try {
-      if (!rtc.AudioContext || !rtc.AudioWorkletNode) throw new Error('Live transcription requires a browser with AudioWorklet support on HTTPS or localhost.')
+      if (!rtc.AudioContext || !rtc.AudioWorkletNode)
+        throw new Error('Live transcription requires a browser with AudioWorklet support on HTTPS or localhost.')
       baseOffset = Math.max(0, new Date(session.server_now).getTime() - new Date(session.started_at).getTime())
       const ctx = new rtc.AudioContext({ sampleRate: 16000 })
       context = ctx
       await ctx.audioWorklet.addModule('/audio/interview-processor.js')
-      if (current !== version || stopped) { if (context === ctx) context = null; await ctx.close(); return }
-      source = ctx.createMediaStreamSource(stream)
-      remoteSource = ctx.createMediaStreamSource(remoteStream)
-      processor = new rtc.AudioWorkletNode(ctx, 'interview-capture')
-      const scope = { id, role, offset: baseOffset }
-      processor.port.onmessage = ({ data }) => {
-        storageTasks = storageTasks.then(async () => {
-          if (data.samples.length / data.sampleRate < 0.1) return
-          const rows = await queue.list(scope.id, scope.role)
-          if (rows.length >= 120) { error.value = 'Unsent audio storage is full. Restore the connection before continuing transcription.'; schedule(stopCapture, 0); return }
-          await queue.put({ client_id: rtc.crypto.randomUUID(), session_id: scope.id, role: scope.role,
-            offset_ms: Math.round(scope.offset + data.startFrame / data.sampleRate * 1000), mixed: true, blob: pcmWav(data.samples, data.sampleRate) })
-          if (current === version) unsent.value = rows.length + 1
-          if (current === version) uploadPending()
-        }).catch((exception) => { if (current === version) error.value = exception.message })
+      if (current !== version || stopped) {
+        if (context === ctx) context = null
+        await ctx.close()
+        return
       }
-      source.connect(processor)
-      remoteSource.connect(processor)
-      processor.connect(ctx.destination)
+      for (const [speaker, track] of [
+        ['interviewer', stream],
+        ['candidate', remoteStream]
+      ]) {
+        const source = ctx.createMediaStreamSource(track)
+        const processor = new rtc.AudioWorkletNode(ctx, 'interview-capture')
+        const scope = { id, role, offset: baseOffset, speaker }
+        channels.push({ source, processor })
+        processor.port.onmessage = ({ data }) => {
+          storageTasks = storageTasks
+            .then(async () => {
+              if (deletedSessions.has(scope.id)) return
+              if (data.samples.length / data.sampleRate < 0.1) return
+              const rows = await queue.list(scope.id, scope.role)
+              if (rows.length >= 120) {
+                error.value = 'Unsent audio storage is full. Restore the connection before continuing transcription.'
+                schedule(stopCapture, 0)
+                return
+              }
+              await queue.put({
+                client_id: rtc.crypto.randomUUID(),
+                session_id: scope.id,
+                role: scope.role,
+                offset_ms: Math.round(scope.offset + (data.startFrame / data.sampleRate) * 1000),
+                speaker_label: scope.speaker,
+                blob: pcmWav(data.samples, data.sampleRate)
+              })
+              if (current === version) unsent.value = rows.length + 1
+              if (current === version) uploadPending()
+            })
+            .catch((exception) => {
+              if (current === version) error.value = exception.message
+            })
+        }
+        source.connect(processor)
+        processor.connect(ctx.destination)
+      }
       await ctx.resume()
       capturing.value = true
       error.value = ''
-    } catch (exception) { error.value = exception.message; await stopCapture() }
+    } catch (exception) {
+      error.value = exception.message
+      await stopCapture()
+    }
   }
   async function stopCapture() {
     const ctx = context
     if (!ctx) return
+    const capturedChannels = channels
     context = null
-    processor?.port.postMessage('flush')
+    channels = []
+    for (const channel of capturedChannels) channel.processor.port.postMessage('flush')
     await new Promise((resolve) => schedule(resolve, 100))
-    source?.disconnect()
-    remoteSource?.disconnect()
-    processor?.disconnect()
+    for (const channel of capturedChannels) {
+      channel.source.disconnect()
+      channel.processor.disconnect()
+    }
     await ctx.close().catch(() => {})
-    source = remoteSource = processor = null
-    capturing.value = false
+    if (!context) capturing.value = false
     await storageTasks
   }
   function updateSession(session) {
     if (session.id === id) sessionStatus = session.status
+  }
+  async function purgeDeletedSession(current) {
+    const deletedId = id
+    const deletedRole = role
+    deletedSessions.add(deletedId)
+    uploadClosed = true
+    sessionStatus = 'completed'
+    loaded.value = false
+    turns.value = []
+    pending.value = 0
+    errors.value = []
+    await stopCapture()
+    await storageTasks
+    const rows = await queue.list(deletedId, deletedRole)
+    for (const row of rows) await queue.remove(row.client_id)
+    if (current === version && !stopped) {
+      unsent.value = 0
+      error.value = 'This interview session was deleted. Its local pending audio has been removed.'
+    }
   }
   async function clearUnsent() {
     try {
@@ -161,15 +235,40 @@ export function useInterviewTranscript(options = {}) {
       for (const row of rows) await queue.remove(row.client_id)
       unsent.value = 0
       error.value = ''
-    } catch (exception) { error.value = exception.message }
+    } catch (exception) {
+      error.value = exception.message
+    }
   }
   async function retry(chunkId) {
-    try { await api('/interview-sessions/' + id + '/audio/' + chunkId + '/retry', { method: 'POST' }); await refresh() }
-    catch (exception) { error.value = exception.message }
+    try {
+      await api('/interview-sessions/' + id + '/audio/' + chunkId + '/retry', { method: 'POST' })
+      await refresh()
+    } catch (exception) {
+      error.value = exception.message
+    }
   }
   async function discard(chunkId) {
-    try { await api('/interview-sessions/' + id + '/audio/' + chunkId, { method: 'DELETE' }); await refresh() }
-    catch (exception) { error.value = exception.message }
+    try {
+      await api('/interview-sessions/' + id + '/audio/' + chunkId, { method: 'DELETE' })
+      await refresh()
+    } catch (exception) {
+      error.value = exception.message
+    }
+  }
+  async function labelTurn(turn, speaker) {
+    const current = version
+    try {
+      const [chunk, index] = turn.id.split(':')
+      await api('/interview-sessions/' + id + '/transcript/' + chunk + '/' + index, {
+        method: 'PATCH',
+        body: JSON.stringify({ speaker })
+      })
+      if (stopped || current !== version) return
+      error.value = ''
+      await refresh()
+    } catch (exception) {
+      if (!stopped && current === version) error.value = exception.message
+    }
   }
   async function stop() {
     await stopCapture()
@@ -180,5 +279,24 @@ export function useInterviewTranscript(options = {}) {
     if (timer) cancel(timer)
     queue.close?.()
   }
-  return { turns, pending, unsent, errors, error, capturing, loaded, load, refresh, consent, startCapture, stopCapture, updateSession, retry, discard, clearUnsent, stop }
+  return {
+    turns,
+    pending,
+    unsent,
+    errors,
+    error,
+    capturing,
+    loaded,
+    load,
+    refresh,
+    consent,
+    startCapture,
+    stopCapture,
+    updateSession,
+    retry,
+    discard,
+    clearUnsent,
+    labelTurn,
+    stop
+  }
 }

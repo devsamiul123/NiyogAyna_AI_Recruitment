@@ -1,6 +1,6 @@
 export function homeFor(user) {
   if (user?.role === 'admin') return '/admin'
-  return user?.role === 'candidate' ? '/candidate' : '/'
+  return user?.role === 'candidate' ? '/candidate/jobs' : '/'
 }
 export function accessRedirect(user, to) {
   if (to.meta.public) return

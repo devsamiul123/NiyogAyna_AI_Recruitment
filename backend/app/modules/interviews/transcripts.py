@@ -1,5 +1,6 @@
 import io
 import wave
+from typing import Literal
 from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
@@ -52,11 +53,15 @@ def consent(session_id: UUID, payload: Consent, user: CurrentUser, db: Database)
 
 
 @router.post("/{session_id}/audio", status_code=202)
-async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client_id: UUID = Form(), offset_ms: int = Form(ge=0, le=7200000), mixed: bool = Form(False), file: UploadFile = File()):
+async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client_id: UUID = Form(), offset_ms: int = Form(ge=0, le=7200000), mixed: bool = Form(False), speaker_label: Literal["interviewer", "candidate"] | None = Form(None), file: UploadFile = File()):
     record, role = session_for(db, session_id, user, True)
     if mixed and role != "interviewer":
         raise HTTPException(403, "Only the interviewer can upload mixed call audio")
-    speaker = "mixed" if mixed else role
+    if speaker_label and role != "interviewer":
+        raise HTTPException(403, "Only the host can label captured participant tracks")
+    if mixed and speaker_label:
+        raise HTTPException(422, "Mixed audio cannot claim an individual speaker")
+    speaker = speaker_label or ("mixed" if mixed else role)
     existing = db.scalar(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == record.id, InterviewAudioChunk.speaker == speaker, InterviewAudioChunk.client_id == client_id))
     if existing:
         return {"id": existing.id, "status": existing.status}
@@ -90,12 +95,33 @@ async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client
 def transcript(session_id: UUID, user: CurrentUser, db: Database, offset: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=500)):
     record, role = session_for(db, session_id, user)
     rows = db.scalars(select(InterviewAudioChunk).options(defer(InterviewAudioChunk.audio)).where(InterviewAudioChunk.interview_id == record.id).order_by(InterviewAudioChunk.offset_ms, InterviewAudioChunk.speaker, InterviewAudioChunk.id)).all()
-    turns = [{"id": str(row.id) + ":" + str(index), "speaker": row.speaker,
+    turns = [{"id": str(row.id) + ":" + str(index), "speaker": turn.get("speaker", row.speaker),
               "start_ms": row.offset_ms + turn["start_ms"], "end_ms": row.offset_ms + turn["end_ms"], "text": turn["text"]}
              for row in rows if row.status == "ready" for index, turn in enumerate(row.result or [])]
     turns.sort(key=lambda turn: (turn["start_ms"], turn["speaker"], turn["id"]), reverse=True)
     errors = [{"id": row.id, "speaker": row.speaker, "error": row.error_message, "can_discard": role == "interviewer" or row.speaker == role, "can_retry": row.audio is not None and row.attempts < 3 and (role == "interviewer" or row.speaker == role)} for row in rows if row.status == "failed"]
     return {"turns": turns[offset:offset + limit], "total": len(turns), "pending": sum(row.status in {"queued", "running"} for row in rows), "errors": errors, "consent": record.transcription_consent or {}}
+
+
+class TurnLabel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    speaker: Literal["interviewer", "candidate"]
+
+
+@router.patch("/{session_id}/transcript/{chunk_id}/{turn_index}")
+def label_turn(session_id: UUID, chunk_id: UUID, turn_index: int, payload: TurnLabel, user: CurrentUser, db: Database):
+    record, role = session_for(db, session_id, user, True)
+    if role != "interviewer":
+        raise HTTPException(403, "Only the interviewer can correct transcript labels")
+    chunk = db.get(InterviewAudioChunk, chunk_id)
+    if not chunk or chunk.interview_id != record.id or chunk.status != "ready":
+        raise HTTPException(404, "Transcript turn not found")
+    if turn_index < 0 or turn_index >= len(chunk.result or []):
+        raise HTTPException(404, "Transcript turn not found")
+    chunk.result = [{**turn, **({"speaker": payload.speaker} if index == turn_index else {})}
+                    for index, turn in enumerate(chunk.result)]
+    db.commit()
+    return {"saved": True}
 
 
 @router.post("/{session_id}/audio/{chunk_id}/retry", status_code=202)

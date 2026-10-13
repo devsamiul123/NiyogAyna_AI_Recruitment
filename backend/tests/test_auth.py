@@ -58,11 +58,20 @@ def test_login_validation(anonymous_client, payload):
     assert response.status_code == 422
     assert "sample-password-123" not in response.text
 
+def test_reserved_dummy_login_exception_does_not_allow_public_registration(anonymous_client):
+    username = "dummy-" + "a" * 32 + "-0@example.invalid"
+    assert login(anonymous_client, email=username).status_code == 401
+    assert login(anonymous_client, email="someone@example.invalid").status_code == 422
+    response = anonymous_client.post("/api/v1/auth/register", json={
+        "email": username, "password": "sample-password-123", "full_name": "Dummy Applicant",
+    })
+    assert response.status_code == 422
+
 @pytest.mark.parametrize("resource", ["jobs", "candidates", "interviews"])
 def test_anonymous_cannot_read_or_create(anonymous_client, resource):
     assert anonymous_client.get(f"/api/v1/{resource}").status_code == 401
     assert anonymous_client.get(f"/api/v1/{resource}/{uuid4()}").status_code == 401
-    assert anonymous_client.post(f"/api/v1/{resource}", json={}).status_code == 401
+    assert anonymous_client.post(f"/api/v1/{resource}", json={}).status_code == (405 if resource == "candidates" else 401)
 
 def test_candidate_cannot_access_hiring_data(client):
     job = make_job(client)
@@ -75,7 +84,7 @@ def test_candidate_cannot_access_hiring_data(client):
             response = client.get(path)
             assert response.status_code == 403
             assert response.json() == {"detail": "Interviewer access required"}
-        assert client.post(f"/api/v1/{resource}", json={}).status_code == 403
+        assert client.post(f"/api/v1/{resource}", json={}).status_code == (405 if resource == "candidates" else 403)
 
 def test_sensitive_routes_inherit_interviewer_policy(client):
     protected = copy(hiring_router)

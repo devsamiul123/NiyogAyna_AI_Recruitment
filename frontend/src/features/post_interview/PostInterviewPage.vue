@@ -20,9 +20,14 @@ const interviews = ref([]),
   modelsLoading = ref(false)
 const settings = ref({ provider: '', model: '', timeout_seconds: 120, max_attempts: 3 })
 const activeKind = ref('qa')
-const review = ref([]),
-  reviewing = ref(false),
-  cursor = ref({ index: -1, offset: 0 })
+const jobId = ref('')
+const analysisJobs = computed(() => [
+  ...new Map(interviews.value.map((row) => [row.job_id, { id: row.job_id, title: row.job_title }])).values()
+])
+const jobInterviews = computed(() => interviews.value.filter((row) => row.job_id === jobId.value))
+function selectJob() {
+  router.push('/interview-analysis')
+}
 let catalogVersion = 0,
   stopped = false
 const current = computed(() => workspace.value?.analyses.find((row) => row.kind === activeKind.value))
@@ -47,7 +52,8 @@ const time = (ms) => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000)
 watch(
   () => route.params.interviewId,
   (id) => {
-    reviewing.value = false
+    const chosen = interviews.value.find((row) => row.id === id)
+    if (chosen) jobId.value = chosen.job_id
     analysis.load(id)
   },
   { immediate: true }
@@ -68,39 +74,12 @@ async function loadModels() {
     if (version === catalogVersion && !stopped) modelsLoading.value = false
   }
 }
-function openReview() {
-  review.value = workspace.value.review
-    ? workspace.value.review.map((row) => ({ ...row }))
-    : workspace.value.turns.map((row) => ({
-        source_id: row.id,
-        speaker: row.speaker === 'mixed' ? '' : row.speaker,
-        text: row.text
-      }))
-  reviewing.value = true
-}
-function split(index) {
-  const row = review.value[index],
-    offset = cursor.value.index === index ? cursor.value.offset : 0
-  if (offset <= 0 || offset >= row.text.length) return
-  const tail = { ...row, text: row.text.slice(offset), speaker: '' }
-  row.text = row.text.slice(0, offset)
-  review.value.splice(index + 1, 0, tail)
-}
-async function saveReview() {
-  if (
-    await analysis.act(
-      'transcript-review',
-      { transcript_hash: workspace.value.transcript_hash, segments: review.value },
-      'PUT'
-    )
-  )
-    reviewing.value = false
-}
 onMounted(async () => {
   try {
     const values = await Promise.all([listRecords('post-interview'), request('/ai/providers')])
     if (!stopped) {
       interviews.value = values[0]
+      jobId.value = interviews.value.find((row) => row.id === route.params.interviewId)?.job_id || ''
       providers.value = values[1]
     }
   } catch (exception) {
@@ -121,20 +100,30 @@ onUnmounted(() => {
       <h1>Interview analysis</h1>
       <p>Review the conversation, explore answers and follow each finding back to its source.</p>
     </header>
-    <section class="panel interview-picker">
-      <label for="analysis-interview">Completed interview</label
-      ><select
-        id="analysis-interview"
-        :value="route.params.interviewId || ''"
-        @change="
-          router.push($event.target.value ? '/interview-analysis/' + $event.target.value : '/interview-analysis')
-        "
-      >
-        <option value="">Choose an interview</option>
-        <option v-for="item in interviews" :key="item.id" :value="item.id">
-          {{ item.candidate_name }} · {{ item.job_title }}
-        </option>
-      </select>
+    <section class="panel interview-picker compact-fields">
+      <div>
+        <label for="analysis-job">Job</label
+        ><select id="analysis-job" v-model="jobId" @change="selectJob">
+          <option value="">Choose a job</option>
+          <option v-for="job in analysisJobs" :key="job.id" :value="job.id">{{ job.title }}</option>
+        </select>
+      </div>
+      <div>
+        <label for="analysis-interview">Candidate / completed interview</label
+        ><select
+          id="analysis-interview"
+          :value="route.params.interviewId || ''"
+          :disabled="!jobId"
+          @change="
+            router.push($event.target.value ? '/interview-analysis/' + $event.target.value : '/interview-analysis')
+          "
+        >
+          <option value="">Choose a candidate</option>
+          <option v-for="item in jobInterviews" :key="item.id" :value="item.id">
+            {{ item.candidate_name }} - {{ new Date(item.ended_at).toLocaleDateString() }}
+          </option>
+        </select>
+      </div>
       <p v-if="!interviews.length" class="muted">Complete an interview and save its transcript to begin.</p>
     </section>
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
@@ -143,58 +132,16 @@ onUnmounted(() => {
       <header class="analysis-heading">
         <div>
           <h2>{{ workspace.candidate_name }}</h2>
+          <span v-if="workspace.synthetic" class="pill">Dummy interview</span>
           <p>{{ workspace.job_title }} · Job version {{ workspace.job_version }}</p>
         </div>
         <RouterLink class="button secondary" :to="'/interviews/' + workspace.interview_id">Open saved room</RouterLink>
       </header>
       <p v-if="workspace.transcript_error" class="notice" role="status">{{ workspace.transcript_error }}</p>
-      <section v-if="workspace.turns.length" class="panel">
-        <div class="analysis-row">
-          <div>
-            <h2>Transcript review</h2>
-            <p>
-              {{ workspace.turns.length }} source turns ·
-              {{ needsReview ? 'Speaker confirmation needed' : 'Speaker labels available' }}
-            </p>
-          </div>
-          <button type="button" class="secondary" :disabled="busy" @click="openReview">
-            {{ workspace.review ? 'Review labels' : 'Confirm speakers' }}
-          </button>
-        </div>
-        <p v-if="needsReview" class="notice">
-          This transcript combines both voices. Confirm the speaker of each segment before running analysis. Split a
-          turn at the text cursor if both people spoke within it.
-        </p>
-        <form v-if="reviewing" class="review-editor" @submit.prevent="saveReview">
-          <p class="muted">
-            Keep the original words. Split parts share the original turn’s time range; their exact speaking durations
-            are unknown.
-          </p>
-          <div v-for="(row, index) in review" :key="index" class="review-row">
-            <label :for="'speaker-' + index"
-              >Segment {{ index + 1 }} ·
-              {{ time(workspace.turns.find((turn) => turn.id === row.source_id)?.start_ms || 0) }}</label
-            ><select :id="'speaker-' + index" v-model="row.speaker" required>
-              <option value="">Who spoke?</option>
-              <option value="interviewer">Interviewer</option>
-              <option value="candidate">Candidate</option></select
-            ><textarea
-              v-model="row.text"
-              :aria-label="'Original words for segment ' + (index + 1)"
-              rows="3"
-              required
-              @click="cursor = { index, offset: $event.target.selectionStart }"
-              @keyup="cursor = { index, offset: $event.target.selectionStart }"
-              @select="cursor = { index, offset: $event.target.selectionStart }"
-            ></textarea
-            ><button type="button" class="text-button" @click="split(index)">Split at cursor</button>
-          </div>
-          <div class="actions">
-            <button :disabled="busy">Save speaker review</button
-            ><button type="button" class="secondary" @click="reviewing = false">Close</button>
-          </div>
-        </form>
-      </section>
+      <p v-if="needsReview" class="notice">
+        This older transcript contains mixed or unknown speakers. Correct labels in the saved interview room. New
+        interviews label the two WebRTC audio tracks automatically.
+      </p>
       <nav class="analysis-tabs" aria-label="Analysis features">
         <button
           v-for="(label, kind) in workspace.features"
@@ -271,7 +218,8 @@ onUnmounted(() => {
         </div>
         <p v-if="catalogError" role="alert" class="notice error">{{ catalogError }}</p>
         <p v-if="!ready" class="muted">
-          Finish the interview, save all captions and confirm the speaker labels to enable analysis.
+          Finish the interview and save all captions to enable analysis. Correct any older mixed labels in the saved
+          room.
         </p>
         <div class="actions">
           <button

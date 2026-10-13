@@ -15,6 +15,15 @@ from test_interview_sessions import session_setup
 from test_auth import login
 
 
+@pytest.mark.parametrize("kind", ["qa", "claims", "scores", "quality"])
+def test_wire_schema_omits_array_bounds_but_retains_server_limits(kind):
+    from app.modules.post_interview.analysis import output_schema, OUTPUTS
+    schema = json.dumps(output_schema(kind))
+    assert '"maxItems"' not in schema and '"minItems"' not in schema
+    assert '"maxItems"' in json.dumps(OUTPUTS[kind].model_json_schema())
+    assert '"properties"' in schema and '"required"' in schema
+
+
 class AnalysisProvider:
     output = None
     started = None
@@ -124,7 +133,7 @@ def test_output_rejects_invented_evidence_and_wrong_speaker(client, db, analysis
     with pytest.raises(ValueError):
         validate_output("qa", json.dumps(output), source)
     output = qa_result(source)
-    output["pairs"][0]["question_evidence"][0]["turn_id"] = source["turns"][1]["id"]
+    output["pairs"][0]["question_evidence"][0] = {"turn_id": source["turns"][1]["id"], "quote": source["turns"][1]["text"]}
     with pytest.raises(ValueError):
         validate_output("qa", json.dumps(output), source)
 
@@ -395,7 +404,7 @@ def test_excessive_provider_cooldown_does_not_retry_early(client, db, analysis_p
     assert "cooldown" in db.get(InterviewAnalysis, identifier).error_message
 
 
-def test_changed_transcript_requires_new_review_even_for_legacy_speaker_labels(client, db):
+def test_changed_labelled_transcript_uses_current_turns_without_manual_review(client, db):
     path, interview = completed(client, db, mixed=False)
     review(client, path)
     assert not client.get(path).json()["review_required"]
@@ -404,4 +413,4 @@ def test_changed_transcript_requires_new_review_even_for_legacy_speaker_labels(c
     chunk.result = [{"text": "Updated saved transcript.", "start_ms": 0, "end_ms": 1000}]
     db.commit()
     value = client.get(path).json()
-    assert value["review_required"] and value["review"] is None
+    assert not value["review_required"] and value["review"] is None

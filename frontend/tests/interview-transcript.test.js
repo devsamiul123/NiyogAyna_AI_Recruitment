@@ -136,3 +136,56 @@ test('worklet flushes a phrase on a pause and suppresses silence without losing 
   assert.equal(chunks[0].startFrame, 60800)
   assert(chunks[0].samples.length < 64000)
 })
+
+
+test('host captures two isolated WebRTC tracks with durable participant labels', async () => {
+  const processors = [], rows = [], uploads = [], connected = []
+  let sequence = 0
+  class Context {
+    constructor() { this.audioWorklet = { addModule: async () => {} }; this.destination = {} }
+    createMediaStreamSource(stream) { return { connect(processor) { connected.push([stream, processor]) }, disconnect() {} } }
+    async resume() {}
+    async close() {}
+  }
+  class Processor {
+    constructor() { processors.push(this); this.port = { postMessage() {} } }
+    connect() {}
+    disconnect() {}
+  }
+  const local = {}, remote = { getAudioTracks: () => [{}] }
+  const flow = useInterviewTranscript({ queue: { list: async () => [...rows], put: async (row) => rows.push(row), remove: async (id) => rows.splice(rows.findIndex((row) => row.client_id === id), 1), close() {} },
+    rtc: { AudioContext: Context, AudioWorkletNode: Processor, crypto: { randomUUID: () => String(++sequence) } }, schedule: (fn, ms) => ms === 100 ? setTimeout(fn, 0) : 1, cancel() {},
+    api: async (path, options) => { if (options?.method) { uploads.push(options.body); return { status: 'queued' } } return { turns: [], total: 0, pending: 0, errors: [] } } })
+  const session = { id: 'room', role: 'interviewer', started_at: '2026-10-10T00:00:00Z', server_now: '2026-10-10T00:00:00Z' }
+  await flow.load(session)
+  await flow.startCapture(local, remote, session)
+  assert.equal(processors.length, 2)
+  assert.deepEqual(connected.map(([stream]) => stream), [local, remote])
+  processors.forEach((processor) => processor.port.onmessage({ data: { samples: new Float32Array(16000), sampleRate: 16000, startFrame: 0 } }))
+  await flush(); await flow.refresh(); await flush()
+  assert.deepEqual(uploads.map((body) => body.get('speaker_label')), ['interviewer', 'candidate'])
+  assert(uploads.every((body) => !body.has('mixed')))
+  await flow.stop()
+})
+
+
+test('deleted session purges its pending audio and captions while preserving another sessions audio', async () => {
+  const rows = [
+    { client_id: 'gone', session_id: 'room', role: 'interviewer', blob: pcmWav(new Float32Array(16000)) },
+    { client_id: 'keep', session_id: 'other-room', role: 'interviewer', blob: pcmWav(new Float32Array(16000)) },
+  ]
+  let schedules = 0
+  const transcript = useInterviewTranscript({
+    queue: { list: async (id, role) => rows.filter(row => row.session_id === id && row.role === role), remove: async id => { const index = rows.findIndex(row => row.client_id === id); if (index >= 0) rows.splice(index, 1) }, close() {} },
+    schedule: () => { schedules++; return 1 }, cancel() {},
+    api: async () => { throw Object.assign(new Error('Interview session not found'), { status: 404 }) },
+  })
+  await transcript.load({ id: 'room', role: 'interviewer', status: 'in_progress' })
+  assert.deepEqual(rows.map(row => row.client_id), ['keep'])
+  assert.deepEqual(transcript.turns.value, [])
+  assert.equal(transcript.unsent.value, 0)
+  assert.equal(transcript.loaded.value, false)
+  assert.equal(schedules, 0)
+  assert.ok(transcript.error.value.includes('session was deleted'))
+  await transcript.stop()
+})

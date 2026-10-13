@@ -55,7 +55,7 @@ export function useInvitations(api = request, schedule = setTimeout, cancel = cl
         timeoutMs: 30000,
       })
       if (stopped || current !== epoch) return false
-      notice.value = suffix.endsWith('/cancel') ? 'Invitation cancelled.' : 'Invitations queued. Delivery continues when you leave or sign out.'
+      notice.value = suffix.endsWith('/cancel') ? 'Invitation cancelled.' : suffix === '' ? 'Sessions saved and invitations queued. Delivery continues when you leave or sign out.' : 'Invitation queued for retry. Its existing session is preserved.'
       await refresh()
       return true
     } catch (exception) {

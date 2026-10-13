@@ -18,7 +18,8 @@ class InvitationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     score_ids: list[UUID] = Field(min_length=1, max_length=50)
     scheduled_at: datetime
-    meeting_url: str = Field(min_length=1, max_length=2000)
+    interval_minutes: int = Field(default=30, ge=5, le=240)
+    meeting_url: str = Field(default="http://localhost:8080/candidate/interviews", min_length=1, max_length=2000)
     message: str = Field(default="", max_length=2000)
     contacts_reviewed: bool = Field(strict=True)
 

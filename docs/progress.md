@@ -269,3 +269,71 @@ Module 4 implementation (2026-10-12):
 | 4.4.2 | Implemented; automated checks passed | Concrete next-interview improvements grounded in transcript evidence or actual JD requirements. |
 
 4.4 and Module 4 final verification (2026-10-12): 58 combined post-interview/session/transcript/auth checks, four admin diagram checks, two cooldown checks and one stale-review check passed; all 104 frontend tests and Docker backend/frontend production builds passed. Isolated PostgreSQL verified populated upgrade preservation, migration 0021/ORM equality, background processing, cascade cleanup and empty downgrade/re-upgrade. The new interview-list join was corrected and the earlier provider-preservation test now permits tied-timestamp processing order. Active provider-stream cancellation, cancel/requeue guards, owner privacy, revoked-access clearing, changed-transcript review and cooldown handling passed. All data/model responses were fictional; no real candidates or external LLM calls were used. Live model quality, browser visual interaction and migration of the running application database remain pending. Use the normal Compose build/start command to load these changes.
+
+
+4.1.2 / shared Module 4 provider correction (2026-10-13): simplified outgoing nested schemas by removing array-size constraints without relaxing server validation; added specific safe provider failure messages. Synthetic Gemini Q&A schema check changed from HTTP 400 to HTTP 200. All 27 post-interview tests passed in a disposable Python 3.12 container with isolated SQLite and fictional providers; git diff --check passed. Initial test setup lacked pytest/local cryptography and used a read-only log directory; the final container supplied pytest and a writable temporary log directory. Full real-interview analysis and running-stack deployment remain pending. Mixed-audio speaker attribution remains unchanged.
+
+
+## Interviewer corrections (2026-10-13)
+
+| WBS IDs | Status | Implemented correction |
+| --- | --- | --- |
+| 2.4.4 | Implemented; scoped checks passed | Removed manual candidate POST/input schema; owner-scoped account-grouped directory with job filter, application/eligible-job/session/join counts and a score only for a selected job. |
+| 2.5.9 | Implemented; scoped checks passed | Dummy Job Apply navigation, compact single-form generation, immediate form reset, optional random-password candidate accounts and submitted applications; credentials are response-only, stored passwords are hashed. Current scored synthetic applications can generate reusable, labelled, completed dummy transcripts. |
+| 2.5.5 / 2.5.6 / 2.6.8 | Implemented; frontend/build checks passed | Shared processing settings and three-step CV panel; semantic batches appear in Processing queue. Full-width rankings and combined candidate-selection/scoring controls below; job actions moved into JD detail. |
+| 3.1.1 / 3.1.2 / 3.1.3 | Implemented; scoped checks passed | Atomic up-to-50-candidate bulk scheduling with staggered starts, active-duplicate rejection and job/candidate session filters; participant-specific room navigation retained. |
+| 3.3.1 / 3.3.2 / 3.3.3 | Implemented; scoped checks passed | Two isolated host AudioWorklet channels retain interviewer/candidate labels through durable storage/upload; captions display roles, and saved-room label corrections invalidate analysis sources. Existing mixed captures remain readable. |
+| 4.1.1 / 4.1.2 / 4.1.3 | Implemented; scoped checks passed | Job/candidate analysis selectors; removed the analysis-page label editor. Schema-explicit prompts, feedback-based repair retries and unique exact-quote reference repair preserve strict evidence/speaker validation. |
+
+Verification: 71 checks passed in the initial 72-case interview/workspace/foundation run; its remaining test was updated to distinguish wrong-speaker evidence from a repairable wrong ID and passed in the subsequent 68-case CV/screening run. Another 27 authentication/account regressions passed, totaling 166 distinct scoped backend checks across those runs. All 107 frontend tests passed, including two-track metadata, repeat-generation prevention, compact directory score filtering and bulk request payloads. Isolated PostgreSQL verified populated upgrade preservation through migration 0022, a false synthetic flag on the existing interview, ORM equality, worker graph completion, cascade cleanup and empty downgrade/re-upgrade; its disposable database container was removed. Production backend/frontend builds and whitespace checks passed.
+
+Limits: verification uses fictional data, synthetic media and simulated analysis providers. Real microphone overlap/echo, recognition throughput, live Q&A interpretation and browser visual interaction remain unverified. Runtime backend, worker and frontend now run these changes; the existing database is at migration 0022. Old mixed turns cannot reliably recover individual speaker identity from text; correcting a whole mixed turn does not separate its speakers. Dummy transcripts are templates, not actual interview evidence.
+
+
+## Page and CV presentation corrections (2026-10-13)
+
+| WBS IDs | Status | Correction and verification |
+| --- | --- | --- |
+| 1.3.1 / 2.5.9 / 3.1.1 | Implemented; scoped checks passed | Dummy addresses serialize in candidate/account responses without 500s. Issued dummy usernames can sign in; reserved addresses remain rejected by public registration. Candidate/session reads and dummy login/session restore regression passed. |
+| 2.3.1 / 2.3.5 | Implemented; navigation checks passed | Edit, weights and publishing return to the same JD; edit Cancel and Save also return there. |
+| 2.5.5 / 2.6.2 | Implemented; frontend/build checks passed | Shared processing-step layout aligns internal rows. Semantic batches reuse the shared queue progress card with real stages/counts and batch cancellation; explicit gaps separate upload, processing and lower sections. |
+
+Verification: 34 scoped backend checks and all 110 frontend tests passed, including navigation, separate run/retry controls and semantic progress/cancellation. Backend/frontend production Docker builds and whitespace checks passed. Backend, worker and frontend were recreated after aggregate checks found no active interviews or pending jobs. Read-only ASGI checks of existing owner records returned 200 for jobs, candidates, interviews and interview-sessions, using a temporary process-only authentication override. Frontend HTTP returned 200 and backend readiness passed; health-checked services are healthy. Database remains at migration 0022 with no schema/data changes for this correction. Browser visual QA remains unverified: no browser surface is connected.
+
+
+## Candidate destinations and job workspace layout (2026-10-13)
+
+| WBS IDs | Status | Implemented correction |
+| --- | --- | --- |
+| 1.3.1 / 2.7.1 | Implemented; scoped checks passed | Candidate normal sign-in opens `/candidate/jobs` while safe invitation return routes are preserved. UI/API default the editable meeting URL to `http://localhost:8080/candidate/interviews`; simulated delivery preserves it. |
+| 2.3.2 / 2.3.3 / 2.3.4 | Implemented; frontend/build checks passed | JD reader scrolls at the natural right-stack height; expanded history participates in desktop layout. Refinement is compact and full width below both columns. |
+| 2.5.9 / 2.6.8 | Implemented; scoped checks passed | Applied Jobs nav label, job-scoped dummy-generation access, no separate testing nav entry; scored dummy transcript tools moved to each scoring workspace. Compact ranked rows/review spacing retain contact, profile and evidence access. |
+
+Verification: all 26 invitation/workspace backend checks and all 114 frontend tests passed. Tests cover default invitation persistence/simulated delivery, candidate login destinations and valid interview returns, job-bound generation/reset, missing catalog handling, ignoring late credentials after a job change, selected transcript generation and existing transcript links. The initial npm invocation used the repository root (which has no package.json); the final run used the frontend package. Both production Docker builds and whitespace checks passed. Running containers were rebuilt/recreated after read-only aggregate checks found no active interviews, pending processing jobs or queued invitations. Browser visual QA and actual SMTP inbox delivery remain unverified; no real email or LLM request was sent during checks.
+
+
+## Combined interview scheduling and invitation delivery (2026-10-13)
+
+| WBS IDs | Status | Implemented correction |
+| --- | --- | --- |
+| 2.7.1 / 3.1.1 | Implemented; scoped checks passed; deployed | One job-scoped Interviews planner replaces the separate scoring invitation UI and scheduling forms. Single/bulk appointment preview, optional email, inline recipient editing, session list and linked delivery history share the job context. Sessions and queued emails commit atomically with staggered times and conflict guards; schedule-only mode retains unscored applicants/SMTP-independent creation. |
+| 3.1.2 | Implemented; scoped identity checks passed | Invitation sessions capture explicit application/candidate account links; matching imported contact email does not grant session access. Imported CV sessions without an account link are flagged; candidate UI never loads private ranks or delivery history. |
+
+Verification: 52 distinct backend checks passed across the 50-case invitation/session/workspace/account run and an eight-case follow-up, which added legacy-application and mismatched-account cases. All 116 frontend tests passed. Isolated PostgreSQL verified populated migration 0022-to-0023 preservation, ORM equality, linked-session SET NULL, CV cascades and populated downgrade/re-upgrade; the disposable container was removed. UI checks cover one shared job/time form, schedule-only mode, staggered selection, session/history refresh and candidate-only access. Core checks cover atomic rollback, duplicate prevention, appointment reuse, session-aware retry/cancellation and owner/account scoping. Both production Docker builds and whitespace checks passed; no real email, external LLM request or actual participant media was used.
+
+Runtime: the user confirmed the in-progress marker was stale and authorized applying the update. Backend, worker and frontend were recreated; application migration 0023 and its SET NULL foreign key were confirmed. Before/after totals remained 3 jobs, 19 candidates, 23 interviews and 1 invitation. The stale session itself was not edited. Ten GET route checks against existing owner records returned 200 using a temporary process-only authentication override and rolled-back read transactions; no records changed. Existing invitation history remains unlinked. Backend/database/frontend health checks passed and the worker is running. Automatic approval review rejected the optional full live-database backup export because private candidate/interview/account records were not explicitly authorized for that persistent local destination. No export was performed; applying the nullable-link migration does not require that export. Browser visual QA and actual SMTP delivery remain unverified. Historical invitations remain unlinked; they are not silently turned into historical sessions.
+
+
+## Repeat rounds, cascade deletion and viewport limits (2026-10-13)
+
+| WBS IDs | Status | Implemented correction |
+| --- | --- | --- |
+| 3.1.1 / 2.7.1 | Implemented; scoped checks passed; deployed | Separate rounds for the same candidate/job at different times, including other active rounds; session-specific invitations and delivery history. Exact appointment/email repeats remain blocked under the job lock. |
+| 3.1.3 / 3.3.3 | Implemented; cascade/authorization checks passed; deployed | Owner-only session DELETE with UI confirmation; database cascades audio/transcript, reviews, analyses/results and linked mail. Other rounds, candidate/CV/application/account/job data remain. The candidate identity reference is removed after its final session; signaling tickets/connections close and deleted-session clients purge pending local audio. |
+| 2.3.4 / 3.1.1 | Implemented; frontend/build checks passed; deployed | Sessions follow the top job picker with candidate-name search, replacing the candidate dropdown. Session panel, invite candidate lists and JD reader/workflow are bounded to 90vh with internal scrolling. |
+
+Verification: 68 distinct backend checks passed across the combined session/invitation/workspace/signaling/account run and a two-case focused rerun. The main run passed 66; a new test needed an explicit UTC timestamp for SQLite response data, and a stale-score test had an undefined fixture variable after editing; both passed after correction. All 118 frontend tests passed, plus the final session UI checks after adding the appointment date to the delete confirmation. Checks cover repeat rounds, exact-slot protection, per-round cascade isolation, retained candidate/CV/job data, final identity-reference cleanup, revoked signal tickets/closed connections, deletion authorization, search/job scoping and local audio purging.
+
+Disposable PostgreSQL verified populated migration preservation, ORM equality, repeat-session invitation uniqueness, session/CV cascades and a downgrade guard that refuses repeat invitation data without removing records. The initial manual check accessed an expired object after its session closed; storing its UUID fixed the checker and the fresh disposable run passed. The temporary database container was removed. Production Docker builds and whitespace checks passed.
+
+Migration 0024 and container refresh were applied after confirming no pending queues and the same previously confirmed stale in-progress marker. Existing totals remained 3 jobs, 20 candidates, 23 sessions and 1 invitation. Ten GET checks of existing owner records returned 200 in a temporary process-only authentication override with transaction rollback; health checks passed. No real sessions were deleted, no email/LLM call was sent and no actual participant media was processed. Browser visual QA remains unverified; offline client audio caches clear only when that session's deletion is detected later.

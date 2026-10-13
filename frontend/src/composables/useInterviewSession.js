@@ -17,12 +17,18 @@ export function useInterviewSession(api = request, schedule = setTimeout, cancel
       const value = await api('/interview-sessions/' + id)
       if (!stopped && current === version) { session.value = value; error.value = '' }
     } catch (exception) {
-      if (!stopped && current === version) error.value = exception.message
+      if (!stopped && current === version) {
+        error.value = exception.message
+        if (exception.status === 404) {
+          session.value = null
+          id = ''
+        }
+      }
     } finally {
       if (!stopped && current === version) {
         loading.value = false
         if (timer) cancel(timer)
-        timer = schedule(refresh, 3000)
+        if (id) timer = schedule(refresh, 3000)
       }
     }
   }

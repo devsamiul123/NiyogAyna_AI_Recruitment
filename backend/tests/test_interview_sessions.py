@@ -3,6 +3,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import select
 from app.modules.auth.models import User
+from app.modules.candidates.models import Candidate
 from app.modules.auth.security import hash_password
 from app.modules.interviews.models import Interview
 from test_foundation import make_job
@@ -12,7 +13,10 @@ from test_auth import login
 def session_setup(client, db):
     job = make_job(client)
     account = db.scalar(select(User).where(User.role == "candidate"))
-    candidate = client.post("/api/v1/candidates", json={"job_id": job["id"], "user_id": str(account.id), "full_name": "Linked", "email": "linked@example.com"}).json()
+    record = Candidate(job_id=UUID(job["id"]), user_id=account.id, full_name=account.full_name, email=account.email)
+    db.add(record)
+    db.commit()
+    candidate = {"id": str(record.id)}
     response = client.post("/api/v1/interview-sessions", json={"job_id": job["id"], "candidate_id": candidate["id"], "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()})
     assert response.status_code == 201, response.text
     return response.json()
@@ -160,3 +164,55 @@ def test_imported_cv_lookup_uses_unique_reviewed_contact_without_linking_account
     db.commit()
     login(client, email="unrelated@example.com")
     assert client.get(endpoint).status_code == 404
+
+
+def test_multiple_sessions_for_same_candidate_job_allow_separate_times(client, db):
+    value = session_setup(client, db)
+    time = datetime.fromisoformat(value["scheduled_at"]).replace(tzinfo=timezone.utc) + timedelta(days=1)
+    payload = {"job_id": value["job_id"], "candidate_id": value["candidate_id"], "scheduled_at": time.isoformat()}
+    second = client.post("/api/v1/interview-sessions", json=payload)
+    assert second.status_code == 201, second.text
+    assert second.json()["id"] != value["id"]
+    assert client.post("/api/v1/interview-sessions", json=payload).status_code == 409
+    assert len(db.scalars(select(Interview)).all()) == 2
+
+
+def test_only_owning_interviewer_can_delete_a_session(client, db):
+    value = session_setup(client, db)
+    path = '/api/v1/interview-sessions/' + value['id']
+    login(client, 'candidate')
+    assert client.delete(path).status_code == 403
+    other = User(email='other-delete@example.com', role='interviewer', full_name='Other owner', password_hash=hash_password('sample-password-123'))
+    db.add(other)
+    db.commit()
+    login(client, email=other.email)
+    assert client.delete(path).status_code == 404
+    assert db.get(Interview, UUID(value['id']))
+    login(client)
+    assert client.delete(path).status_code == 204
+    assert client.get(path).status_code == 404
+    assert client.delete(path).status_code == 404
+
+
+def test_deleting_session_revokes_signal_tickets_and_closes_its_connections(client, db):
+    from app.modules.interviews.signaling import rooms, signal_tickets
+    from uuid import uuid4
+    value = session_setup(client, db)
+    identifier = UUID(value['id'])
+    unrelated = uuid4()
+    closed = []
+    class Socket:
+        async def close(self, code, reason=''):
+            closed.append((code, reason))
+    rooms[identifier] = {'interviewer': Socket(), 'candidate': Socket()}
+    signal_tickets['deleted-ticket'] = {'session_id': identifier}
+    signal_tickets['keep-ticket'] = {'session_id': unrelated}
+    try:
+        assert client.delete('/api/v1/interview-sessions/' + value['id']).status_code == 204
+        assert identifier not in rooms and 'deleted-ticket' not in signal_tickets
+        assert 'keep-ticket' in signal_tickets
+        assert closed == [(1008, 'Interview session deleted'), (1008, 'Interview session deleted')]
+    finally:
+        rooms.pop(identifier, None)
+        signal_tickets.pop('deleted-ticket', None)
+        signal_tickets.pop('keep-ticket', None)

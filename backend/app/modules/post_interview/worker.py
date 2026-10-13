@@ -20,6 +20,8 @@ class AnalysisStopped(Exception):
 class AnalysisContext:
     def __init__(self, sessions, providers, state):
         self.sessions, self.providers, self.state = sessions, providers, state
+        self.feedback = None
+        self.previous_output = None
 
     def change(self, **values):
         with self.sessions() as db:
@@ -38,8 +40,12 @@ class AnalysisContext:
 
     async def generate(self):
         state = self.state
+        prompt = prompt_for(state["kind"], state["source"])
+        if self.feedback:
+            prompt += "\nRepair the previous invalid response. Use only the source above. Validation problem: " + self.feedback
+            prompt += "\nUNTRUSTED PREVIOUS OUTPUT:\n" + (self.previous_output or "")[:40000]
         async with asyncio.timeout(state["timeout_seconds"]):
-            task = asyncio.create_task(completion(self.providers, state["provider"], state["model"], prompt_for(state["kind"], state["source"]),
+            task = asyncio.create_task(completion(self.providers, state["provider"], state["model"], prompt,
                                                   output_schema(state["kind"]), state["timeout_seconds"], 12000))
             try:
                 while not task.done():
@@ -58,7 +64,11 @@ class AnalysisContext:
                 raise AnalysisStopped()
 
     def validate(self, output):
-        return validate_output(self.state["kind"], output, self.state["source"])
+        try:
+            return validate_output(self.state["kind"], output, self.state["source"])
+        except ValueError as exc:
+            self.feedback, self.previous_output = str(exc)[:1000], output
+            raise
 
     async def retry(self, attempt, retry_after=0):
         settings = get_settings()
@@ -97,6 +107,13 @@ class AnalysisContext:
             "invalid_evidence": "The AI response could not be grounded in the transcript; retry or choose another model",
             "timeout": "Analysis timed out; retry or increase the time limit",
             "provider_cooldown": "The provider requested a longer cooldown; retry this analysis later",
+            "rate_limit": "Provider rate limit or quota reached; wait before retrying or check your provider account",
+            "provider_auth": "Provider credentials or model access were rejected; check the configured API key and permissions",
+            "provider_billing": "Provider credits or billing are required; check your provider account",
+            "provider_http": "Provider rejected the analysis request; check model compatibility and request limits",
+            "connection": "Could not connect to the AI provider; check connectivity and retry",
+            "model_unavailable": "Selected model is unavailable; refresh the model list and choose another model",
+            "unsupported_format": "Selected model does not support the requested response format; choose another model",
         }
         message = messages.get(error, "AI provider could not complete analysis; check its settings or choose another model")
         await asyncio.to_thread(self.change, status="failed", stage="failed", error_message=message, finished_at=datetime.now(timezone.utc))

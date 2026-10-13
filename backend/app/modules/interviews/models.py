@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, ForeignKeyConstraint, Index, String, Integer, JSON, LargeBinary, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, ForeignKeyConstraint, Index, String, Integer, JSON, LargeBinary, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, Record
@@ -25,6 +25,8 @@ class Interview(Record, Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     interviewer_joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     candidate_joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    synthetic: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     identity_result: Mapped[dict | None] = mapped_column(JSON)
 

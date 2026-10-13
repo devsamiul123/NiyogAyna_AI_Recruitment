@@ -31,7 +31,7 @@ def transcript_source(db, interview):
         InterviewAudioChunk.interview_id == interview.id).order_by(InterviewAudioChunk.offset_ms, InterviewAudioChunk.id)).all()
     if any(chunk.status in {"queued", "running", "failed"} for chunk in chunks):
         raise HTTPException(409, "Finish saving captions and retry or discard failed audio before analysis")
-    turns = [{"id": f"{chunk.id}:{index}", "source_id": f"{chunk.id}:{index}", "speaker": chunk.speaker,
+    turns = [{"id": f"{chunk.id}:{index}", "source_id": f"{chunk.id}:{index}", "speaker": turn.get("speaker", chunk.speaker),
               "text": turn["text"], "start_ms": chunk.offset_ms + turn["start_ms"], "end_ms": chunk.offset_ms + turn["end_ms"]}
              for chunk in chunks if chunk.status == "ready" for index, turn in enumerate(chunk.result or [])]
     turns.sort(key=lambda row: (row["start_ms"], row["id"]))
@@ -46,11 +46,13 @@ def reviewed_turns(db, interview, raw):
     review = db.scalar(select(TranscriptReview).where(TranscriptReview.interview_id == interview.id))
     if review:
         if review.transcript_hash != fingerprint(raw):
-            raise HTTPException(409, "The transcript changed; review its speaker labels again")
+            if all(row["speaker"] in {"interviewer", "candidate"} for row in raw):
+                return raw
+            raise HTTPException(409, "Correct mixed speaker labels in the saved interview room")
         sources = {row["id"]: row for row in raw}
         return [{**sources[row["source_id"]], **row, "id": f"{row['source_id']}.r{index}"} for index, row in enumerate(review.segments)]
     if any(row["speaker"] not in {"interviewer", "candidate"} for row in raw):
-        raise HTTPException(409, "Review speaker labels for mixed audio before analysis")
+        raise HTTPException(409, "Correct mixed speaker labels in the saved interview room before analysis")
     return raw
 
 
