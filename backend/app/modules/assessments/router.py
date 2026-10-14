@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.assessments.models import CandidateAssessment
-from app.modules.assessments.service import assessment_read, build_assessment, owned_read_job, save_assessment
+from app.modules.assessments.service import assessment_read, build_assessment, compare_assessments, owned_read_job, save_assessment
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
 from app.modules.jobs.service import owned_job
@@ -16,6 +16,12 @@ router = APIRouter(prefix="/assessments", tags=["Candidate assessments"])
 class SaveAssessment(BaseModel):
     model_config = ConfigDict(extra="forbid")
     source_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+@router.get("/jobs/{job_id}/compare")
+def compare(job_id: UUID, user: CurrentUser, db: Database,
+            interview_ids: list[UUID] = Query(min_length=2, max_length=4)):
+    return compare_assessments(db, owned_read_job(db, job_id, user), interview_ids)
 
 
 @router.get("/jobs/{job_id}/interviews")

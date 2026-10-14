@@ -5,6 +5,7 @@ from sqlalchemy import select
 from app.modules.applications.models import ApplicationCV
 from app.modules.assessments.models import CandidateAssessment
 from app.modules.candidates.models import Candidate
+from app.modules.interviews.models import Interview
 from app.modules.jobs.models import Job
 from app.modules.post_interview.models import InterviewAnalysis
 from app.modules.post_interview.service import KINDS, fingerprint, snapshot
@@ -144,3 +145,32 @@ def save_assessment(db, interview, expected_hash):
     row.source_hash, row.result, row.saved_at = source_hash, result, datetime.now(timezone.utc)
     db.commit()
     return assessment_read(db, row, interview)
+
+
+def compare_assessments(db, job, interview_ids):
+    if not 2 <= len(interview_ids) <= 4 or len(set(interview_ids)) != len(interview_ids):
+        raise HTTPException(422, "Choose two to four distinct completed rounds")
+    rows = []
+    candidates = set()
+    for interview_id in interview_ids:
+        interview = db.scalar(select(Interview).where(Interview.id == interview_id, Interview.job_id == job.id))
+        if not interview:
+            raise HTTPException(404, "Interview not found for this job")
+        if interview.candidate_id in candidates:
+            raise HTTPException(422, "Choose one round per candidate for comparison")
+        candidates.add(interview.candidate_id)
+        row = db.scalar(select(CandidateAssessment).where(CandidateAssessment.interview_id == interview.id))
+        if not row:
+            raise HTTPException(409, "Save every selected candidate assessment before comparing")
+        value = assessment_read(db, row, interview)
+        if value["stale"]:
+            raise HTTPException(409, "Update outdated assessments before comparison")
+        rows.append(value)
+    models = {(row["result"]["cv_model"]["provider"], row["result"]["cv_model"]["model"],
+               row["result"]["provenance"]["qa"]["provider"], row["result"]["provenance"]["qa"]["model"]) for row in rows}
+    synthetic = {row["result"]["interview"]["synthetic"] for row in rows}
+    if len(synthetic) > 1:
+        raise HTTPException(422, "Compare dummy interviews separately from real interviews")
+    return {"job_id": str(job.id), "job_version": job.current_version, "candidates": rows,
+            "model_warning": "Different model cohorts: scores are not calibrated across models; compare the evidence." if len(models) > 1 else None,
+            "note": "Separate component scores and evidence are shown in selection order; no automatic winner or blended score."}

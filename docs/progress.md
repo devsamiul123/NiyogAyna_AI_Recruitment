@@ -349,3 +349,12 @@ Migration 0024 and container refresh were applied after confirming no pending qu
 Seven fictional-data backend checks passed in the existing Python 3.12 image with the current source mounted and isolated SQLite migrations. All 121 frontend tests passed. Local build initially lacked the existing locked Mermaid dependency; npm ci restored dependencies. Production build result is recorded after completion below. No real candidate data, LLM calls or application database changes were used. Fresh PostgreSQL verification and live UI/assessment quality remain pending.
 
 5.1 production verification: Vite production compilation completed successfully after restoring the locked dependencies; existing Mermaid/Human large-chunk warnings remain. git diff --check passed. PostgreSQL deployment and visual QA remain pending.
+
+## Module 5 candidate comparison (2026-10-14)
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 5.2.1 | Implemented; isolated checks passed | Same-job selection of 2-4 different candidates; duplicate rounds/candidates, foreign IDs, stale/unsaved records and mixed dummy/real data are rejected. |
+| 5.2.2 | Implemented; automated checks passed; visual QA pending | Side-by-side scores, strengths, coverage, gaps and full evidence drill-down; model-cohort warning and no automatic winner. |
+
+All nine assessment/comparison backend checks passed in isolated SQLite with fictional data; all 122 frontend tests and the production build passed. Client tests verify bounded selections and stale-response isolation. Existing Mermaid/Human chunk warnings remain. No real data, model calls or runtime migrations were performed. Browser visual QA and real model comparability remain unverified.

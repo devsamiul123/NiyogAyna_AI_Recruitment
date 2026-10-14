@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { listRecords } from '../../services/api.js'
 import { useAssessments } from '../../composables/useAssessments.js'
 import AssessmentDetails from './AssessmentDetails.vue'
+import CandidateComparison from './CandidateComparison.vue'
 import './assessments.css'
 
 const jobs = ref([])
@@ -13,6 +14,14 @@ const listError = ref('')
 const listLoading = ref(false)
 let requestVersion = 0
 const { workspace, loading, saving, error, load, save } = useAssessments()
+
+async function saveAndRefresh() {
+  await save()
+  if (!error.value && workspace.value?.saved) {
+    const row = interviews.value.find(item => item.interview_id === interviewId.value)
+    if (row) row.assessment_id = workspace.value.saved.id
+  }
+}
 
 async function loadInterviews() {
   const version = ++requestVersion
@@ -44,10 +53,11 @@ onMounted(async () => {
   <section class="panel assessment-controls"><label>Job<select v-model="jobId" :disabled="saving"><option value="">Choose a job</option><option v-for="job in jobs" :key="job.id" :value="job.id">{{ job.title }}</option></select></label><label>Candidate / completed round<select v-model="interviewId" :disabled="!jobId || saving || listLoading"><option value="">Choose a completed interview</option><option v-for="row in interviews" :key="row.interview_id" :value="row.interview_id">{{ row.name }} · {{ new Date(row.scheduled_at).toLocaleString() }}{{ row.synthetic ? ' · Dummy' : '' }}{{ row.assessment_id ? ' · Saved' : '' }}</option></select></label><button type="button" class="secondary" :disabled="!interviewId || loading || saving" @click="load(interviewId)">Refresh sources</button></section>
   <p v-if="listError || error" class="notice error" role="alert">{{ listError || error }}</p>
   <p v-if="loading || listLoading" class="notice" role="status">Loading evidence…</p>
-  <p v-else-if="jobId && !interviews.length" class="notice">No completed interviews for this job yet. Complete an interview or generate a scored dummy interview.</p>
+  <CandidateComparison :job-id="jobId" :interviews="interviews" />
+  <p v-if="!listLoading && jobId && !interviews.length" class="notice">No completed interviews for this job yet. Complete an interview or generate a scored dummy interview.</p>
   <section v-if="workspace" class="assessment-workspace">
     <p v-if="workspace.error" class="notice">{{ workspace.error }} <RouterLink :to="'/interview-analysis/' + interviewId">Open interview analysis</RouterLink><span> or </span><RouterLink to="/scoring">open CV scoring</RouterLink>.</p>
-    <div class="panel assessment-heading"><div><strong>{{ workspace.saved ? 'Saved assessment' : 'Live preview' }}</strong><p v-if="workspace.saved" class="muted">Saved {{ new Date(workspace.saved.saved_at).toLocaleString() }}<span v-if="workspace.saved.stale"> · Outdated: source evidence changed</span></p><p v-else class="muted">Review the evidence, then save this assessment.</p></div><button type="button" :disabled="!workspace.preview || saving" @click="save">{{ saving ? 'Saving…' : workspace.saved ? 'Update from current evidence' : 'Save assessment' }}</button></div>
+    <div class="panel assessment-heading"><div><strong>{{ workspace.saved ? 'Saved assessment' : 'Live preview' }}</strong><p v-if="workspace.saved" class="muted">Saved {{ new Date(workspace.saved.saved_at).toLocaleString() }}<span v-if="workspace.saved.stale"> · Outdated: source evidence changed</span></p><p v-else class="muted">Review the evidence, then save this assessment.</p></div><button type="button" :disabled="!workspace.preview || saving" @click="saveAndRefresh">{{ saving ? 'Saving…' : workspace.saved ? 'Update from current evidence' : 'Save assessment' }}</button></div>
     <p v-if="workspace.saved?.stale" class="notice">The saved snapshot is outdated. Complete current prerequisites and update before comparing or exporting.</p>
     <AssessmentDetails v-if="workspace.preview || workspace.saved" :result="workspace.preview || workspace.saved.result" />
   </section>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { useAssessments } from '../src/composables/useAssessments.js'
+import { useCandidateComparison } from '../src/composables/useCandidateComparison.js'
 
 test('assessment loading is read only and save sends the preview fingerprint', async () => {
   const calls = []
@@ -35,4 +36,19 @@ test('revoked access while saving clears private assessment data', async () => {
   await view.save()
   assert.equal(view.workspace.value, null)
   assert.equal(view.error.value, 'Forbidden')
+})
+
+test('comparison reads only selected rounds and ignores responses after changing job', async () => {
+  let finish
+  let path
+  const view = useCandidateComparison(url => { path = url; return new Promise(resolve => { finish = resolve }) })
+  await view.compare('job', ['one'])
+  assert.equal(path, undefined)
+  const pending = view.compare('job', ['one', 'two'])
+  assert.match(path, /interview_ids=one&interview_ids=two/)
+  view.clear()
+  finish({ candidates: [{ private: true }] })
+  await pending
+  assert.equal(view.result.value, null)
+  assert.equal(view.busy.value, false)
 })

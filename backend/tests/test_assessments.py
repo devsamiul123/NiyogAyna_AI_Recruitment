@@ -7,6 +7,8 @@ from app.modules.assessments.models import CandidateAssessment
 from app.modules.auth.models import User
 from app.modules.auth.security import hash_password
 from app.modules.jobs.models import Job
+from app.modules.candidates.models import Candidate
+from app.modules.interviews.models import Interview, InterviewAudioChunk
 from app.modules.post_interview.analysis import validate_output
 from app.modules.post_interview.models import InterviewAnalysis
 from app.modules.post_interview.service import fingerprint, snapshot
@@ -121,3 +123,58 @@ def test_assessment_is_private_and_cascades_with_its_round(client, db, assessmen
     db.expire_all()
     assert db.get(CandidateAssessment, UUID(saved["id"])) is None
     assert db.get(ApplicationCV, values["cv"].id) is not None
+
+
+def another_candidate(db, values, same_candidate=False):
+    candidate = db.get(Candidate, values["interview"].candidate_id) if same_candidate else Candidate(
+        job_id=values["job"].id, full_name="Another fictional candidate", email="another@example.com")
+    db.add(candidate)
+    db.flush()
+    interview = Interview(job_id=values["job"].id, candidate_id=candidate.id, cv_id=values["cv"].id,
+                          scheduled_at=values["interview"].scheduled_at, status="completed")
+    db.add(interview)
+    db.flush()
+    db.add(InterviewAudioChunk(interview_id=interview.id, client_id=uuid4(), speaker="interviewer", offset_ms=0,
+        duration_ms=3000, status="ready", result=[
+            {"text": "How do you build Python APIs?", "speaker": "interviewer", "start_ms": 0, "end_ms": 1000},
+            {"text": "I use FastAPI and automated tests.", "speaker": "candidate", "start_ms": 1000, "end_ms": 3000}]))
+    db.flush()
+    source = snapshot(db, interview)
+    db.add(InterviewAnalysis(interview_id=interview.id, kind="qa", provider="ollama", model="test", max_attempts=1,
+        timeout_seconds=120, status="succeeded", source_hash=fingerprint(source), source=source,
+        result=validate_output("qa", json.dumps(qa_result(source)), source)))
+    db.commit()
+    return {**values, "interview": interview, "path": f"/api/v1/assessments/interviews/{interview.id}"}
+
+
+def compare_path(values, ids):
+    return f"/api/v1/assessments/jobs/{values['job'].id}/compare?" + "&".join(f"interview_ids={value}" for value in ids)
+
+
+def test_comparison_preserves_separate_scores_and_source_evidence(client, db, assessment_sources):
+    first = save(client, assessment_sources)
+    other = another_candidate(db, assessment_sources)
+    second = save(client, other)
+    response = client.get(compare_path(other, [other["interview"].id, assessment_sources["interview"].id]))
+    assert response.status_code == 200, response.text
+    values = response.json()
+    assert [item["id"] for item in values["candidates"]] == [second["id"], first["id"]]
+    assert values["model_warning"] is None
+    assert values["candidates"][0]["result"]["strengths"][0]["evidence"]
+    assert client.get(compare_path(other, [other["interview"].id] * 2)).status_code == 422
+    assert client.get(compare_path(other, [other["interview"].id, uuid4()])).status_code == 404
+    other["cv"].screening_revision += 1
+    db.commit()
+    assert client.get(compare_path(other, [other["interview"].id, assessment_sources["interview"].id])).status_code == 409
+
+
+def test_comparison_rejects_duplicate_candidate_rounds_and_mixed_dummy_data(client, db, assessment_sources):
+    save(client, assessment_sources)
+    duplicate = another_candidate(db, assessment_sources, True)
+    save(client, duplicate)
+    assert client.get(compare_path(duplicate, [duplicate["interview"].id, assessment_sources["interview"].id])).status_code == 422
+    other = another_candidate(db, assessment_sources)
+    other["interview"].synthetic = True
+    db.commit()
+    save(client, other)
+    assert client.get(compare_path(other, [other["interview"].id, assessment_sources["interview"].id])).status_code == 422
