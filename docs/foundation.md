@@ -268,8 +268,10 @@ Verification: 108 distinct scoped backend checks, all 129 frontend tests and pro
 
 ## Selected deletion and analysis details (2026-10-14)
 
-Completed interview rows and batch failures hide message detail until expanded. Analysis View opens a left-side drawer, 70vw desktop and 100vw up to 800px, with independent scrolling, focus containment/restoration, Escape/backdrop/Close controls and reduced-motion support. Closing clears the selected route and stops its detail polling; source/evidence evaluation is unchanged.
+Completed interview rows and batch failures hide message detail until expanded. Analysis View opens a right-side drawer, 70vw desktop and 100vw up to 800px, with independent scrolling, focus containment/restoration, Escape/backdrop/Close controls and reduced-motion support. Closing clears the selected route and stops its detail polling; source/evidence evaluation is unchanged.
 
 Verification: 34 distinct session/assessment/MCP backend checks, all 132 frontend tests, 15 final focused UI checks and production images passed. Disposable PostgreSQL verified six mixed candidate comparisons, four-session cascade deletion and preservation/access of remaining rounds. No actual candidate/session data was deleted in verification. Browser visual layout and large-cohort comparison performance remain unverified; all selected assessments still require current evidence. The MCP tool retains its separate input/output bounds and includes mixed-data notices.
 
 The update is deployed with healthy services, current worker heartbeat and eight owner-scoped read-only GETs passing. Aggregate record totals were unchanged across reload; configured office rules were preserved. No new schema migration was needed.
+
+Drawer refinement (2026-10-14): Interview analysis and Assessment & reports share a right-anchored drawer that slides in from the right, keeping the existing 70vw desktop/100vw mobile sizing and close/focus controls. Assessment View and comparison Inspect assessment open saved findings and report export controls in that panel; current saved report content is preferred. All 133 frontend tests passed, including saved report controls and closing behavior. Browser visual layout remains unverified.

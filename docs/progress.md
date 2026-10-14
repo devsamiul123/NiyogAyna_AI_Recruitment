@@ -430,3 +430,9 @@ Runtime migration 0027 is deployed. No calls/processing jobs were active at relo
 Verification: 34 distinct scoped session/assessment/MCP backend checks passed across combined/focused runs; the first run's one failed assertion referred to the wrong response key and was corrected. All 132 frontend tests and final 15 focused UI checks passed. Production backend/frontend images built successfully. Disposable PostgreSQL verified six mixed candidate comparisons, four-session cascade deletion, remaining-round isolation and read-only/role guards. Only fictional records were created/deleted in verification; no real candidate/session was deleted by testing. Browser visual layout remains unverified.
 
 Deployment: no calls/work were active before reload. Backend/frontend/database are healthy, worker heartbeat is current and both new routes are loaded. Eight existing-owner read-only GETs passed; aggregate totals stayed 14 users, 1 job, 12 candidates, 23 interviews, 12 CVs and 0 invitations. Existing office calendar configuration remained enabled. Schema revision remains 0027; no migration was needed. The user's styles.css edit was preserved. No commit or Redmine output was requested.
+
+## Right-side assessment and analysis drawers (2026-10-14)
+
+WBS 4.1, 4.2, 4.3 and 4.4: analysis details now slide from the right instead of the left. WBS 5.1.2, 5.2.2, 5.3.1 and 5.3.2: assessment View and comparison Inspect assessment use the same right-side drawer, with saved findings, report viewing/download controls and a closable panel. Width remains 70vw desktop and 100vw at up to 800px. Current saved content is preferred; source/access and export guards remain unchanged.
+
+Status: implemented; all 133 frontend tests and the production frontend build passed, including drawer closing, report controls and existing interview detail behavior. Browser visual layout remains unverified. No backend/schema changes, commit or real report generation were requested.

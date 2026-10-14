@@ -7,7 +7,7 @@ import { createRenderer, defineComponent, h, nextTick } from 'vue'
 async function compile(url) {
   const { descriptor } = parse(await readFile(url, 'utf8'), { filename: url.pathname })
   let source = compileScript(descriptor, { id: url.pathname, inlineTemplate: true }).content
-  source = source.replace(/import ['"][^'"]+\.css['"];?/g, '')
+  source = source.replace(/import ['"][^'"]+\.css['"];?/g, '').replace(/Transition as /g, 'BaseTransition as ')
   for (const match of [...source.matchAll(/from ['"]([^'"]+)['"]/g)]) {
     const name = match[1]
     const dependency = name.startsWith('.') ? new URL(name.endsWith('.vue') || name.endsWith('.js') ? name : name + '.js', url) : null
@@ -92,6 +92,31 @@ test('candidate comparison choices allow at most one saved round per candidate',
     await settle()
     assert.equal(choices()[1].props.disabled, true)
     assert.equal(choices()[2].props.disabled, false)
+  } finally { view.close() }
+})
+
+test('saved assessment and report controls open in a closable drawer instead of below the list', async () => {
+  const result = { candidate: { name: 'Saved candidate' }, job: { id: 'job', title: 'Role', version: 1 },
+    interview: { id: 'round', scheduled_at: '2030-01-01T10:00:00Z', synthetic: false },
+    cv: { id: 'cv', filename: 'cv.pdf' }, cv_score: { total_score: 80, dimensions: {} }, cv_model: { provider: 'test', model: 'test' },
+    qa_summary: 'Saved evidence', qa_dimensions: {}, position: 'Review', strengths: [], gaps: [], coverage: [], warnings: [],
+    analyses: { qa: { result: { summary: 'Saved Q&A', coverage: [], pairs: [], warnings: [] }, source: { turns: [] } } }, provenance: {}, interview_scores: null }
+  const view = mount(path => path.includes('/jobs?') ? [{ id: 'job', title: 'Role' }] : path.includes('/interviews?') ? [] :
+    { preview: null, saved: { saved_at: '2030-01-01T10:00:00Z', stale: false, result }, error: null })
+  try {
+    await settle()
+    nodes(view.root).find(node => node.type === 'select').props['onUpdate:modelValue']('job')
+    await settle()
+    nodes(view.root).find(node => node.type === 'button' && text(node).trim() === 'View').props.onClick()
+    await settle()
+    const dialog = nodes(view.root).find(node => node.props?.role === 'dialog')
+    assert.ok(dialog)
+    assert.match(text(dialog), /Saved candidate/)
+    assert.ok(nodes(dialog).some(node => node.props?.href === '/api/v1/assessments/interviews/round/report'))
+    await nodes(dialog).find(node => node.props?.['aria-label'] === 'Close assessment details').props.onClick()
+    await settle()
+    assert.equal(nodes(view.root).find(node => node.props?.role === 'dialog'), undefined)
+    assert.doesNotMatch(text(view.root), /Saved candidate/)
   } finally { view.close() }
 })
 

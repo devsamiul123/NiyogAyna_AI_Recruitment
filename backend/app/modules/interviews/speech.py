@@ -30,7 +30,8 @@ class SpeechRecognizer:
             samples = np.frombuffer(source.readframes(source.getnframes()), dtype="<i2").astype(np.float32) / 32768.0
         if not len(samples) or float(np.sqrt(np.mean(samples ** 2))) < 0.003:
             return []
-        language = None
+        # language = None
+        language = "en"
         if self.settings.interview_transcription_provider == "groq":
             return self.transcribe_cloud(audio, language, len(samples) / 16000)
         segments, info = self.model.transcribe(samples, task="transcribe", beam_size=1, temperature=0,

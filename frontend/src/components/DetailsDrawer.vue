@@ -1,7 +1,11 @@
 <script setup>
 import { nextTick, onUnmounted, ref, watch } from 'vue'
 
-const props = defineProps({ open: Boolean, title: { type: String, default: 'Interview details' } })
+const props = defineProps({
+  open: Boolean,
+  title: { type: String, default: 'Details' },
+  closeLabel: { type: String, default: 'Close interview details' },
+})
 const emit = defineEmits(['close'])
 const panel = ref(null)
 let previousFocus,
@@ -74,7 +78,7 @@ onUnmounted(release)
       >
         <header class="details-drawer-heading">
           <h2 id="details-drawer-title">{{ title }}</h2>
-          <button type="button" class="secondary" aria-label="Close interview details" @click="emit('close')">
+          <button type="button" class="secondary" :aria-label="closeLabel" @click="emit('close')">
             Close ✕
           </button>
         </header>
@@ -97,11 +101,11 @@ onUnmounted(release)
 }
 .details-drawer-panel {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0 0 0 auto;
   width: 70vw;
   height: 100dvh;
   background: #f8fafc;
-  box-shadow: 8px 0 30px rgb(15 23 42 / 18%);
+  box-shadow: -8px 0 30px rgb(15 23 42 / 18%);
   display: flex;
   flex-direction: column;
   outline: none;
@@ -139,7 +143,7 @@ onUnmounted(release)
 }
 .details-drawer-enter-from .details-drawer-panel,
 .details-drawer-leave-to .details-drawer-panel {
-  transform: translateX(-100%);
+  transform: translateX(100%);
 }
 @media (max-width: 800px) {
   .details-drawer-panel {

@@ -1,11 +1,10 @@
 ﻿<script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useCandidateComparison } from '../../composables/useCandidateComparison.js'
-import AssessmentDetails from './AssessmentDetails.vue'
 
 const props = defineProps({ jobId: String, interviews: { type: Array, default: () => [] } })
+const emit = defineEmits(['view'])
 const selected = ref([]),
-  opened = ref(''),
   search = ref('')
 const { result, busy, error, clear, compare } = useCandidateComparison()
 const eligible = computed(() => props.interviews.filter((row) => row.assessment_id))
@@ -35,7 +34,6 @@ watch(
   () => props.jobId,
   () => {
     selected.value = []
-    opened.value = ''
     search.value = ''
     clear()
   },
@@ -48,7 +46,6 @@ watch(
   },
 )
 watch(selected, () => {
-  opened.value = ''
   clear()
 })
 async function compareAll() {
@@ -173,17 +170,14 @@ const coverage = (value) =>
               </td>
               <td>{{ coverage(row.result.coverage) }}</td>
               <td>
-                <button type="button" class="secondary" @click="opened = opened === row.id ? '' : row.id">
-                  {{ opened === row.id ? 'Close evidence' : 'Inspect assessment' }}
+                <button type="button" class="secondary" @click="emit('view', row.result.interview.id)">
+                  Inspect assessment
                 </button>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <template v-for="row in result.candidates" :key="row.id"
-        ><AssessmentDetails v-if="opened === row.id" :result="row.result"
-      /></template>
     </template>
   </section>
 </template>
