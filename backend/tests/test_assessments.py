@@ -178,3 +178,34 @@ def test_comparison_rejects_duplicate_candidate_rounds_and_mixed_dummy_data(clie
     db.commit()
     save(client, other)
     assert client.get(compare_path(other, [other["interview"].id, assessment_sources["interview"].id])).status_code == 422
+
+
+def test_report_is_self_contained_escaped_private_and_read_only(client, db, assessment_sources):
+    values = assessment_sources
+    qa_result_value = dict(values["qa"].result)
+    qa_result_value["summary"] = '<script>alert("private")</script>'
+    values["qa"].result = qa_result_value
+    db.commit()
+    saved = save(client, values)
+    response = client.get(values["path"] + "/report")
+    assert response.status_code == 200, response.text
+    assert "<script>" not in response.text and "&lt;script&gt;" in response.text
+    assert "Evidence appendix" in response.text and 'href="#evidence-' in response.text
+    assert "I use FastAPI and automated tests." in response.text
+    assert "<html" in response.text and "@media print" in response.text
+    assert "default-src 'none'" in response.headers["content-security-policy"]
+    assert response.headers["cache-control"] == "no-store"
+    assert "attachment" in client.get(values["path"] + "/report?download=true").headers["content-disposition"]
+    db.expire_all()
+    assert db.get(CandidateAssessment, UUID(saved["id"])).source_hash == saved["source_hash"]
+    login(client, "candidate")
+    assert client.get(values["path"] + "/report").status_code == 403
+
+
+def test_report_requires_saved_current_assessment(client, db, assessment_sources):
+    values = assessment_sources
+    assert client.get(values["path"] + "/report").status_code == 409
+    save(client, values)
+    values["job"].current_version += 1
+    db.commit()
+    assert client.get(values["path"] + "/report").status_code == 409

@@ -232,3 +232,7 @@ Assessments combine the interview's exact linked CV/current semantic match and s
 ## 5.2 Candidate comparison
 
 The assessment workspace compares two to four distinct candidates from one job, one selected completed round each. Every saved assessment must be current. Columns retain separate weighted CV and Q&A components, strengths, coverage, gaps and drill-down citations; selection order is preserved without declaring a winner. Different CV/Q&A model cohorts display a comparability warning. Dummy and real interviews cannot be mixed. Reads reuse assessment ownership/staleness checks and never enqueue models or save data. Nine scoped backend checks and all 122 frontend tests passed; production build passed. Live model calibration and browser visual QA remain pending.
+
+## 5.3 Candidate reports
+
+Current saved assessments export as standalone escaped HTML with print CSS, component scores, strengths/gaps, Q&A/follow-ups, optional findings, provenance and a numbered appendix containing full cited source turns. No script or external asset is required; browser Print/Save as PDF is the supported print path. Owner-only GET supports inline viewing or a safe UUID-named HTML attachment, rejects unsaved/stale assessments and does not save/generate results. No-store, nosniff and restrictive CSP protect the response. Eleven isolated backend checks and all 122 frontend tests/production build passed; visual print QA remains pending.

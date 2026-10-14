@@ -1,9 +1,11 @@
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.assessments.models import CandidateAssessment
+from app.modules.assessments.reports import report_html
 from app.modules.assessments.service import assessment_read, build_assessment, compare_assessments, owned_read_job, save_assessment
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
@@ -22,6 +24,21 @@ class SaveAssessment(BaseModel):
 def compare(job_id: UUID, user: CurrentUser, db: Database,
             interview_ids: list[UUID] = Query(min_length=2, max_length=4)):
     return compare_assessments(db, owned_read_job(db, job_id, user), interview_ids)
+
+
+@router.get("/interviews/{interview_id}/report", response_class=HTMLResponse)
+def report(interview_id: UUID, user: CurrentUser, db: Database, download: bool = False):
+    interview = owned_interview(db, interview_id, user)
+    row = db.scalar(select(CandidateAssessment).where(CandidateAssessment.interview_id == interview.id))
+    if not row:
+        raise HTTPException(409, "Save the assessment before exporting")
+    value = assessment_read(db, row, interview)
+    if value["stale"]:
+        raise HTTPException(409, "Update the outdated assessment before exporting")
+    return HTMLResponse(report_html(value), headers={
+        "Content-Disposition": f'{"attachment" if download else "inline"}; filename="candidate-assessment-{row.id}.html"',
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'self'",
+        "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
 
 
 @router.get("/jobs/{job_id}/interviews")

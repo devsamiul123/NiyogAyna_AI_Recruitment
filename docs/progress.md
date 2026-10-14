@@ -358,3 +358,12 @@ Seven fictional-data backend checks passed in the existing Python 3.12 image wit
 | 5.2.2 | Implemented; automated checks passed; visual QA pending | Side-by-side scores, strengths, coverage, gaps and full evidence drill-down; model-cohort warning and no automatic winner. |
 
 All nine assessment/comparison backend checks passed in isolated SQLite with fictional data; all 122 frontend tests and the production build passed. Client tests verify bounded selections and stale-response isolation. Existing Mermaid/Human chunk warnings remain. No real data, model calls or runtime migrations were performed. Browser visual QA and real model comparability remain unverified.
+
+## Module 5 reports (2026-10-14)
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 5.3.1 | Implemented; isolated checks passed | Standalone candidate report includes separate component scores, full Q&A/follow-ups, coverage, optional findings, provenance and full source citations. |
+| 5.3.2 | Implemented; export/compiler checks passed; print visual QA pending | Inline report/HTML download and print stylesheet; browser Print/Save as PDF. Stale/unsaved records reject export; HTML is escaped with no scripts/external assets. |
+
+All 11 assessment/comparison/report checks passed with fictional isolated SQLite records; all 122 frontend tests and production build passed. Report checks verify escaping, evidence anchors/full turns, CSP/no-store, attachment mode, candidate rejection, read-only preservation and stale/unsaved blocking. No actual candidate report was exported. Browser print layout remains unverified; the app database remains unchanged.
