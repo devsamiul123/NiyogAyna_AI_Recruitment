@@ -240,6 +240,18 @@
             "5.3.1 Build candidate report with evidence,1.5",
             "5.3.2 Print or export one readable format,1.5"
           ]
+        },
+        {
+          "feature": "5.4 Read-only recruitment MCP server",
+          "tasks": [
+            "tasks[6]{name,hours}:",
+            "5.4.1 Define read-only MCP tool schemas and authenticated interviewer access with job ownership checks,2",
+            "5.4.2 Expose saved candidate assessments and CV and interview evidence through existing services,2",
+            "5.4.3 Expose current job rankings and same-job candidate comparisons with source and staleness metadata,2",
+            "5.4.4 Bound tool inputs and results and exclude credentials and unnecessary personal data,1.5",
+            "5.4.5 Document MCP server setup and compatible client connection without write or unrestricted SQL tools,1",
+            "5.4.6 Verify MCP discovery and tool calls with synthetic data and test ownership privacy and read-only behavior,2"
+          ]
         }
       ]
     },

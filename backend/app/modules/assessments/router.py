@@ -1,0 +1,52 @@
+from uuid import UUID
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from app.modules.auth.dependencies import CurrentUser, Database
+from app.modules.assessments.models import CandidateAssessment
+from app.modules.assessments.service import assessment_read, build_assessment, owned_read_job, save_assessment
+from app.modules.candidates.models import Candidate
+from app.modules.interviews.models import Interview
+from app.modules.jobs.service import owned_job
+from app.modules.post_interview.service import owned_interview
+
+router = APIRouter(prefix="/assessments", tags=["Candidate assessments"])
+
+
+class SaveAssessment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+@router.get("/jobs/{job_id}/interviews")
+def list_candidates(job_id: UUID, user: CurrentUser, db: Database,
+                    offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100)):
+    owned_read_job(db, job_id, user)
+    rows = db.execute(select(Interview, Candidate, CandidateAssessment).join(Candidate, Candidate.id == Interview.candidate_id)
+        .outerjoin(CandidateAssessment, CandidateAssessment.interview_id == Interview.id)
+        .where(Interview.job_id == job_id, Interview.status == "completed")
+        .order_by(Interview.scheduled_at.desc(), Interview.id).offset(offset).limit(limit)).all()
+    return [{"interview_id": str(interview.id), "candidate_id": str(candidate.id), "name": candidate.full_name,
+             "scheduled_at": interview.scheduled_at, "synthetic": interview.synthetic,
+             "assessment_id": str(row.id) if row else None} for interview, candidate, row in rows]
+
+
+@router.get("/interviews/{interview_id}")
+def workspace(interview_id: UUID, user: CurrentUser, db: Database):
+    interview = owned_interview(db, interview_id, user)
+    row = db.scalar(select(CandidateAssessment).where(CandidateAssessment.interview_id == interview.id))
+    source_hash, preview, error = None, None, None
+    try:
+        source_hash, preview = build_assessment(db, interview)
+    except HTTPException as exc:
+        error = exc.detail
+    return {"preview": preview, "source_hash": source_hash, "error": error,
+            "saved": assessment_read(db, row, interview) if row else None}
+
+
+@router.post("/interviews/{interview_id}")
+def save(interview_id: UUID, payload: SaveAssessment, user: CurrentUser, db: Database):
+    interview = owned_interview(db, interview_id, user)
+    owned_job(db, interview.job_id, user.id)
+    interview = owned_interview(db, interview_id, user, True)
+    return save_assessment(db, interview, payload.source_hash)

@@ -337,3 +337,15 @@ Verification: 68 distinct backend checks passed across the combined session/invi
 Disposable PostgreSQL verified populated migration preservation, ORM equality, repeat-session invitation uniqueness, session/CV cascades and a downgrade guard that refuses repeat invitation data without removing records. The initial manual check accessed an expired object after its session closed; storing its UUID fixed the checker and the fresh disposable run passed. The temporary database container was removed. Production Docker builds and whitespace checks passed.
 
 Migration 0024 and container refresh were applied after confirming no pending queues and the same previously confirmed stale in-progress marker. Existing totals remained 3 jobs, 20 candidates, 23 sessions and 1 invitation. Ten GET checks of existing owner records returned 200 in a temporary process-only authentication override with transaction rollback; health checks passed. No real sessions were deleted, no email/LLM call was sent and no actual participant media was processed. Browser visual QA remains unverified; offline client audio caches clear only when that session's deletion is detected later.
+
+## Module 5 candidate assessment (2026-10-14)
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 5.1.1 | Implemented; isolated checks passed | Exact linked CV/current semantic matching/weighted score combined with current Q&A; optional current findings only, separate component scores and explicit readiness/gaps. |
+| 5.1.2 | Implemented; automated checks passed; browser visual QA pending | Job/completed-round selectors, strengths/gaps, full findings, profile/source metadata and inline citations. Deterministic readiness supports human review without another LLM call. |
+| 5.1.3 | Implemented; isolated checks passed | Fingerprinted persisted snapshot per round; stale detection, optimistic save, owner/candidate privacy and interview cascade. Migration 0025 is not yet applied to the application database. |
+
+Seven fictional-data backend checks passed in the existing Python 3.12 image with the current source mounted and isolated SQLite migrations. All 121 frontend tests passed. Local build initially lacked the existing locked Mermaid dependency; npm ci restored dependencies. Production build result is recorded after completion below. No real candidate data, LLM calls or application database changes were used. Fresh PostgreSQL verification and live UI/assessment quality remain pending.
+
+5.1 production verification: Vite production compilation completed successfully after restoring the locked dependencies; existing Mermaid/Human large-chunk warnings remain. git diff --check passed. PostgreSQL deployment and visual QA remain pending.
