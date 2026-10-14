@@ -71,6 +71,16 @@ def test_platform_previews_full_blogger_short_bluesky_and_canonical_link(client,
     assert client.get(prefix + "/posting-preview?platform=unsupported").status_code == 422
 
 
+def test_platform_previews_use_configured_wifi_origin(client, posting_settings, monkeypatch):
+    monkeypatch.setattr(posting_settings, "application_base_url", "http://192.168.1.20:8080")
+    job_id, prefix = open_role(client)
+    for platform in ["blogger", "bluesky"]:
+        response = client.get(prefix + "/posting-preview?platform=" + platform)
+        assert response.status_code == 200, response.text
+        assert response.json()["application_url"] == f"http://192.168.1.20:8080/apply?job={job_id}"
+        assert response.json()["text"].endswith(response.json()["application_url"])
+
+
 def test_publication_requires_current_approval_open_intake_and_configuration(client, monkeypatch):
     job = make_job(client)
     prefix = "/api/v1/jobs/" + job["id"]

@@ -1,9 +1,9 @@
 from html import escape
 import re
-from urllib.parse import urlsplit
 from fastapi import HTTPException
 from sqlalchemy import select
 from app.core.config import get_settings
+from app.core.links import application_origin
 from app.modules.jobs.service import check_version, ensure_idle
 from app.modules.jobs.schemas import ScoreWeights
 from app.modules.publishing.models import JobPosting, PostingCleanup
@@ -12,15 +12,7 @@ ACTIVE = {"queued", "running", "retry_wait"}
 
 
 def public_base(settings):
-    base = settings.application_base_url.rstrip("/")
-    parsed = urlsplit(base)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment:
-        raise HTTPException(503, "Configure a valid canonical APPLICATION_BASE_URL")
-    if parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
-        raise HTTPException(503, "Public application links require HTTPS")
-    if parsed.path or len(base) > 200:
-        raise HTTPException(503, "APPLICATION_BASE_URL must be an origin up to 200 characters")
-    return base
+    return application_origin(settings)
 
 
 def approved(job, version, db):

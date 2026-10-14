@@ -17,7 +17,7 @@ const links = computed(() => user.value?.role === 'interviewer' ? [
   { to: '/interview-analysis', label: 'Interview analysis' },
   { to: '/assessments', label: 'Assessment & reports' },
   { to: '/profile', label: 'My profile' },
-] : user.value?.role === 'admin' ? [{ to: '/admin', label: 'Accounts' }, { to: '/admin/documents', label: 'Company documents' }, { to: '/admin/diagrams', label: 'Workflow diagrams' }] : [{ to: '/candidate/jobs', label: 'Open jobs' }, { to: '/candidate/applications', label: 'My applications' }, { to: '/candidate/interviews', label: 'Interviews' }, { to: '/candidate', label: 'My account' }])
+] : user.value?.role === 'admin' ? [{ to: '/admin', label: 'Accounts' }, { to: '/admin/office-calendar', label: 'Office calendar' }, { to: '/admin/documents', label: 'Company documents' }, { to: '/admin/diagrams', label: 'Workflow diagrams' }] : [{ to: '/candidate/jobs', label: 'Open jobs' }, { to: '/candidate/applications', label: 'My applications' }, { to: '/candidate/interviews', label: 'Interviews' }, { to: '/candidate', label: 'My account' }])
 async function signOut() {
   if (signingOut.value) return
   signingOut.value = true

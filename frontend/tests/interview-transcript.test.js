@@ -6,6 +6,17 @@ import { pcmWav } from '../src/features/interviews/audio.js'
 import { useInterviewTranscript } from '../src/composables/useInterviewTranscript.js'
 const flush = async () => { for (let index = 0; index < 6; index++) await new Promise((resolve) => setImmediate(resolve)) }
 
+test('candidate never requests transcripts or uploads host-captured audio', async () => {
+  let calls = 0, schedules = 0
+  const transcript = useInterviewTranscript({ queue: { list: async () => [], close() {} }, api: async () => { calls++; return {} }, schedule: () => ++schedules, cancel() {} })
+  await transcript.load({ id: 'room', role: 'candidate' })
+  await transcript.refresh()
+  assert.deepEqual(transcript.turns.value, [])
+  assert.equal(calls, 0)
+  assert.equal(schedules, 0)
+  await transcript.stop()
+})
+
 test('microphone PCM is resampled to bounded mono 16 kHz WAV', async () => {
   const wav = pcmWav(new Float32Array(48000).fill(0.25), 48000)
   const buffer = await wav.arrayBuffer()
@@ -30,7 +41,7 @@ test('continuous worklet sends complete chunks and flushes the final partial chu
   assert.equal(chunks[1].samples.length, 16128)
 })
 test('stored unsent audio survives a failed upload and retries with the same id and timestamp', async () => {
-  const rows = [{ client_id: 'audio-key', session_id: 'room', role: 'candidate', offset_ms: 4000, blob: pcmWav(new Float32Array(16000)) }]
+  const rows = [{ client_id: 'audio-key', session_id: 'room', role: 'interviewer', offset_ms: 4000, blob: pcmWav(new Float32Array(16000)) }]
   let fail = true
   const calls = []
   const queue = { list: async (id, role) => rows.filter((row) => row.session_id === id && row.role === role), remove: async (id) => rows.splice(rows.findIndex((row) => row.client_id === id), 1), close() {} }
@@ -42,7 +53,7 @@ test('stored unsent audio survives a failed upload and retries with the same id 
     }
     return { turns: [{ id: 'turn', text: 'Existing saved transcript' }], total: 1, pending: 0, errors: [] }
   } })
-  await transcript.load({ id: 'room', role: 'candidate' })
+  await transcript.load({ id: 'room', role: 'interviewer' })
   await flush()
   assert.equal(rows.length, 1)
   assert.equal(transcript.error.value, 'offline')
@@ -97,7 +108,7 @@ test('new microphone chunks reach durable storage while an upload is still waiti
 })
 
 test('slow uploads do not block caption polling and completed rooms stop polling after draining', async () => {
-  const rows = [{ client_id: 'key', session_id: 'room', role: 'candidate', offset_ms: 0, blob: pcmWav(new Float32Array(16000)) }]
+  const rows = [{ client_id: 'key', session_id: 'room', role: 'interviewer', offset_ms: 0, blob: pcmWav(new Float32Array(16000)) }]
   let release, polls = 0, scheduled = 0
   const flow = useInterviewTranscript({ queue: { list: async () => [...rows], remove: async () => rows.pop(), close() {} },
     schedule: () => ++scheduled, cancel() {}, api: async (path, options) => {
@@ -105,7 +116,7 @@ test('slow uploads do not block caption polling and completed rooms stop polling
       polls++
       return { turns: [{ id: 'caption', text: 'Live caption', end_ms: 1000 }], total: 1, pending: 0, errors: [] }
     } })
-  await flow.load({ id: 'room', role: 'candidate', status: 'in_progress' })
+  await flow.load({ id: 'room', role: 'interviewer', status: 'in_progress' })
   await flush()
   await flow.refresh()
   assert.equal(polls, 2)

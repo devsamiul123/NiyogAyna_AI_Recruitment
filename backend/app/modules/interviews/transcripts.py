@@ -94,13 +94,16 @@ async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client
 @router.get("/{session_id}/transcript")
 def transcript(session_id: UUID, user: CurrentUser, db: Database, offset: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=500)):
     record, role = session_for(db, session_id, user)
+    if role != "interviewer":
+        raise HTTPException(403, "Transcripts are available only to the interviewer")
     rows = db.scalars(select(InterviewAudioChunk).options(defer(InterviewAudioChunk.audio)).where(InterviewAudioChunk.interview_id == record.id).order_by(InterviewAudioChunk.offset_ms, InterviewAudioChunk.speaker, InterviewAudioChunk.id)).all()
     turns = [{"id": str(row.id) + ":" + str(index), "speaker": turn.get("speaker", row.speaker),
               "start_ms": row.offset_ms + turn["start_ms"], "end_ms": row.offset_ms + turn["end_ms"], "text": turn["text"]}
              for row in rows if row.status == "ready" for index, turn in enumerate(row.result or [])]
     turns.sort(key=lambda turn: (turn["start_ms"], turn["speaker"], turn["id"]), reverse=True)
     errors = [{"id": row.id, "speaker": row.speaker, "error": row.error_message, "can_discard": role == "interviewer" or row.speaker == role, "can_retry": row.audio is not None and row.attempts < 3 and (role == "interviewer" or row.speaker == role)} for row in rows if row.status == "failed"]
-    return {"turns": turns[offset:offset + limit], "total": len(turns), "pending": sum(row.status in {"queued", "running"} for row in rows), "errors": errors, "consent": record.transcription_consent or {}}
+    return {"turns": turns[offset:offset + limit], "total": len(turns), "pending": sum(row.status in {"queued", "running"} for row in rows),
+            "discarded": sum(row.status == "discarded" for row in rows), "errors": errors, "consent": record.transcription_consent or {}}
 
 
 class TurnLabel(BaseModel):

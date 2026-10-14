@@ -169,7 +169,7 @@ Recreate `backend worker` using the command above. The server sends consented au
 | **Candidates** | Browse compact account-linked rows and application, eligibility and interview counts. Choose a job to show its current CV score. Candidates enter through applications or dummy generation. |
 | **Interviews** | Select a job, choose candidates, preview appointments and schedule one or up to 50 sessions. Email and delivery history are in this workspace. Further rounds for the same job/candidate use different appointment times. |
 | **Interview analysis** | Select job then candidate/completed interview, choose a text model and explicitly run evidence-linked analysis. |
-| **Assessment & reports** | Combine current CV/Q&A results into saved per-round assessments, compare 2-4 candidates from one job and open/download printable evidence-linked HTML reports. |
+| **Assessment & reports** | Save per-round assessments, compare all saved candidates or a selection from one job, and open/download printable evidence-linked HTML reports. Dummy and real rounds remain labelled. |
 | **Admin** | Manage accounts/links, upload company documents and view/download existing LangGraph diagrams. |
 
 CV uploads accept PDF/DOCX up to **10 MB each**, or **50 files / 100 MB** per bulk upload. Extraction includes native text and Tesseract English/Bengali OCR for image-based CVs. Company documents also accept PDF/DOCX up to 10 MB, but their extraction does not include OCR; retrieval uses local keyword matching with source references.
@@ -198,20 +198,24 @@ The default link is `http://localhost:8080/candidate/interviews`. For another de
 
 Optional Blogger/Bluesky publishing needs platform credentials and a reachable `APPLICATION_BASE_URL`; see [platform configuration](docs/development.md#platform-configuration).
 
+### Configure office scheduling
+
+Admins can open **Office calendar**, enable rules and set common office hours and lunch once. Choose weekly holidays, then add different hours/lunch for specific weekdays or dates and dated holidays. Common lunch applies to an exception only when it fits; choose custom lunch or no lunch when needed. Scheduling previews move complete interview slots around unavailable periods and stop at the maintained range end. Extend that range as holidays become known. Disabled rules allow any future time; existing appointments stay unchanged.
+
 ### Conduct an interview on one PC or a LAN
 
 1. Use an explicitly account-linked candidate/application. Imported contact email alone does not grant room access.
 2. Open the assigned room as interviewer and candidate in separate browser sessions. Both choose **Join call** and allow microphone/camera access; audio-only joining is supported.
 3. The interviewer starts the connected session. After both participants consent to transcription, the host browser captures interviewer and candidate audio tracks separately and uploads short labelled chunks.
-4. The worker saves transcripts; both participants see newest captions first. Speaker labels identify the audio channel, not different people sharing one microphone. Pause-based capture has a three-second maximum chunk length; upload, queues and recognition still add latency.
-5. End the session and wait for **Saving final captions** to finish. Retry/discard failed audio before analysis. Saved transcript turns allow speaker corrections.
+4. The worker saves transcripts; only the interviewer sees newest captions first; candidate transcript access is blocked. Speaker labels identify the audio channel, not different people sharing one microphone. Pause-based capture has a three-second maximum chunk length; upload, queues and recognition still add latency.
+5. End the session and wait for **Saving final captions** to finish. Recognition failures automatically discard audio and leave visible transcript gaps. Saved transcript turns allow speaker corrections.
 
 On the host PC, use `http://localhost:8080`. For another device:
 
 - Connect both devices to a reachable private LAN without client isolation. Find the host IPv4 address using `ipconfig` on Windows.
 - Open `http://HOST_IP:8080` on the other device. Its `localhost` refers to itself. Allow inbound TCP 8080 on the host's private-network firewall if needed.
 - In Chrome on the other device, open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add the exact origin such as `http://192.168.1.20:8080`, enable it and relaunch. Verify `window.isSecureContext` is `true` in that page's developer console and grant camera/microphone permission. Keep `SESSION_COOKIE_SECURE=false` for this HTTP test setup.
-- Set `APPLICATION_BASE_URL` and invitation links to the same reachable origin. If using a different `FRONTEND_PORT`, update all URLs and the browser exception accordingly.
+- On the Windows host, run `powershell -ExecutionPolicy Bypass -File infra/set-lan-url.ps1` to set `APPLICATION_BASE_URL` to its active Wi-Fi IPv4 and frontend port. If multiple wireless adapters are active, pass `-AdapterName "WiFi"` with your adapter's actual name. Then run `docker compose up -d --no-deps --force-recreate backend worker`. Repeat when the host IP changes. New Blogger/Bluesky application links and default interview email links use this origin; previously published posts or sent emails stay unchanged. If using a different `FRONTEND_PORT`, update the browser exception too.
 
 Signaling uses same-origin WebSockets through port 8080; the API port remains host-only. `WEBRTC_ICE_SERVERS=[]` may work on one LAN. Different routers/networks may need configured STUN/TURN servers even when the page and signaling are reachable. One API process and one worker process are supported.
 
@@ -228,15 +232,21 @@ Optional face enrollment needs candidate consent. Local browser models send only
 - **Interview scoring:** six nullable evidence-backed dimensions; the equal-weight overall score appears only when all dimensions are assessable.
 - **Interview quality:** question value, coverage, approximate word share/time estimates and grounded next-interview improvements.
 
-Set the model, time limit and attempts, then start an analysis explicitly. It continues in the worker while you sign out. Citations open saved source turns; source changes mark affected results outdated. Strict citation/speaker validation rejects ungrounded output, and cancelled output cannot overwrite a newer run. These results require human review and do not make hiring decisions. Live AI judgment quality and browser visual interaction remain unverified.
+Choose a job and analysis tab, then use search and the Not analyzed / All / Analyzed / Needs attention filters. Select a model, time limit and attempts; process one eligible round or tick several and choose Process selected. Current analyzed rounds cannot be selected again; outdated or failed rounds can retry. Q&A accepts missing fields and reports uncertain or no-interview conversations without inventing scores. It continues in the worker while you sign out. Citations open saved source turns; source changes mark affected results outdated. Strict citation/speaker validation rejects ungrounded output, and cancelled output cannot overwrite a newer run. These results require human review and do not make hiring decisions. Live AI judgment quality and browser visual interaction remain unverified.
+
+Failure messages stay collapsed under **Details** or **View issues**. **View** opens findings in a left-side drawer (70% desktop width, full width on small screens); close it with Close, Escape or the backdrop. In **Your sessions**, choose a job and tick sessions or select all in the current status/search view, then **Delete selected**. Confirmation permanently removes their transcripts, analysis, assessments and linked invitations while retaining candidates, CVs and the job.
 
 ### Generate test data
 
-Inside a job's **Applied Jobs** collection, choose **Generate dummy applications**. Generate fictional PDF/DOCX files and optional candidate accounts/applications; credentials appear once, and only password hashes are stored. The form resets its count after submission. After matching and scoring eligible account-linked dummy CVs, open **Scoring & ranking -> Test tools** to generate labelled template interview transcripts. These are marked dummy interviews, do not send mail or capture audio/call an LLM, and repeated requests reuse them.
+Inside a job's **Applied Jobs** collection, choose **Generate dummy applications**. Generate fictional PDF/DOCX files and optional candidate accounts/applications; credentials appear once, and only password hashes are stored. The form resets its count after submission.
+
+In **Scoring & ranking**, select a job and click **Generate synthetic interviews** beside Ranked candidates. Select current scored matching/close CVs, a text provider/model, question count, rounds per CV and English/Bangla/mixed language. The LLM uses the saved JD and CV to generate interviewer questions and candidate answers with varied coverage, answer quality and CV consistency. More selections cover more of the 27 scenario combinations. The persistent queue shows progress, failures, cancellation and links to generated analysis rounds, and continues after logout. Each result creates a new completed **Dummy** interview, preserving existing rounds. These are fictional testing records, excluded from real appointment/participation counts; they send no mail and contain no recorded audio. Use fictional CVs for test datasets. Model output quality still needs review.
 
 ## Start, stop and update
 
-Assessments require the interview's linked CV to have current semantic matching and scoring, plus current Q&A analysis. Optional claim checks, interview scoring and quality are included only when current. Component scores stay separate, missing evidence remains explicit, and source changes mark saved assessments outdated. Update them before comparison or export; browser Print/Save as PDF is the supported printing path.
+In **Assessment & reports**, select a job and process one eligible round or a selected batch from the same searchable status-filtered list. Open completed results to compare or export reports. Assessments require the interview's linked CV to have current semantic matching and scoring, plus current Q&A analysis. Optional claim checks, interview scoring and quality are included only when current. Component scores stay separate, missing evidence remains explicit, and source changes mark saved assessments outdated. Update them before comparison or export; browser Print/Save as PDF is the supported printing path.
+
+**Compare all candidates** uses the latest saved round for each candidate in the job. Alternatively, expand **Choose rounds** to select any number of different candidates and pick another saved round. Every selected assessment must be current. The comparison shows one candidate per row with full evidence available through Inspect assessment. Dummy and real rounds can be combined and remain clearly marked; no automatic winner is selected.
 
 For compatible AI clients, an optional **read-only local MCP server** exposes saved evidence, rankings and comparisons through the existing interviewer-authorized APIs. It uses a separately authenticated, expiring session in a private Docker volume; tools cannot send mail, change records or run SQL. See [MCP setup and client configuration](docs/development.md#read-only-recruitment-mcp). Do not store session tokens in client JSON or Git.
 

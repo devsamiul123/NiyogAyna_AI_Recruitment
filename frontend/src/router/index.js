@@ -9,6 +9,7 @@ import LoginPage from '../features/auth/LoginPage.vue'
 import CandidateHomePage from '../features/auth/CandidateHomePage.vue'
 import RegistrationPage from '../features/auth/RegistrationPage.vue'
 import AdminPage from '../features/admin/AdminPage.vue'
+import OfficeCalendarPage from '../features/admin/OfficeCalendarPage.vue'
 import DocumentsPage from '../features/admin/DocumentsPage.vue'
 import DiagramsPage from '../features/admin/DiagramsPage.vue'
 import ProfilePage from '../features/auth/ProfilePage.vue'
@@ -29,6 +30,7 @@ const router = createRouter({
     { path: '/login', component: LoginPage, meta: { guest: true } },
     { path: '/register', component: RegistrationPage, meta: { guest: true } },
     { path: '/admin', component: AdminPage, meta: { admin: true } },
+    { path: '/admin/office-calendar', component: OfficeCalendarPage, meta: { admin: true } },
     { path: '/admin/documents', component: DocumentsPage, meta: { admin: true } },
     { path: '/admin/diagrams', component: DiagramsPage, meta: { admin: true } },
     { path: '/candidate', component: CandidateHomePage },

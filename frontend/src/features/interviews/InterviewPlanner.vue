@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onUnmounted, ref, useId, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+import OfficeDatePicker from './OfficeDatePicker.vue'
 import { request } from '../../services/api.js'
 import { useInvitations } from '../../composables/useInvitations.js'
 
@@ -26,13 +27,33 @@ const interval = ref(30)
 const candidateQuery = ref('')
 const selected = ref([])
 const time = ref('')
-const defaultMeeting = 'http://localhost:8080/candidate/interviews'
+const defaultMeeting = (globalThis.location?.origin || 'http://localhost:8080') + '/candidate/interviews'
 const meeting = ref(defaultMeeting)
 const message = ref('')
 const reviewed = ref(false)
+watch(() => data.value.default_meeting_url, (value, previous) => {
+  if (value && (!meeting.value || meeting.value === defaultMeeting || meeting.value === previous)) meeting.value = value
+})
 const offset = ref(0)
 const formId = useId()
-const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const calendar = ref(null), calendarError = ref(''), slots = ref([]), previewError = ref(''), previewLoading = ref(false)
+const calendarLoading = ref(false)
+let previewVersion = 0
+const timezone = computed(() => calendar.value?.settings.enabled ? calendar.value.settings.timezone : Intl.DateTimeFormat().resolvedOptions().timeZone)
+async function loadCalendar() {
+  if (calendarLoading.value) return
+  calendarLoading.value = true
+  calendarError.value = ''
+  calendar.value = null
+  try {
+    const value = await request('/scheduling/calendar')
+    if (!value?.settings || typeof value.settings.enabled !== 'boolean') throw new Error('Office calendar could not be loaded. Refresh this page.')
+    if (!stopped) calendar.value = value
+  }
+  catch (exception) { calendarError.value = exception.message }
+  finally { calendarLoading.value = false }
+}
+onMounted(loadCalendar)
 const editableCandidates = computed(() => props.candidates.filter(
   (candidate) => !candidate.stale && !data.value.reserved_cv_ids.includes(candidate.cv_id),
 ))
@@ -48,6 +69,7 @@ const available = computed(() => editableCandidates.value.filter((candidate) => 
 const recipients = computed(() => available.value.filter((candidate) => selected.value.includes(candidate.id)))
 const timeError = computed(() => {
   if (!time.value) return 'Choose an interview date and time.'
+  if (calendar.value?.settings.enabled) return previewError.value
   return new Date(time.value).getTime() > Date.now() ? '' : 'Choose a future interview date and time.'
 })
 const meetingError = computed(() => {
@@ -64,6 +86,11 @@ const meetingError = computed(() => {
   }
 })
 const disabledReason = computed(() => {
+  if (calendarLoading.value) return 'Loading office calendar.'
+  if (calendarError.value) return calendarError.value
+  if (!calendar.value) return 'Loading office calendar.'
+  if (previewLoading.value) return 'Checking office slots.'
+  if (calendar.value.settings.enabled && !slots.value.length) return previewError.value || 'Choose a start time to preview available slots.'
   if (loading.value) return 'Wait for invitation settings to load.'
   if (props.catalogLoading) return 'Wait for candidates to load.'
   if (sendEmail.value && !data.value.configured) return 'Email delivery is unavailable. Configure SMTP before sending.'
@@ -77,8 +104,10 @@ const disabledReason = computed(() => {
   return ''
 })
 const valid = computed(() => !disabledReason.value)
-const previewTime = computed(() => time.value && Number.isFinite(new Date(time.value).getTime())
-  ? new Date(time.value).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '')
+const previewTime = computed(() => {
+  const first = calendar.value?.settings.enabled ? slots.value[0]?.start : time.value
+  return first && Number.isFinite(new Date(first).getTime()) ? new Date(first).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : ''
+})
 function validEmail(value) {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim())
 }
@@ -127,7 +156,7 @@ async function send() {
   if (sendEmail.value) {
     const sent = await mail.send({
       score_ids: recipients.value.map(candidate => candidate.id),
-      scheduled_at: new Date(time.value).toISOString(), interval_minutes: interval.value,
+      scheduled_at: scheduleStart(), interval_minutes: interval.value, calendar_version: calendar.value.version,
       meeting_url: meeting.value.trim(), message: message.value.trim(), contacts_reviewed: reviewed.value,
     })
     if (sent && !stopped) {
@@ -143,7 +172,7 @@ async function send() {
   try {
     await request('/interview-sessions/bulk', {
       method: 'POST', body: JSON.stringify({ job_id: jobId, candidate_ids: props.manualCandidates.filter(row => manualSelected.value.includes(row.id)).map(row => row.id),
-        scheduled_at: new Date(time.value).toISOString(), interval_minutes: interval.value }),
+        scheduled_at: scheduleStart(), interval_minutes: interval.value, calendar_version: calendar.value.version }),
     })
     if (!stopped && jobId === props.jobId) {
       manualSelected.value = []
@@ -161,8 +190,28 @@ const appointments = computed(() => {
   const rows = sendEmail.value ? recipients.value : props.manualCandidates.filter(row => manualSelected.value.includes(row.id))
   return rows.map((candidate, index) => ({
     id: candidate.id, name: candidate.contact?.name || candidate.full_name || candidate.filename,
-    time: time.value ? new Date(new Date(time.value).getTime() + index * interval.value * 60000).toLocaleString() : '',
+    time: calendar.value?.settings.enabled ? (slots.value[index] ? new Date(slots.value[index].start).toLocaleString('en-GB', { timeZone: timezone.value }) : '') : time.value ? new Date(new Date(time.value).getTime() + index * interval.value * 60000).toLocaleString() : '',
   }))
+})
+function scheduleStart() {
+  return calendar.value?.settings.enabled ? slots.value[0]?.start : new Date(time.value).toISOString()
+}
+watch([time, interval, selectionCount, calendar], async () => {
+  const version = ++previewVersion
+  slots.value = []
+  previewError.value = ''
+  previewLoading.value = false
+  reviewed.value = false
+  if (!calendar.value?.settings.enabled || !time.value || !selectionCount.value) return
+  previewLoading.value = true
+  try {
+    const result = await request('/scheduling/preview', { method: 'POST', body: JSON.stringify({ local_start: time.value, count: selectionCount.value, interval_minutes: interval.value, calendar_version: calendar.value.version }) })
+    if (!stopped && version === previewVersion) slots.value = result.appointments
+  } catch (exception) {
+    if (!stopped && version === previewVersion) previewError.value = exception.message
+  } finally {
+    if (!stopped && version === previewVersion) previewLoading.value = false
+  }
 })
 watch(sendEmail, () => { selected.value = []; manualSelected.value = []; reviewed.value = false })
 watch(() => props.manualCandidates, rows => {
@@ -198,6 +247,7 @@ watch(() => props.stale, () => {
 })
 onUnmounted(() => {
   stopped = true
+  previewVersion++
   mail.stop()
 })
 </script>
@@ -215,6 +265,8 @@ onUnmounted(() => {
       <p v-if="sendEmail && stale" class="notice">Reload current approved scores before inviting candidates.</p>
       <p v-if="error" class="notice error" role="alert">{{ error }}</p>
       <p v-if="notice" class="notice success" role="status">{{ notice }}</p>
+      <p v-if="calendarError" class="notice error" role="alert">{{ calendarError }}</p>
+      <div class="compact-heading"><p class="scr-caption">{{ !calendar ? 'Office calendar is not loaded.' : calendar.settings.enabled ? 'Office calendar enabled · ' + calendar.settings.timezone : 'Office rules are not enabled; any future time is available.' }}</p><button type="button" class="text-button" :disabled="busy || calendarLoading" @click="loadCalendar">Reload office calendar</button></div>
       <div v-if="sendEmail && editableCandidates.length && !stale">
         <div class="compact-heading">
           <label class="interview-recipient-search">Find candidate<input v-model="candidateQuery" type="search" placeholder="Name, email or CV" /></label>
@@ -260,11 +312,13 @@ onUnmounted(() => {
       </div>
       <p v-else class="scr-caption">No current scored candidates are ready for a new invitation. Score matching CVs first, or turn off email to schedule other applicants.</p>
       <form v-if="selectionCount" class="stack interview-plan-form" @submit.prevent="send">
-        <label>{{ selectionCount > 1 ? "First interview" : "Interview" }} date and time ({{ timezone }})
+        <OfficeDatePicker v-if="calendar?.settings.enabled" v-model="time" :settings="calendar.settings" :disabled="busy" />
+        <p v-if="calendar?.settings.enabled" class="muted">Appointments below adjust automatically around breaks, holidays and closing hours.</p>
+        <label v-else>{{ selectionCount > 1 ? "First interview" : "Interview" }} date and time ({{ timezone }})
           <input v-model="time" type="datetime-local" required :disabled="busy" :aria-invalid="Boolean(time && timeError)" :aria-describedby="time && timeError ? formId + '-time-error' : undefined" />
         </label>
         <p v-if="time && timeError" :id="formId + '-time-error'" class="notice error" role="status">{{ timeError }}</p>
-        <label v-if="selectionCount > 1">Minutes between interview starts
+        <label>Interview duration / minutes between starts
           <input v-model.number="interval" type="number" min="5" max="240" required :disabled="busy" />
         </label>
         <label v-if="sendEmail">Interview link (HTTP or HTTPS)

@@ -25,3 +25,7 @@ from app.modules.post_interview.router import router as post_interview_router
 router.include_router(post_interview_router)
 from app.modules.assessments.router import router as assessments_router
 router.include_router(assessments_router)
+from app.modules.reviews.router import router as reviews_router
+router.include_router(reviews_router)
+from app.modules.cvs.transcript_generation_router import router as synthetic_interviews_router
+router.include_router(synthetic_interviews_router)

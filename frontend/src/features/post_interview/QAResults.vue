@@ -9,6 +9,8 @@ const dimensions = ['relevance', 'accuracy', 'completeness', 'clarity']
     <section class="panel">
       <h2>Interview findings</h2>
       <p>{{ result.summary }}</p>
+      <p v-if="result.conversation_status && result.conversation_status !== 'interview'" class="notice">{{ result.conversation_status === 'no_interview' ? 'No interview conversation detected' : 'Insufficient evidence to confirm an interview' }}. {{ result.conversation_reason }}</p>
+      <p v-for="warning in result.warnings || []" :key="warning" class="muted">{{ warning }}</p>
       <p class="muted">AI judgments need human review. Technical accuracy is not independently verified.</p>
     </section>
     <section class="panel">

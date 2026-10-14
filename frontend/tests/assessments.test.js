@@ -41,11 +41,13 @@ test('revoked access while saving clears private assessment data', async () => {
 test('comparison reads only selected rounds and ignores responses after changing job', async () => {
   let finish
   let path
-  const view = useCandidateComparison(url => { path = url; return new Promise(resolve => { finish = resolve }) })
+  let payload
+  const view = useCandidateComparison((url, options) => { path = url; payload = JSON.parse(options.body); return new Promise(resolve => { finish = resolve }) })
   await view.compare('job', ['one'])
   assert.equal(path, undefined)
   const pending = view.compare('job', ['one', 'two'])
-  assert.match(path, /interview_ids=one&interview_ids=two/)
+  assert.equal(path, '/assessments/jobs/job/compare')
+  assert.deepEqual(payload, { interview_ids: ['one', 'two'] })
   view.clear()
   finish({ candidates: [{ private: true }] })
   await pending

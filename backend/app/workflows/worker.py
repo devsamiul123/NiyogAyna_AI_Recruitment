@@ -28,6 +28,8 @@ from app.modules.invitations.worker import InvitationWorker
 from app.integrations.mail import Mailer
 from app.modules.interviews.transcript_worker import TranscriptWorker
 from app.modules.post_interview.worker import AnalysisWorker
+from app.modules.reviews.worker import ReviewWorker
+from app.modules.cvs.transcript_generation_worker import TranscriptGenerationWorker
 
 class JobRemoved(Exception):
     pass
@@ -172,6 +174,8 @@ async def main():
                 DocumentWorker(SessionLocal).run(stop),
                 TranscriptWorker(SessionLocal).run(stop),
                 AnalysisWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
+                ReviewWorker(SessionLocal).run(stop),
+                TranscriptGenerationWorker(SessionLocal, Providers(client, settings, SessionLocal)).run(stop),
                 IdentityRetentionWorker(SessionLocal).run(stop),
                 InvitationWorker(SessionLocal, Mailer(settings)).run(stop),
                 PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),

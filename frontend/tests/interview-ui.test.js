@@ -31,6 +31,7 @@ const Sessions = await compile('InterviewSessionsPage.vue')
 const Room = await compile('InterviewRoomPage.vue')
 const Identity = await compile('IdentityPanel.vue')
 const SessionList = await compile('InterviewSessionList.vue')
+const OfficePicker = await compile('OfficeDatePicker.vue')
 function element(type, text = '') {
   const el = { type, text, props: {}, style: {}, children: [], parent: null, value: '', listeners: {}, tagName: type.toUpperCase(),
     getRootNode: () => globalThis.document, play: async () => {},
@@ -69,6 +70,7 @@ test('one scheduling form creates a session without email or a manual CV choice'
   const original = globalThis.fetch
   const calls = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     calls.push({ url, options })
     const value = url.includes('/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
       : url.includes('/ranking') ? { candidates: [], cohort: null }
@@ -120,6 +122,11 @@ test('room renders a remote stage, inset self preview, Bangla subtitles and the 
     assert(content(ui.root).includes('Python and SQL'))
     assert(content(ui.root).includes('81'))
     assert.equal(descendants(ui.root).filter((el) => el.type === 'video').length, 2)
+    session.value = { ...session.value, role: 'candidate' }
+    await flush()
+    assert.equal(ui.find(el => el.props.class === 'video-subtitle'), undefined)
+    assert.equal(ui.find(el => el.type === 'button' && content(el).trim().startsWith('Transcript')), undefined)
+    assert(!content(ui.root).includes('\u0986\u09ae\u09bf \u09ad\u09be\u09b2\u09cb \u0986\u099b\u09bf'))
   } finally { ui.stop() }
 })
 
@@ -144,6 +151,7 @@ test('bulk scheduling shares the selected job, candidate list and staggered star
   globalThis.interviewTestMocks = { useAuth: { user: ref({ role: 'interviewer' }) } }
   const original = globalThis.fetch, actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') { actions.push({ url, body: JSON.parse(options.body) }); return new Response('[]') }
     const value = url.includes('/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
       : url.includes('/ranking') ? { candidates: [] }
@@ -183,6 +191,7 @@ test('schedule and email share one job/time form and refresh saved rooms plus li
   const candidate = { id: 'score', cv_id: 'cv', filename: 'alex.pdf', contact: { name: 'Alex', email: 'alex@example.com' } }
   const session = { id: 'room', job_id: 'job', candidate_id: 'candidate', candidate_name: 'Alex', job_title: 'Engineer', scheduled_at: '2030-01-01T10:00:00Z', status: 'scheduled', candidate_account_linked: true }
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') { actions.push({ url, body: JSON.parse(options.body) }); saved = true; return new Response('[]') }
     const value = url.includes('/invitations/') ? { configured: true, invitations: saved ? [{ id: 'invitation', interview_id: 'room', candidate_name: 'Alex', recipient: 'alex@example.com', scheduled_at: session.scheduled_at, meeting_url: 'http://localhost:8080/candidate/interviews', status: 'queued', attempts: 0, job_version: 1 }] : [], total: saved ? 1 : 0, reserved_cv_ids: saved ? ['cv'] : [] }
       : url.includes('/ranking') ? { candidates: [candidate], cohort: null }
@@ -240,7 +249,8 @@ test('session list follows its job, searches candidate names, and confirms delet
     { id: 'two', job_id: 'job', candidate_name: 'Robin', job_title: 'Engineer', status: 'completed', scheduled_at: '2030-01-01T10:30:00Z' },
     { id: 'other', job_id: 'other-job', candidate_name: 'Alex', job_title: 'Designer', status: 'scheduled', scheduled_at: '2030-01-02T10:00:00Z' },
   ]
-  globalThis.fetch = async (url, options) => { calls.push({ url, method: options.method }); return new Response(null, { status: 204 }) }
+  globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 }); calls.push({ url, method: options.method }); return new Response(null, { status: 204 }) }
   const ui = mount(SessionList, { sessions, jobId: 'job', role: 'interviewer', onDeleted: () => { deleted++ } })
   let guest
   try {
@@ -264,4 +274,64 @@ test('session list follows its job, searches candidate names, and confirms delet
     guest = mount(SessionList, { sessions, jobId: 'job', role: 'candidate' })
     assert.equal(guest.find(el => el.props['aria-label']?.startsWith('Delete interview session')), undefined)
   } finally { guest?.stop(); ui.stop(); globalThis.fetch = original }
+})
+
+test('sessions default to scheduled, sort newest creation first and switch to completed without a creation column', async () => {
+  const ui = mount(SessionList, { jobId: 'job', role: 'interviewer', sessions: [
+    { id: 'older', job_id: 'job', candidate_name: 'Older record', job_title: 'Role', status: 'scheduled', scheduled_at: '2031-01-01T10:00:00Z', created_at: '2026-10-01T10:00:00Z' },
+    { id: 'newer', job_id: 'job', candidate_name: 'Newer record', job_title: 'Role', status: 'scheduled', scheduled_at: '2030-01-01T10:00:00Z', created_at: '2026-10-02T10:00:00Z' },
+    { id: 'done', job_id: 'job', candidate_name: 'Finished record', job_title: 'Role', status: 'completed', scheduled_at: '2030-01-02T10:00:00Z', created_at: '2026-10-03T10:00:00Z' },
+  ] })
+  try {
+    await flush()
+    const status = ui.find(el => el.props.id === 'sessions-status')
+    assert.equal(status.options.find(option => option.selected)._value, 'scheduled')
+    assert(content(ui.root).indexOf('Newer record') < content(ui.root).indexOf('Older record'))
+    assert(!content(ui.root).includes('Finished record'))
+    assert(!descendants(ui.root).some(el => el.type === 'th' && content(el).includes('Created')))
+    status.props['onUpdate:modelValue']('completed')
+    await flush()
+    assert(content(ui.root).includes('Finished record'))
+    assert(!content(ui.root).includes('Older record') && !content(ui.root).includes('Newer record'))
+  } finally { ui.stop() }
+})
+
+test('session batch selection confirms before sending one job-scoped deletion and excludes hidden statuses', async () => {
+  const original = globalThis.fetch, calls = []
+  globalThis.fetch = async (url, options) => { calls.push({ url, options }); return new Response(null, { status: 204 }) }
+  const sessions = ['one', 'two', 'done'].map(id => ({ id, job_id: 'job', candidate_name: id, job_title: 'Role', status: id === 'done' ? 'completed' : 'scheduled', scheduled_at: '2030-01-01T10:00:00Z' }))
+  let deleted = 0
+  const ui = mount(SessionList, { sessions, jobId: 'job', role: 'interviewer', onDeleted: () => deleted++ })
+  try {
+    await ui.find(el => el.type === 'button' && content(el).trim() === 'Select all in this view').props.onClick()
+    await flush()
+    await ui.find(el => el.type === 'button' && content(el).trim() === 'Delete selected (2)').props.onClick()
+    await flush()
+    assert.equal(calls.length, 0)
+    assert(ui.find(el => el.props.role === 'alertdialog'))
+    await ui.find(el => el.type === 'button' && content(el).trim() === 'Delete selected sessions and data').props.onClick()
+    await flush()
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].url, '/api/v1/interview-sessions/bulk')
+    assert.equal(calls[0].options.method, 'DELETE')
+    assert.deepEqual(JSON.parse(calls[0].options.body), { job_id: 'job', session_ids: ['one', 'two'] })
+    assert.equal(deleted, 1)
+    assert.equal(ui.find(el => el.props.role === 'alertdialog'), undefined)
+  } finally { ui.stop(); globalThis.fetch = original }
+})
+
+test('office date picker displays holidays and uses specific-date hours on a weekly holiday', async () => {
+  const settings = { range_start: '2030-01-01', range_end: '2030-01-07', timezone: 'Asia/Dhaka',
+    week: Array.from({ length: 7 }, (_, weekday) => ({ weekday, closed: weekday === 6, start: '09:00', end: '17:00', breaks: [] })),
+    common: { breaks: [{ label: 'Lunch', start: '12:00', end: '13:00' }] },
+    holidays: [{ date: '2030-01-02', label: 'Public holiday' }],
+    date_overrides: [{ date: '2030-01-06', closed: false, start: '10:00', end: '14:00', breaks: null }],
+  }
+  const ui = mount(OfficePicker, { settings, modelValue: '2030-01-06T10:00' })
+  try {
+    await flush()
+    assert(ui.find(el => el.props['aria-label'] === '2030-01-02: Public holiday').props.disabled)
+    assert(!ui.find(el => el.props['aria-label']?.startsWith('2030-01-06:')).props.disabled)
+    assert(content(ui.root).includes('10:00') && content(ui.root).includes('14:00') && content(ui.root).includes('Lunch'))
+  } finally { ui.stop() }
 })

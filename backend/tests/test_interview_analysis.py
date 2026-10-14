@@ -21,7 +21,11 @@ def test_wire_schema_omits_array_bounds_but_retains_server_limits(kind):
     schema = json.dumps(output_schema(kind))
     assert '"maxItems"' not in schema and '"minItems"' not in schema
     assert '"maxItems"' in json.dumps(OUTPUTS[kind].model_json_schema())
-    assert '"properties"' in schema and '"required"' in schema
+    assert '"properties"' in schema
+    if kind != "qa":
+        assert '"required"' in schema
+    else:
+        assert "required" not in OUTPUTS[kind].model_json_schema()
 
 
 class AnalysisProvider:

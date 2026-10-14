@@ -14,6 +14,7 @@ async function compileComponent(path) {
   for (const match of [...code.matchAll(/from ['"]([^'"]+)['"]/g)]) {
     const target = match[1] === './mermaid.js'
       ? 'data:text/javascript;base64,' + Buffer.from('export const renderMermaid = (...args) => globalThis.renderTestMermaid(...args)').toString('base64')
+      : match[1].endsWith('.vue') ? 'data:text/javascript,' + encodeURIComponent('export default { render() { return null } }')
       : match[1].startsWith('.') ? new URL(match[1], url).href : import.meta.resolve(match[1])
     code = code.replace(match[0], 'from ' + JSON.stringify(target))
   }
@@ -24,6 +25,7 @@ const DiagramsPage = await compileComponent('admin/DiagramsPage.vue')
 const SyntheticCVPage = await compileComponent('cvs/SyntheticCVPage.vue')
 const CandidatesPage = await compileComponent('candidates/CandidatesPage.vue')
 const DummyTranscripts = await compileComponent('screening/DummyTranscripts.vue')
+const OfficeCalendar = await compileComponent('admin/OfficeCalendarPage.vue')
 function node(type, text = '') {
   const element = { type, text, props: {}, children: [], parent: null, value: '', listeners: {},
     tagName: type.toUpperCase(), getRootNode: () => globalThis.document,
@@ -61,10 +63,40 @@ async function dispatch(el, name, value) {
   await flush()
 }
 const candidate = { id: 'score', cv_id: 'cv', contact: { name: 'Alex', email: 'alex@example.com' }, filename: 'alex.pdf' }
+
+test('office calendar edits common hours once and accepts a shortened weekday with inherited lunch', async () => {
+  const original = globalThis.fetch
+  const saved = []
+  const settings = { enabled: true, timezone: 'Asia/Dhaka', range_start: '2030-01-01', range_end: '2030-01-31',
+    common: { start: '09:00', end: '18:00', breaks: [{ label: 'Lunch', start: '13:00', end: '14:00' }] },
+    weekly_holidays: [4, 5], weekday_overrides: [], date_overrides: [], holidays: [] }
+  globalThis.fetch = async (url, options) => {
+    if (options.method === 'PUT') saved.push(JSON.parse(options.body))
+    return new Response(JSON.stringify({ version: saved.length, settings: saved.at(-1)?.settings || settings }), { status: 200 })
+  }
+  const ui = mount(OfficeCalendar)
+  try {
+    await flush()
+    assert.equal(descendants(ui.root).filter(el => el.props.type === 'time').length, 4)
+    await ui.button('Add weekday exception').props.onClick()
+    await flush()
+    const closes = descendants(ui.root).find(el => el.type === 'label' && content(el).startsWith('Closes')).children.find(el => el.type === 'input')
+    closes.props['onUpdate:modelValue']('12:00')
+    await flush()
+    await dispatch(ui.find(el => el.type === 'form'), 'submit')
+    assert.equal(saved.length, 1)
+    assert.equal(saved[0].settings.weekday_overrides[0].end, '12:00')
+    assert.equal(saved[0].settings.weekday_overrides[0].breaks, null)
+    assert.deepEqual(saved[0].settings.weekly_holidays, [4, 5])
+    assert.equal('week' in saved[0].settings, false)
+    assert(content(ui.root).includes('Office calendar saved'))
+  } finally { ui.stop(); globalThis.fetch = original }
+})
 test('invitation form requires recipient review and scheduling before sending selected scores', async () => {
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') actions.push({ url, body: JSON.parse(options.body) })
     return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }), { status: 200 })
   }
@@ -93,6 +125,7 @@ test('invalid interview links explain disabled sending and both HTTP and HTTPS l
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') actions.push(JSON.parse(options.body))
     return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
   }
@@ -165,6 +198,7 @@ test('admin page renders LangGraph Mermaid source and downloads the generated im
     return '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
   }
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     calls.push({ url, options })
     return new Response(JSON.stringify([{ id: 'job_description', title: 'Job description', mermaid: 'graph TD; prepare --> generate;' }]))
   }
@@ -217,6 +251,7 @@ test('synthetic generation submits the optional shared email and preserves the b
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') {
       actions.push({ url, body: JSON.parse(options.body) })
       return new Response(JSON.stringify({ stored: 2, distribution: { matching: 1, close: 1, unrelated: 0 }, image_based: 0, set_id: 'set', files: [] }))
@@ -250,6 +285,7 @@ test('each invitation candidate saves a separate email and missing emails can be
   const morgan = { id: 'score-two', cv_id: 'cv-two', filename: 'morgan.pdf', contact: { name: 'Morgan', email: null } }
   const rows = [alex, morgan]
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method) {
       const body = JSON.parse(options.body)
       actions.push({ url, body, method: options.method })
@@ -312,6 +348,7 @@ test('failed email saves retain the draft and late saves cannot change another j
   let slow = false
   const saved = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'PATCH') return slow ? new Promise((resolve) => { release = resolve })
       : new Response(JSON.stringify({ detail: 'Email could not be saved' }), { status: 422 })
     return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
@@ -367,6 +404,7 @@ test('meeting link defaults to the candidate interview list and resets to it for
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') actions.push(JSON.parse(options.body))
     return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
   }
@@ -394,6 +432,7 @@ test('job-scoped dummy applications retain the job and reset count without trans
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') {
       actions.push(url)
       return new Response(JSON.stringify({ stored: 1, set_id: 'set', distribution: { matching: 1, close: 0, unrelated: 0 }, credentials: [] }))
@@ -413,35 +452,45 @@ test('job-scoped dummy applications retain the job and reset count without trans
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
-test('scored dummy transcript tool uses its ranking job and preserves existing transcript links', async () => {
-  const original = globalThis.fetch
-  const actions = []
+test('synthetic transcript generator is visible and queues explicit LLM selections with cleared form selection', async () => {
+  const original = globalThis.fetch, actions = []
+  let history = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/ai/providers')) return new Response(JSON.stringify([{ id: 'ollama', label: 'Local text', configured: true }]))
+    if (url.includes('/ai/models')) return new Response(JSON.stringify([{ id: 'text-model', label: 'Text model' }]))
     if (options.method === 'POST') {
       actions.push({ url, body: JSON.parse(options.body) })
-      return new Response(JSON.stringify({ interviews: [{ id: 'interview', existing: true }] }))
+      history = [{ id: 'batch', status: 'succeeded', total: 1, provider: 'ollama', model: 'text-model', counts: { queued: 0, running: 0, succeeded: 1, failed: 0 }, items: [{ id: 'item', cv_id: 'cv', filename: 'alex.pdf', round_number: 1, scenario: { coverage: 'complete', answers: 'strong', claims: 'supported' }, status: 'succeeded', stage: 'complete', attempts: 1, interview_id: 'interview' }] }]
+      return new Response(JSON.stringify(history[0]))
     }
+    if (url.includes('/dummy-transcripts')) return new Response(JSON.stringify(url.includes('/jobs/job/') ? history : []))
     return new Response(JSON.stringify([{ cv_id: 'cv', filename: 'alex.pdf', contact: { name: 'Alex' }, result: { total_score: 80 } }]))
   }
   const ui = mount(DummyTranscripts, { jobId: 'job' })
   try {
     await flush()
-    assert.equal(ui.button('Generate selected transcripts').props.disabled, true)
-    const choose = ui.find(el => el.props.type === 'checkbox')
+    assert(ui.find(el => el.type === 'section' && el.props.id === 'synthetic-interviews'))
+    assert.equal(ui.button('Generate 0 synthetic interviews').props.disabled, true)
+    assert(actions.length === 0)
+    const provider = ui.find(el => el.type === 'select' && el.options.some(option => option._value === 'ollama'))
+    provider.props['onUpdate:modelValue']('ollama')
+    await flush()
+    await dispatch(provider, 'change')
+    await flush()
+    ui.find(el => el.type === 'select' && el.options.some(option => option._value === 'text-model')).props['onUpdate:modelValue']('text-model')
+    const choose = ui.find(el => el.props['aria-label'] === 'Select alex.pdf')
     choose.checked = true
     await dispatch(choose, 'change')
-    assert.equal(ui.button('Generate selected transcripts').props.disabled, false)
-    await dispatch(ui.button('Generate selected transcripts'), 'click')
-    assert.deepEqual(actions, [{ url: '/api/v1/cvs/jobs/job/dummy-transcripts', body: { cv_ids: ['cv'], questions: 6 } }])
-    assert.ok(content(ui.root).includes('Existing dummy interview'))
+    assert.equal(ui.button('Generate 1 synthetic interviews').props.disabled, false)
+    await dispatch(ui.button('Generate 1 synthetic interviews'), 'click')
+    assert.deepEqual(actions, [{ url: '/api/v1/cvs/jobs/job/dummy-transcripts', body: { cv_ids: ['cv'], provider: 'ollama', model: 'text-model', timeout_seconds: 120, max_attempts: 3, questions: 6, rounds_per_cv: 1, language: 'english', follow_ups: true } }])
     assert.equal(ui.find(el => el.type === 'a').props.href, '/interview-analysis/interview')
-    assert.equal(ui.button('Generate selected transcripts').props.disabled, true)
+    assert.equal(ui.button('Generate 0 synthetic interviews').props.disabled, true)
     ui.props.jobId = 'another-job'
     await flush()
-    assert.ok(!content(ui.root).includes('Existing dummy interview'))
+    assert.equal(ui.find(el => el.type === 'a'), undefined)
   } finally { ui.stop(); globalThis.fetch = original }
 })
-
 
 test('job-scoped dummy generation reports catalog failures and ignores another jobs late result', async () => {
   const original = globalThis.fetch

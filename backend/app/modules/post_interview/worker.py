@@ -153,6 +153,9 @@ class AnalysisWorker:
             return False
         context = AnalysisContext(self.sessions, self.providers, state)
         try:
+            if state["kind"] == "qa" and not state["source"]["turns"]:
+                await context.save(validate_output("qa", "{}", state["source"]))
+                return True
             with tracing_context(enabled=False):
                 await build_analysis_graph(context).ainvoke({"attempt": state["attempts"], "max_attempts": state["max_attempts"]})
         except AnalysisStopped:

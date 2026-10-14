@@ -303,6 +303,7 @@ onUnmounted(() => {
             <div class="scr-section-heading">
               <div>
                 <h2>Ranked candidates</h2>
+                <a class="text-button" href="#synthetic-interviews">Generate synthetic interviews</a>
                 <p class="scr-caption">
                   {{
                     ranks.cohort
@@ -574,7 +575,6 @@ onUnmounted(() => {
             </div>
           </section>
           <DummyTranscripts
-            v-if="ranks.scored_total && !ranks.cohort?.stale"
             :job-id="String(data.job.id)" :revision="ranks.candidates.map(candidate => candidate.id).join(',')"
           />
         </main>

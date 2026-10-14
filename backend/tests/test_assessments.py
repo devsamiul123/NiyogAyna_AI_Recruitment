@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 import json
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from app.modules.applications.models import ApplicationCV
 from app.modules.assessments.models import CandidateAssessment
 from app.modules.auth.models import User
@@ -168,7 +168,7 @@ def test_comparison_preserves_separate_scores_and_source_evidence(client, db, as
     assert client.get(compare_path(other, [other["interview"].id, assessment_sources["interview"].id])).status_code == 409
 
 
-def test_comparison_rejects_duplicate_candidate_rounds_and_mixed_dummy_data(client, db, assessment_sources):
+def test_comparison_rejects_duplicate_rounds_and_allows_labelled_mixed_dummy_data(client, db, assessment_sources):
     save(client, assessment_sources)
     duplicate = another_candidate(db, assessment_sources, True)
     save(client, duplicate)
@@ -177,7 +177,48 @@ def test_comparison_rejects_duplicate_candidate_rounds_and_mixed_dummy_data(clie
     other["interview"].synthetic = True
     db.commit()
     save(client, other)
-    assert client.get(compare_path(other, [other["interview"].id, assessment_sources["interview"].id])).status_code == 422
+    response = client.get(compare_path(other, [other["interview"].id, assessment_sources["interview"].id]))
+    assert response.status_code == 200, response.text
+    assert response.json()["synthetic_warning"]
+    assert [row["result"]["interview"]["synthetic"] for row in response.json()["candidates"]] == [True, False]
+
+
+def test_comparison_accepts_more_than_four_using_a_read_only_json_request(client, db, assessment_sources):
+    save(client, assessment_sources)
+    selected = [assessment_sources["interview"].id]
+    for _ in range(5):
+        other = another_candidate(db, assessment_sources)
+        save(client, other)
+        selected.append(other["interview"].id)
+    before = db.scalar(select(func.count()).select_from(CandidateAssessment))
+    path = f"/api/v1/assessments/jobs/{assessment_sources['job'].id}/compare"
+    response = client.post(path, json={"interview_ids": [str(identifier) for identifier in selected]})
+    assert response.status_code == 200, response.text
+    assert [row["result"]["interview"]["id"] for row in response.json()["candidates"]] == [str(identifier) for identifier in selected]
+    assert db.scalar(select(func.count()).select_from(CandidateAssessment)) == before
+    assert client.get(compare_path(assessment_sources, selected)).status_code == 200
+    assert client.post(path, json={"interview_ids": [str(selected[0])] * 2}).status_code == 422
+    login(client, "candidate")
+    assert client.post(path, json={"interview_ids": [str(identifier) for identifier in selected]}).status_code == 403
+
+
+def test_bulk_session_delete_cascades_assessments_analysis_and_audio_preserving_other_rounds(client, db, assessment_sources):
+    save(client, assessment_sources)
+    second = another_candidate(db, assessment_sources)
+    save(client, second)
+    keep = another_candidate(db, assessment_sources)
+    keep_assessment = save(client, keep)
+    selected = [assessment_sources["interview"].id, second["interview"].id]
+    response = client.request("DELETE", "/api/v1/interview-sessions/bulk", json={
+        "job_id": str(assessment_sources["job"].id), "session_ids": [str(identifier) for identifier in selected]})
+    assert response.status_code == 204, response.text
+    db.expire_all()
+    for model in [Interview, InterviewAudioChunk, InterviewAnalysis, CandidateAssessment]:
+        query = select(model).where(model.id.in_(selected)) if model is Interview else select(model).where(model.interview_id.in_(selected))
+        assert not db.scalars(query).all()
+    assert db.get(Interview, keep["interview"].id)
+    assert db.get(CandidateAssessment, UUID(keep_assessment["id"]))
+    assert db.get(ApplicationCV, assessment_sources["cv"].id)
 
 
 def test_report_is_self_contained_escaped_private_and_read_only(client, db, assessment_sources):

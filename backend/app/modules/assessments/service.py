@@ -89,6 +89,9 @@ def build_assessment(db, interview):
         elif value < 60:
             gaps.append(entry)
     qa = analyses["qa"]["result"]
+    warnings.extend(qa.get("warnings", []))
+    if qa.get("conversation_status", "interview") != "interview":
+        warnings.append(qa.get("conversation_reason") or "Insufficient evidence of an assessable interview.")
     averages = {}
     for key in QA_DIMENSIONS:
         values = [pair[key]["score"] for pair in qa["pairs"] if pair[key]["score"] is not None]
@@ -114,7 +117,8 @@ def build_assessment(db, interview):
     result = {"job": source["job"], "candidate": {"id": str(candidate.id), "name": candidate.full_name},
               "interview": {**source["interview"], "scheduled_at": interview.scheduled_at.isoformat()},
               "cv": {**source["cv"], "filename": cv.filename},
-              "position": "Further verification needed" if gaps else "Evidence ready for review",
+              "position": "Insufficient interview evidence" if qa.get("conversation_status", "interview") != "interview" else
+                          "Further verification needed" if gaps else "Evidence ready for review",
               "position_reason": "Review the separate CV and interview components and cited gaps; no combined hiring score is calculated.",
               "cv_score": item.result, "cv_model": {"provider": batch.provider, "model": batch.model},
               "semantic": source["match"], "qa_summary": qa["summary"], "qa_dimensions": averages,
@@ -134,22 +138,27 @@ def assessment_read(db, row, interview):
             "stale": stale, "result": row.result}
 
 
-def save_assessment(db, interview, expected_hash):
+def save_assessment(db, interview, expected_hash, commit=True):
     source_hash, result = build_assessment(db, interview)
     if expected_hash != source_hash:
         raise HTTPException(409, "Assessment sources changed; reload before saving")
     row = db.scalar(select(CandidateAssessment).where(CandidateAssessment.interview_id == interview.id).with_for_update())
+    if row and row.source_hash == source_hash:
+        return assessment_read(db, row, interview)
     if not row:
         row = CandidateAssessment(interview_id=interview.id)
         db.add(row)
     row.source_hash, row.result, row.saved_at = source_hash, result, datetime.now(timezone.utc)
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
     return assessment_read(db, row, interview)
 
 
 def compare_assessments(db, job, interview_ids):
-    if not 2 <= len(interview_ids) <= 4 or len(set(interview_ids)) != len(interview_ids):
-        raise HTTPException(422, "Choose two to four distinct completed rounds")
+    if len(interview_ids) < 2 or len(set(interview_ids)) != len(interview_ids):
+        raise HTTPException(422, "Choose at least two distinct completed rounds")
     rows = []
     candidates = set()
     for interview_id in interview_ids:
@@ -169,8 +178,7 @@ def compare_assessments(db, job, interview_ids):
     models = {(row["result"]["cv_model"]["provider"], row["result"]["cv_model"]["model"],
                row["result"]["provenance"]["qa"]["provider"], row["result"]["provenance"]["qa"]["model"]) for row in rows}
     synthetic = {row["result"]["interview"]["synthetic"] for row in rows}
-    if len(synthetic) > 1:
-        raise HTTPException(422, "Compare dummy interviews separately from real interviews")
     return {"job_id": str(job.id), "job_version": job.current_version, "candidates": rows,
+            "synthetic_warning": "This comparison includes fictional dummy interviews alongside real interviews; dummy results are test data." if len(synthetic) > 1 else None,
             "model_warning": "Different model cohorts: scores are not calibrated across models; compare the evidence." if len(models) > 1 else None,
             "note": "Separate component scores and evidence are shown in selection order; no automatic winner or blended score."}

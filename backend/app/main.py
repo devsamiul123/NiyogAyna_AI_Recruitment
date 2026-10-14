@@ -48,6 +48,8 @@ app.include_router(documents_router)
 app.include_router(publishing_router)
 app.include_router(applications_router)
 app.include_router(application_links_router)
+from app.modules.scheduling.router import router as scheduling_router
+app.include_router(scheduling_router)
 app.add_middleware(DocumentBodyLimit)
 
 @app.middleware("http")

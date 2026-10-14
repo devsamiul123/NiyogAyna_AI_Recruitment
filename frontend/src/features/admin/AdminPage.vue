@@ -1,5 +1,5 @@
-﻿<script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+<script setup>
+import { computed, onMounted, ref } from 'vue'
 import AccountForm from '../../components/AccountForm.vue'
 import RequestState from '../../components/RequestState.vue'
 import { useAuth } from '../../composables/useAuth'
@@ -7,10 +7,6 @@ import { listRecords, request } from '../../services/api'
 
 const { user } = useAuth()
 const users = ref([])
-const jobs = ref([])
-const candidates = ref([])
-const jobAssignments = reactive({})
-const candidateAssignments = reactive({})
 const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
@@ -18,17 +14,12 @@ const success = ref('')
 const deleting = ref(null)
 const filter = ref('all')
 const visibleUsers = computed(() => users.value.filter((account) => filter.value === 'all' || account.role === filter.value))
-const interviewers = computed(() => users.value.filter((account) => account.role === 'interviewer'))
-const candidateAccounts = computed(() => users.value.filter((account) => account.role === 'candidate'))
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const records = await Promise.all(['users', 'jobs', 'candidates'].map((resource) => listRecords(`admin/${resource}`)))
-    ;[users.value, jobs.value, candidates.value] = records
-    for (const job of jobs.value) jobAssignments[job.id] = job.owner_id || ''
-    for (const candidate of candidates.value) candidateAssignments[candidate.id] = candidate.user_id || ''
+    users.value = await listRecords('admin/users')
   } catch (exception) {
     error.value = exception.message || 'Could not load accounts'
   } finally {
@@ -60,23 +51,6 @@ async function deleteUser() {
   }
 }
 
-async function assign(resource, id, field, value) {
-  if (busy.value) return
-  busy.value = true
-  error.value = ''
-  success.value = ''
-  try {
-    const suffix = resource === 'jobs' ? 'owner' : 'account'
-    await request(`/admin/${resource}/${id}/${suffix}`, { method: 'PATCH', body: JSON.stringify({ [field]: value || null }) })
-    success.value = 'Account link saved.'
-    await load()
-  } catch (exception) {
-    error.value = exception.message || 'Could not save the account link'
-  } finally {
-    busy.value = false
-  }
-}
-
 onMounted(load)
 </script>
 
@@ -88,34 +62,21 @@ onMounted(load)
     <p>Delete the account for <strong>{{ deleting.full_name }}</strong> ({{ deleting.email }}) and all its linked data? Owned jobs, candidate records, interviews, AI requests, and sessions will be removed. This cannot be undone.</p>
     <div class="actions"><button type="button" class="danger" :disabled="busy" @click="deleteUser">{{ busy ? 'Deleting…' : 'Confirm deletion' }}</button><button type="button" class="secondary" :disabled="busy" @click="deleting = null">Cancel</button></div>
   </section>
-  <div class="workspace-grid">
+  <div class="admin-account-stack">
     <section class="panel"><h2>Create a staff account</h2><AccountForm :roles="['interviewer', 'admin']" :submit-account="createAccount" /></section>
     <section class="panel">
       <h2>All accounts <span class="count">{{ users.length }}</span></h2>
       <div class="account-filter"><label for="account-filter">Role</label><select id="account-filter" v-model="filter"><option value="all">All roles</option><option value="candidate">Candidates</option><option value="interviewer">Interviewers</option><option value="admin">Admins</option></select></div>
       <template v-if="!loading"><p v-if="!visibleUsers.length" class="empty">No accounts for this role.</p>
-        <article v-for="account in visibleUsers" :key="account.id" class="record">
-          <h3>{{ account.full_name }}</h3><p>{{ account.email }}</p><span class="pill">{{ account.role }}</span>
+        <article v-for="account in visibleUsers" :key="account.id" class="admin-account-row">
+          <strong>{{ account.full_name }}</strong><p>{{ account.email }}</p><span class="pill">{{ account.role }}</span>
           <div class="actions"><button type="button" class="danger" :disabled="busy || account.id === user?.id" @click="deleting = account">{{ account.id === user?.id ? 'Current admin account' : 'Delete user' }}</button></div>
         </article>
       </template>
     </section>
   </div>
-  <section class="panel admin-links">
-    <h2>Link records to accounts</h2><p class="muted">Assign records to the correct accounts to control job editing and deletion of related data.</p>
-    <div class="workspace-grid">
-      <section><h2>Job owners</h2><p v-if="!jobs.length" class="empty">No jobs yet.</p>
-        <article v-for="job in jobs" :key="job.id" class="record">
-          <h3>{{ job.title }}</h3><label :for="`job-owner-${job.id}`">Interviewer</label><select :id="`job-owner-${job.id}`" v-model="jobAssignments[job.id]" :disabled="busy"><option value="">Unassigned</option><option v-for="account in interviewers" :key="account.id" :value="account.id">{{ account.full_name }} · {{ account.email }}</option></select>
-          <div class="actions"><button type="button" :disabled="busy" @click="assign('jobs', job.id, 'owner_id', jobAssignments[job.id])">Save owner</button></div>
-        </article>
-      </section>
-      <section><h2>Candidate account links</h2><p v-if="!candidates.length" class="empty">No candidate records yet.</p>
-        <article v-for="candidate in candidates" :key="candidate.id" class="record">
-          <h3>{{ candidate.full_name }}</h3><p>{{ candidate.email }}</p><label :for="`candidate-account-${candidate.id}`">Candidate account</label><select :id="`candidate-account-${candidate.id}`" v-model="candidateAssignments[candidate.id]" :disabled="busy"><option value="">Unassigned</option><option v-for="account in candidateAccounts" :key="account.id" :value="account.id">{{ account.full_name }} · {{ account.email }}</option></select>
-          <div class="actions"><button type="button" :disabled="busy" @click="assign('candidates', candidate.id, 'user_id', candidateAssignments[candidate.id])">Save account link</button></div>
-        </article>
-      </section>
-    </div>
-  </section>
 </template>
+
+<style scoped>
+.admin-account-stack { display: grid; gap: 16px; }.admin-account-stack .panel { margin: 0; }.admin-account-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(160px, 2fr) 100px 170px; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #e2e8f0; }.admin-account-row p { margin: 0; overflow-wrap: anywhere; }.admin-account-row .actions { margin: 0; justify-content: flex-end; }.admin-account-row button { padding: 6px 10px; }@media (max-width: 720px) { .admin-account-row { grid-template-columns: 1fr 1fr; } }
+</style>

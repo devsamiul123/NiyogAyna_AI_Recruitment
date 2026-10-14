@@ -39,12 +39,14 @@ const renderer = createRenderer({
 const nodes = root => [root, ...root.children.flatMap(nodes)]
 const text = root => [root.text || '', ...root.children.map(text)].join(' ')
 async function settle() { for (let index = 0; index < 10; index++) { await Promise.resolve(); await nextTick() } }
-function mount(api) {
+function mount(api, reviewApi) {
   const calls = []
   const oldFetch = globalThis.fetch
   globalThis.fetch = async (path, options) => {
     calls.push({ path, options })
-    const data = await api(path, options)
+    const data = path.includes('/reviews/') && reviewApi ? await reviewApi(path, options) : path.includes('/batches/history') ? [] : path.includes('/reviews/') ? {
+      entries: [{ id: 'round', name: 'Candidate', scheduled_at: '2026-10-14T10:00:00Z', status: 'attention', selectable: false, message: 'Complete current question and answer analysis' }], total: 1, counts: { attention: 1 },
+    } : await api(path, options)
     return { ok: true, json: async () => data }
   }
   const root = { children: [] }
@@ -63,11 +65,11 @@ test('assessment UI requires a completed round and current prerequisites without
     const selects = () => nodes(view.root).filter(node => node.type === 'select')
     selects()[0].props['onUpdate:modelValue']('job')
     await settle()
-    selects()[1].props['onUpdate:modelValue']('round')
+    nodes(view.root).find(node => node.type === 'button' && text(node).trim() === 'View').props.onClick()
     await settle()
     assert.match(text(view.root), /Complete current question and answer analysis/)
     const save = nodes(view.root).find(node => node.type === 'button' && text(node).includes('Save assessment'))
-    assert.equal(save.props.disabled, true)
+    assert.equal(save, undefined)
     assert.ok(view.calls.every(call => !call.options.method))
     selects()[0].props['onUpdate:modelValue']('')
     await settle()
@@ -85,10 +87,60 @@ test('candidate comparison choices allow at most one saved round per candidate',
     await settle()
     nodes(view.root).find(node => node.type === 'select').props['onUpdate:modelValue']('job')
     await settle()
-    const choices = () => nodes(view.root).filter(node => node.type === 'input' && node.props.type === 'checkbox')
+    const choices = () => nodes(view.root).filter(node => node.type === 'input' && node.props.type === 'checkbox' && !node.props['aria-label'])
     choices()[0].props['onUpdate:modelValue'](['one'])
     await settle()
     assert.equal(choices()[1].props.disabled, true)
     assert.equal(choices()[2].props.disabled, false)
+  } finally { view.close() }
+})
+
+test('compare all sends more than four mixed candidate rounds in JSON with no automatic request on load', async () => {
+  const entries = Array.from({ length: 6 }, (_, index) => ({ interview_id: 'round-' + index, candidate_id: 'candidate-' + index, name: 'Candidate ' + index, scheduled_at: '2030-01-01T10:00:00Z', assessment_id: 'saved-' + index, synthetic: index % 2 === 0 }))
+  const view = mount(path => path.includes('/jobs?') ? [{ id: 'job', title: 'Role' }] : path.endsWith('/compare') ? { candidates: [], note: 'Test comparison', synthetic_warning: 'Mixed fictional and real interviews' } : entries)
+  try {
+    await settle()
+    nodes(view.root).find(node => node.type === 'select').props['onUpdate:modelValue']('job')
+    await settle()
+    assert.equal(view.calls.filter(call => call.path.endsWith('/compare')).length, 0)
+    await nodes(view.root).find(node => node.type === 'button' && text(node).includes('Compare all candidates (6)')).props.onClick()
+    await settle()
+    const sent = view.calls.find(call => call.path.endsWith('/compare'))
+    assert.equal(sent.options.method, 'POST')
+    assert.deepEqual(JSON.parse(sent.options.body), { interview_ids: entries.map(row => row.interview_id) })
+    assert.match(text(view.root), /Mixed fictional and real interviews/)
+  } finally { view.close() }
+})
+
+test('bulk assessment UI defaults to not analyzed and queues only explicit eligible selections', async () => {
+  let queued = false
+  const view = mount(path => path.includes('/jobs?') ? [{ id: 'job', title: 'Role' }] : [], (path, options) => {
+    if (options.method === 'POST') { queued = true; return { id: 'batch' } }
+    if (path.includes('/batches/history')) return []
+    const all = path.includes('status=all')
+    const entries = queued ? [] : [{ id: 'ready', name: 'Ready candidate', scheduled_at: '2030-01-01T10:00:00Z', status: 'not_analyzed', selectable: true, message: 'Ready' }]
+    if (all) entries.push({ id: 'saved', name: 'Already analyzed', scheduled_at: '2030-01-01T09:00:00Z', status: 'analyzed', selectable: false, message: 'Saved' })
+    return { entries, total: entries.length, counts: { not_analyzed: queued ? 0 : 1, analyzed: queued ? 2 : 1 } }
+  })
+  try {
+    await settle()
+    nodes(view.root).find(node => node.type === 'select').props['onUpdate:modelValue']('job')
+    await settle()
+    assert.ok(view.calls.some(call => call.path.includes('status=not_analyzed')))
+    assert.ok(view.calls.every(call => !call.options.method))
+    const filter = nodes(view.root).find(node => node.type === 'select' && node.options.some(option => option._value === 'all'))
+    filter.props['onUpdate:modelValue']('all')
+    await settle()
+    const choices = nodes(view.root).filter(node => node.type === 'input' && node.props.type === 'checkbox')
+    assert.equal(choices.length, 1)
+    assert.equal(choices[0].props['aria-label'], 'Select Ready candidate')
+    choices[0].props['onUpdate:modelValue'](['ready'])
+    await settle()
+    await nodes(view.root).find(node => node.type === 'button' && text(node).includes('Process selected (1)')).props.onClick()
+    await settle()
+    const actions = view.calls.filter(call => call.options.method === 'POST')
+    assert.equal(actions.length, 1)
+    assert.deepEqual(JSON.parse(actions[0].options.body), { interview_ids: ['ready'], settings: null })
+    assert.equal(nodes(view.root).filter(node => node.type === 'input' && node.props.type === 'checkbox').length, 0)
   } finally { view.close() }
 })

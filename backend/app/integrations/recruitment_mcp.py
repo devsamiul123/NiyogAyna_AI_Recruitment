@@ -140,6 +140,7 @@ def create_server(gateway=None):
     async def compare_candidates(job_id: UUID, interview_ids: Annotated[list[UUID], Field(min_length=2, max_length=4)]) -> dict[str, Any]:
         data = await gateway.get(f"/assessments/jobs/{job_id}/compare", [("interview_ids", str(value)) for value in interview_ids])
         return bounded({"job_id": data["job_id"], "job_version": data["job_version"], "model_warning": data["model_warning"],
+                        "synthetic_warning": data.get("synthetic_warning"),
                         "note": data["note"], "candidates": [evidence_projection(row) for row in data["candidates"]]})
 
     return server

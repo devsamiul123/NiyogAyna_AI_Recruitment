@@ -22,8 +22,18 @@ class SaveAssessment(BaseModel):
 
 @router.get("/jobs/{job_id}/compare")
 def compare(job_id: UUID, user: CurrentUser, db: Database,
-            interview_ids: list[UUID] = Query(min_length=2, max_length=4)):
+            interview_ids: list[UUID] = Query(min_length=2)):
     return compare_assessments(db, owned_read_job(db, job_id, user), interview_ids)
+
+
+class CompareAssessments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    interview_ids: list[UUID] = Field(min_length=2)
+
+
+@router.post("/jobs/{job_id}/compare")
+def compare_selected(job_id: UUID, payload: CompareAssessments, user: CurrentUser, db: Database):
+    return compare_assessments(db, owned_read_job(db, job_id, user), payload.interview_ids)
 
 
 @router.get("/interviews/{interview_id}/report", response_class=HTMLResponse)
