@@ -169,6 +169,7 @@ Recreate `backend worker` using the command above. The server sends consented au
 | **Candidates** | Browse compact account-linked rows and application, eligibility and interview counts. Choose a job to show its current CV score. Candidates enter through applications or dummy generation. |
 | **Interviews** | Select a job, choose candidates, preview appointments and schedule one or up to 50 sessions. Email and delivery history are in this workspace. Further rounds for the same job/candidate use different appointment times. |
 | **Interview analysis** | Select job then candidate/completed interview, choose a text model and explicitly run evidence-linked analysis. |
+| **Assessment & reports** | Combine current CV/Q&A results into saved per-round assessments, compare 2-4 candidates from one job and open/download printable evidence-linked HTML reports. |
 | **Admin** | Manage accounts/links, upload company documents and view/download existing LangGraph diagrams. |
 
 CV uploads accept PDF/DOCX up to **10 MB each**, or **50 files / 100 MB** per bulk upload. Extraction includes native text and Tesseract English/Bengali OCR for image-based CVs. Company documents also accept PDF/DOCX up to 10 MB, but their extraction does not include OCR; retrieval uses local keyword matching with source references.
@@ -234,6 +235,10 @@ Set the model, time limit and attempts, then start an analysis explicitly. It co
 Inside a job's **Applied Jobs** collection, choose **Generate dummy applications**. Generate fictional PDF/DOCX files and optional candidate accounts/applications; credentials appear once, and only password hashes are stored. The form resets its count after submission. After matching and scoring eligible account-linked dummy CVs, open **Scoring & ranking -> Test tools** to generate labelled template interview transcripts. These are marked dummy interviews, do not send mail or capture audio/call an LLM, and repeated requests reuse them.
 
 ## Start, stop and update
+
+Assessments require the interview's linked CV to have current semantic matching and scoring, plus current Q&A analysis. Optional claim checks, interview scoring and quality are included only when current. Component scores stay separate, missing evidence remains explicit, and source changes mark saved assessments outdated. Update them before comparison or export; browser Print/Save as PDF is the supported printing path.
+
+For compatible AI clients, an optional **read-only local MCP server** exposes saved evidence, rankings and comparisons through the existing interviewer-authorized APIs. It uses a separately authenticated, expiring session in a private Docker volume; tools cannot send mail, change records or run SQL. See [MCP setup and client configuration](docs/development.md#read-only-recruitment-mcp). Do not store session tokens in client JSON or Git.
 
 | Action | Command from the project directory |
 | --- | --- |

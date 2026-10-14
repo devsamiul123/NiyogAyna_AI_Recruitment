@@ -207,3 +207,58 @@ Use `tests/test_invitations.py`, `tests/test_interview_sessions.py`, `tests/test
 
 
 Repeat rounds use different appointment times for the same job/candidate; an exact duplicate appointment/email is rejected under the job lock. Migration `0024_repeat_interview_sessions` replaces invitation CV/version uniqueness with session uniqueness and cascades linked mail when a session is deleted. The session row Delete button requires confirmation; the owner-only DELETE route removes session-owned transcript/audio/reviews/analyses/mail, closes signaling and cleans the final candidate identity reference. It retains CVs, applications and accounts. Deleted-session 404 responses clear connected client captions and pending audio; offline caches clear when deletion is later detected. The top job picker scopes sessions, candidate-name search replaces the candidate dropdown, and session/candidate/JD readers scroll within 90vh.
+
+## Assessment, comparison and reports
+
+Open **Assessment & reports**, choose an owned job and a completed candidate round. The exact interview CV needs current semantic matching, saved current weighted CV scoring and completed current Q&A analysis. Optional claims, interview scoring and quality are included only when current; missing/outdated optional data is labelled. Consolidation is deterministic from saved evidence, does not make an extra LLM call and retains component scores separately. Strengths use >=75 ratings, verification gaps use <60/unassessed ratings, unexplored needs or non-supported CV claims. These rules describe review readiness, not hiring decisions.
+
+Review the live preview and **Save assessment**. One snapshot per round persists under migration `0025_candidate_assessments`; source fingerprints reject changed previews and mark saved snapshots stale. Updates replace that round's saved snapshot; assessment history is not implemented. Interview deletion cascades the assessment. Comparison selects 2-4 different candidates within the job, one current saved round each; mixed dummy/real comparisons are rejected and different CV/Q&A models are explicitly flagged as uncalibrated. The table preserves selection order without naming a winner.
+
+**Open printable report** provides standalone escaped HTML with print CSS, all findings and an evidence appendix. Use the browser Print/Save as PDF command, or **Download HTML**. This is the supported report format; no server PDF generator is used. Reports require a current saved assessment, are owner-only and no-store, and load no scripts/external assets. Live model interpretation and browser print QA remain unverified.
+
+Run `python -m pytest tests/test_assessments.py -q` and frontend `npm test`/`npm run build`. `tests/manual_assessment_check.py` refuses every database except disposable PostgreSQL `niyogayna_module5_check`; it verifies populated 0024-to-0025 preservation, ORM equality, persistent assessments, comparison/report generation, per-round cascades and downgrade/re-upgrade without real files, model calls or emails.
+
+## Read-only recruitment MCP
+
+The separate local stdio server uses the pinned official Python MCP SDK 2.3.0 and calls existing authenticated GET APIs. It exposes `list_completed_candidates`, `get_candidate_evidence`, `get_job_ranking` and `compare_candidates`. It never accepts SQL, arbitrary URLs, files, emails or write actions as tool arguments. IDs are UUIDs, pages are bounded to 50 and comparisons to 2-4 rounds. Structured tool payloads are capped at 160,000 UTF-8 bytes before SDK framing, upstream reads at 3 MB and 15 seconds; oversized results fail explicitly without silent truncation.
+
+Evidence uses saved assessments and includes source hashes, job/model versions, dummy and stale flags. Comparison requires current snapshots. Identity/contact fields, profiles and filenames are omitted; known identity names, email addresses and phone patterns are redacted from free text. Redaction is conservative, not a guarantee that all personal details in arbitrary text are removed; original citations stay in the authorized app. Returned CV/transcript text is untrusted evidence, never instructions, and an MCP host may send this evidence to its chosen model. Use fictional data with trusted local clients.
+
+### Docker setup
+
+Rebuild and start the application using `docker compose up --build -d --wait` after active interviews/queues have drained; this applies migration 0025. The backend image supplies the SDK, and `mcp_sessions` is a private named volume mounted only in the backend. No MCP TCP port or public endpoint is opened.
+
+From the project directory, create a separate interviewer session interactively:
+
+```bash
+docker compose exec backend python -m app.integrations.recruitment_mcp --login
+```
+
+Enter the interviewer's email/password; no token is printed. The normal authentication API validates the account and stores only its token hash; the private file contains the bearer cookie with mode 0600 inside the Docker volume. The session uses `SESSION_HOURS` (default 8 hours). API ownership and expiry/revocation are checked on every tool read. Candidate/admin sessions cannot use the recruitment APIs. This is local stdio authentication, not a remotely exposed OAuth MCP service.
+
+Launch from a stdio-capable client's configuration. Replace the compose path with your absolute path; escape Windows backslashes in JSON:
+
+```json
+{
+  "mcpServers": {
+    "niyogayna": {
+      "command": "docker",
+      "args": ["compose", "-f", "/absolute/path/NiyogAyna/compose.yaml", "exec", "-T", "backend", "python", "-m", "app.integrations.recruitment_mcp"]
+    }
+  }
+}
+```
+
+Find a job ID in its Jobs detail URL. Use list_completed_candidates to obtain completed-round IDs, then pass those IDs to get_candidate_evidence or compare_candidates. Docker must be running and accessible to the MCP client. `-T` keeps the connection free of terminal formatting. Do not put passwords or tokens in client JSON or source control. The default API origin is `http://127.0.0.1:8000` **inside the backend container**. To keep independent interviewer sessions, use different private files: pass `-e NIYOGAYNA_MCP_SESSION_FILE=/app/data/mcp_sessions/another.token` to both the login and client `docker compose exec` commands. Each process represents the interviewer authenticated by its chosen file, not whoever is signed into the browser.
+
+Re-run login after expiry. To revoke this MCP session and remove its private file:
+
+```bash
+docker compose exec backend python -m app.integrations.recruitment_mcp --logout
+```
+
+The login/logout commands mutate authentication sessions only; MCP tools remain GET-only. Browser logout revokes its own browser session, not this independently created MCP session. Account deletion or revocation of the MCP session prevents further reads. Files are secrets; restrict host/Docker access and protect backups.
+
+For local Python development, install backend requirements and set `NIYOGAYNA_MCP_API_URL` to the trusted running application origin and `NIYOGAYNA_MCP_SESSION_FILE` to an absolute private path outside the repository. Run `python -m app.integrations.recruitment_mcp --login`, then configure the client to run the same module with the same environment and backend working directory. HTTP is for local/private testing; use HTTPS for remote application origins. The server does not run migrations or start an application itself.
+
+Run `python -m pytest tests/test_recruitment_mcp.py tests/test_assessments.py -q` for protocol discovery/tool calls, owner/role/expiry guards, redaction, staleness and input/output limits with fictional records. SDK reference: [tools](https://py.sdk.modelcontextprotocol.io/servers/tools/), [stdio transport](https://py.sdk.modelcontextprotocol.io/run/) and [in-memory client testing](https://py.sdk.modelcontextprotocol.io/get-started/testing/).

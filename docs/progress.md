@@ -344,7 +344,7 @@ Migration 0024 and container refresh were applied after confirming no pending qu
 | --- | --- | --- |
 | 5.1.1 | Implemented; isolated checks passed | Exact linked CV/current semantic matching/weighted score combined with current Q&A; optional current findings only, separate component scores and explicit readiness/gaps. |
 | 5.1.2 | Implemented; automated checks passed; browser visual QA pending | Job/completed-round selectors, strengths/gaps, full findings, profile/source metadata and inline citations. Deterministic readiness supports human review without another LLM call. |
-| 5.1.3 | Implemented; isolated checks passed | Fingerprinted persisted snapshot per round; stale detection, optimistic save, owner/candidate privacy and interview cascade. Migration 0025 is not yet applied to the application database. |
+| 5.1.3 | Implemented; isolated checks passed | Fingerprinted persisted snapshot per round; stale detection, optimistic save, owner/candidate privacy and interview cascade. Migration 0025 is now deployed; final PostgreSQL/runtime checks are recorded below. |
 
 Seven fictional-data backend checks passed in the existing Python 3.12 image with the current source mounted and isolated SQLite migrations. All 121 frontend tests passed. Local build initially lacked the existing locked Mermaid dependency; npm ci restored dependencies. Production build result is recorded after completion below. No real candidate data, LLM calls or application database changes were used. Fresh PostgreSQL verification and live UI/assessment quality remain pending.
 
@@ -367,3 +367,22 @@ All nine assessment/comparison backend checks passed in isolated SQLite with fic
 | 5.3.2 | Implemented; export/compiler checks passed; print visual QA pending | Inline report/HTML download and print stylesheet; browser Print/Save as PDF. Stale/unsaved records reject export; HTML is escaped with no scripts/external assets. |
 
 All 11 assessment/comparison/report checks passed with fictional isolated SQLite records; all 122 frontend tests and production build passed. Report checks verify escaping, evidence anchors/full turns, CSP/no-store, attachment mode, candidate rejection, read-only preservation and stale/unsaved blocking. No actual candidate report was exported. Browser print layout remains unverified; the app database remains unchanged.
+
+## Module 5 read-only MCP and final verification (2026-10-14)
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 5.4.1 | Implemented; protocol/auth checks passed | Four typed read-only tools, UUID/page/comparison schemas, normal authenticated interviewer sessions and existing owner-scoped GET APIs. |
+| 5.4.2 | Implemented; isolated evidence/privacy checks passed | Saved candidate assessments, CV/transcript citations and optional full turns; identity/contact/profile fields omitted and free-text identity/email/phone redacted conservatively. |
+| 5.4.3 | Implemented; ranking/comparison checks passed | Existing current-job ranking cohorts and same-job comparison services; versions, models, dummy and stale metadata retained. |
+| 5.4.4 | Implemented; bounds/privacy checks passed | Pages max 50, comparisons 2-4, 15-second reads, 3 MB upstream responses, 160,000-byte structured payload cap; safe fixed errors and private session-file validation. |
+| 5.4.5 | Implemented; real stdio connection passed | SDK/dependencies pinned; Docker/private volume/login/logout and compatible client JSON documented. No MCP HTTP listener or write/unrestricted SQL tools. |
+| 5.4.6 | Implemented; isolated protocol/security checks passed | Actual SDK discovery/calls and subprocess stdio, owner/role/expiry guards, rotation/revocation, private output, stale snapshots and oversized-input/output rejection. |
+
+Final checks: the combined assessment/MCP/post-interview/account run passed 49 of 53 checks; four SDK registration/structured-result cases exposed unsupported bare-dict output annotations. Typed dict[str, Any] schemas with explicit structured output corrected them. All eight MCP tests then passed, including two additional login/expiry cases: 55 distinct checks verified across those runs. The earlier 44-case run's three structured-output failures are superseded by this correction. The rendered Vue test harness initially lacked DOM event/sibling support; it was corrected and all 124 frontend tests passed. Final backend/frontend production images and pip check passed; existing Mermaid/Human bundle warnings remain. Initial image download spent about nine minutes fetching an uncached 40 MB speech dependency; cached final rebuilds completed normally.
+
+Disposable PostgreSQL niyogayna_module5_check verified populated 0024-to-0025 preservation, ORM equality, assessment persistence, comparison/report output and per-round cascade isolation, then downgrade/re-upgrade while retaining a legacy session. Its container/storage was removed. Report escaping, CSP/no-store, evidence appendix, private/stale guards and unchanged saved sources passed. No real candidate records or external model/email/media requests were used for these checks.
+
+Runtime: services were stopped before deployment. Aggregate checks confirmed empty queues and only the same previously user-confirmed stale in-progress session from 12-Oct. Migration 0025 and updated services are loaded. Before/after counts remain 19 users, 3 jobs, 20 candidates, 24 interviews, 30 CVs and 3 invitations; candidate_assessments remains empty. Nineteen existing-owner GET checks passed inside a read-only transaction using a process-only authentication override; no account/session/assessment was created. Four installed MCP schemas were verified, readiness/frontend returned 200 and API/database/frontend are healthy with the worker running. The stale interview itself was not changed. Browser visual/print QA, external MCP host UI and real-model assessment quality remain unverified; MCP authentication must be configured by the operator using its documented login command.
+
+Redmine creation JSON for Module 5, four features and thirteen tasks was generated in docs/redmine.textile using parent 645544 and 14-Oct-2026. The user explicitly deferred submission JSON until issues/IDs exist.
