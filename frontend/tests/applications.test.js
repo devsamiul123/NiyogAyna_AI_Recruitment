@@ -209,6 +209,75 @@ test('publishing detects the browser address and saves form and origin only on e
   } finally { ui.stop(); globalThis.window = previousWindow }
 })
 
+test('post body reflects draft links immediately and requires saving before publication', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push({ path, options })
+    if (path.includes('posting-preview')) return response({ text: 'Saved body', configured: true, application_url: 'https://internal.test/apply', default_origin: 'https://internal.test' })
+    if (path.includes('/postings') || path.includes('/applications?')) return response([])
+    return response({ id, title: 'Developer', description: 'Full job description', approved_version: 2, current_version: 2, intake_status: 'open' })
+  })
+  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
+  try {
+    await dispatch(ui.find(node => node.props.id === 'google-form-url'), 'input', 'https://forms.gle/newForm')
+    await dispatch(ui.find(node => node.props.id === 'application-origin'), 'input', 'http://192.168.4.10:8080')
+    const body = ui.find(node => node.props.id === 'posting-text').value
+    assert.ok(body.includes('Full job description'))
+    assert.ok(body.includes('http://192.168.4.10:8080/apply?job=' + id))
+    assert.ok(body.includes('Google Form: https://forms.gle/newForm'))
+    assert.equal(calls.some(call => call.options.method === 'PUT'), false)
+    assert.ok(ui.find(node => node.type === 'button' && content(node) === 'Publish to Blogger').props.disabled)
+    await dispatch(ui.find(node => node.props.id === 'google-form-url'), 'input', '')
+    assert.equal(ui.find(node => node.props.id === 'posting-text').value.includes('newForm'), false)
+  } finally { ui.stop() }
+})
+
+test('form edit link detects upload questions and saves the selected question without displaying its path', async t => {
+  const calls = []
+  const edit = 'https://docs.google.com/forms/d/editable/edit'
+  const responder = 'https://docs.google.com/forms/d/e/public/viewform'
+  let linked = false
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push({ path, options })
+    if (path.includes('google-form/discover')) return response({ responder_url: responder, questions: [
+      { question_id: 'cv', title: 'Upload CV', available: true, folder_id: 'private-cv-folder' },
+      { question_id: 'cover', title: 'Cover letter', available: true, folder_id: 'private-cover-folder' }
+    ] })
+    if (path.includes('application-links')) { linked = true; return response({ google_form_url: responder }) }
+    if (path.includes('posting-preview')) return response({ text: 'Full JD', configured: true, application_url: 'https://internal.test/apply', google_form_url: linked ? responder : null, form_connected: linked })
+    if (path.includes('/postings') || path.includes('/applications?')) return response([])
+    return response({ id, title: 'Developer', description: 'Full JD', current_version: 2, approved_version: 2, intake_status: 'open' })
+  })
+  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
+  try {
+    await dispatch(ui.find(node => node.props.id === 'google-form-url'), 'input', edit)
+    await new Promise(resolve => setTimeout(resolve, 550))
+    await flush()
+    await dispatch(ui.find(node => node.props.id === 'cv-upload-question'), 'change', 'cv')
+    assert.ok(ui.find(node => node.props.id === 'posting-text').value.includes(responder))
+    assert.equal(content(ui.root).includes('private-cv-folder'), false)
+    await dispatch(ui.find(node => node.type === 'form'), 'submit')
+    const saved = calls.find(call => call.options.method === 'PUT')
+    assert.equal(JSON.parse(saved.options.body).cv_upload_question_id, 'cv')
+    assert.equal(ui.find(node => node.props.id === 'google-form-url').value, responder)
+  } finally { ui.stop() }
+})
+
+test('connected Drive collection hides its path and imports through the saved server connection', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push({ path, options })
+    return response({ configured: true, folder_id: 'private-folder', form: { title: 'Applications' }, status: options.method === 'POST' ? 'queued' : 'idle' })
+  })
+  const ui = await mount(DriveImport, '/jobs', { jobId: id })
+  try {
+    assert.equal(ui.find(node => node.props.id === 'drive-folder-' + id), undefined)
+    assert.equal(content(ui.root).includes('private-folder'), false)
+    await dispatch(ui.find(node => node.type === 'form'), 'submit')
+    assert.deepEqual(JSON.parse(calls[1].options.body), {})
+  } finally { ui.stop() }
+})
+
 test('registration keeps a safe job return path in sign-in navigation', async t => {
   t.mock.method(globalThis, 'fetch', async () => response({ role: 'candidate' }, 201))
   const next = '/candidate/jobs?job=' + id

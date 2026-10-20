@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { request } from '../../services/api'
+import { isFormEditLink, postingText } from './preview.js'
 const route = useRoute()
 const job = ref(null)
 const platform = ref('blogger')
@@ -15,6 +16,20 @@ const notice = ref('')
 const googleForm = ref('')
 const applicationOrigin = ref('')
 const linksLoaded = ref(false)
+const detectedForm = ref(null)
+const uploadQuestion = ref('')
+const formLoading = ref(false)
+const formError = ref('')
+const linksDirty = computed(() => preview.value && (googleForm.value.trim() !== (preview.value.google_form_url || '') || applicationOrigin.value.trim().replace(/\/$/, '') !== (preview.value.application_base_url || '')))
+const draftPreview = computed(() => {
+  if (!preview.value || !job.value) return null
+  const origin = applicationOrigin.value.trim().replace(/\/+$/, '') || preview.value.default_origin || preview.value.effective_origin
+  const applicationUrl = origin ? origin + '/apply?job=' + job.value.id : preview.value.application_url
+  const formUrl = isFormEditLink(googleForm.value) ? detectedForm.value?.responder_url || '' : googleForm.value.trim()
+  if (!linksDirty.value) return { ...preview.value, tooLong: false }
+  const output = postingText(job.value, platform.value, applicationUrl, formUrl)
+  return { ...preview.value, ...output, application_url: applicationUrl, google_form_url: formUrl, character_count: Array.from(output.text).length }
+})
 const approved = computed(() => job.value?.approved_version != null && job.value.approved_version === job.value.current_version)
 const publishedPost = computed(() => postings.value.find(post => post.platform === platform.value && post.version === job.value?.current_version && post.status === 'succeeded'))
 const publishBlockers = computed(() => {
@@ -22,6 +37,8 @@ const publishBlockers = computed(() => {
   if (!approved.value) reasons.push(job.value?.score_weights ? 'Approve the latest saved JD in Score weights.' : 'Save score weights and approve the latest saved JD in Score weights.')
   if (job.value?.intake_status !== 'open') reasons.push('Click Open applications after approval.')
   if (preview.value && !preview.value.configured) reasons.push('Configure ' + (platform.value === 'blogger' ? 'Blogger' : 'Bluesky') + ' credentials and recreate the backend and worker services.')
+  if (linksDirty.value) reasons.push('Save application links before publishing this preview.')
+  if (draftPreview.value?.tooLong) reasons.push('Use shorter links to fit the Bluesky character limit.')
   return reasons
 })
 const publishDisabled = computed(() => busy.value || publishBlockers.value.length > 0)
@@ -30,6 +47,8 @@ let stopped = false
 let previewRequest = 0
 let refreshRequest = 0
 let timer
+let formTimer
+let formRequest = 0
 const prefix = '/jobs/' + route.params.jobId
 
 async function loadPreview() {
@@ -79,7 +98,7 @@ async function action(path, body, method = 'POST') {
 }
 async function copy() {
   try {
-    await navigator.clipboard.writeText(preview.value.text)
+    await navigator.clipboard.writeText(draftPreview.value.text)
     notice.value = 'Post copied. Copying does not publish it or change posting status.'
   } catch { notice.value = 'Select and copy the post text below.' }
 }
@@ -91,21 +110,52 @@ async function saveLinks() {
   busy.value = true
   error.value = notice.value = ''
   try {
-    await request(prefix + '/application-links', { method: 'PUT', body: JSON.stringify({
-      base_version: job.value.current_version, google_form_url: googleForm.value, application_base_url: applicationOrigin.value
+    const saved = await request(prefix + '/application-links', { method: 'PUT', body: JSON.stringify({
+      base_version: job.value.current_version, google_form_url: googleForm.value, application_base_url: applicationOrigin.value,
+      ...(uploadQuestion.value ? { cv_upload_question_id: uploadQuestion.value } : {})
     }) })
+    if (stopped) return
+    googleForm.value = saved.google_form_url || ''
+    applicationOrigin.value = saved.application_base_url || ''
     await loadPreview()
     if (!stopped) notice.value = 'Application links saved for future posts. Existing published posts keep their original links.'
   } catch (exception) {
     if (!stopped) error.value = exception.message
   } finally { busy.value = false }
 }
+async function detectForm(value, sequence) {
+  formLoading.value = true
+  try {
+    const saved = await request(prefix + '/google-form/discover', { method: 'POST', body: JSON.stringify({
+      base_version: job.value.current_version, form_url: value
+    }) })
+    if (stopped || sequence !== formRequest) return
+    detectedForm.value = saved
+    const available = saved.questions.filter(question => question.available)
+    if (saved.questions.length === 1 && available.length === 1) uploadQuestion.value = available[0].question_id
+  } catch (exception) {
+    if (!stopped && sequence === formRequest) formError.value = exception.message
+  } finally {
+    if (!stopped && sequence === formRequest) formLoading.value = false
+  }
+}
+watch(googleForm, value => {
+  clearTimeout(formTimer)
+  const sequence = ++formRequest
+  detectedForm.value = null
+  uploadQuestion.value = formError.value = ''
+  formLoading.value = false
+  if (isFormEditLink(value) && job.value) {
+    formLoading.value = true
+    formTimer = setTimeout(() => detectForm(value, sequence), 500)
+  }
+})
 watch(platform, loadPreview)
 onMounted(async () => {
   await refresh()
   if (!stopped) timer = setInterval(refresh, 3000)
 })
-onUnmounted(() => { stopped = true; previewRequest++; refreshRequest++; clearInterval(timer) })
+onUnmounted(() => { stopped = true; previewRequest++; refreshRequest++; formRequest++; clearInterval(timer); clearTimeout(formTimer) })
 </script>
 
 <template>
@@ -126,27 +176,35 @@ onUnmounted(() => { stopped = true; previewRequest++; refreshRequest++; clearInt
       <form @submit.prevent="saveLinks">
         <label for="google-form-url">Google Form link (optional)</label>
         <input id="google-form-url" v-model="googleForm" type="url" maxlength="500" placeholder="https://forms.gle/…" :disabled="busy" />
-        <p class="muted field-help">Added alongside the system application link. To import uploaded CVs, connect the form?s upload folder in Applied Jobs.</p>
+        <p class="muted field-help">Paste the form’s edit link to detect its CV uploads automatically. Saving uses the candidate-facing link in the post. Short responder links can be saved without automatic detection.</p>
+        <p v-if="formLoading" class="muted field-help" role="status">Detecting CV upload fields…</p>
+        <p v-if="formError" class="notice error" role="alert">{{ formError }}</p>
+        <template v-if="detectedForm && detectedForm.questions.length > 1">
+          <label for="cv-upload-question">CV upload question</label>
+          <select id="cv-upload-question" v-model="uploadQuestion" :disabled="busy"><option value="">Choose the CV upload question</option><option v-for="question in detectedForm.questions" :key="question.question_id" :value="question.question_id" :disabled="!question.available">{{ question.title }}{{ question.available ? '' : ' — unavailable' }}</option></select>
+        </template>
+        <p v-if="detectedForm && uploadQuestion" class="muted field-help" role="status">CV upload field detected. Save application links to connect it.</p>
+        <p v-else-if="preview?.form_connected && !linksDirty" class="muted field-help">Google Form CV collection is connected.</p>
         <label for="application-origin">Application address</label>
         <input id="application-origin" v-model="applicationOrigin" type="url" maxlength="200" :placeholder="preview?.effective_origin || 'http://192.168.1.10:8080'" :disabled="busy" />
         <p class="muted field-help">Leave blank to use APPLICATION_BASE_URL. Detect the address from this browser or enter the address candidates can reach. Detect again after moving PCs or changing networks.</p>
-        <div class="actions"><button type="button" class="secondary" :disabled="busy" @click="detectAddress">Detect current address</button><button :disabled="busy || !linksLoaded">Save application links</button></div>
+        <div class="actions"><button type="button" class="secondary" :disabled="busy" @click="detectAddress">Detect current address</button><button :disabled="busy || !linksLoaded || formLoading || (isFormEditLink(googleForm) && !uploadQuestion)">Save application links</button></div>
       </form>
       <h2 class="section-heading">Prepare your post</h2>
       <label for="posting-platform">Platform</label>
       <select id="posting-platform" v-model="platform" :disabled="busy"><option value="blogger">Blogger · Full job description</option><option value="bluesky">Bluesky · Title and application link</option></select>
-      <template v-if="preview">
+      <template v-if="draftPreview">
         <p class="muted field-help">{{ platform === 'blogger' ? 'The complete description is published with the application link at the end.' : 'Title and application link only, within 300 characters.' }}</p>
-        <label for="posting-text">Post preview</label><textarea id="posting-text" :value="preview.text" readonly rows="14" class="posting-preview"></textarea>
-        <p v-if="preview.character_limit" class="muted field-help">{{ preview.character_count }}/{{ preview.character_limit }} characters</p>
-        <p class="muted field-help">Application link: <a :href="preview.application_url" target="_blank" rel="noopener noreferrer">{{ preview.application_url }}</a></p>
-        <p v-if="preview.google_form_url" class="muted field-help">Google Form: <a :href="preview.google_form_url" target="_blank" rel="noopener noreferrer">{{ preview.google_form_url }}</a></p>
+        <label for="posting-text">Post preview</label><textarea id="posting-text" :value="draftPreview.text" readonly rows="14" class="posting-preview"></textarea>
+        <p v-if="draftPreview.character_limit" class="muted field-help">{{ draftPreview.character_count }}/{{ draftPreview.character_limit }} characters</p>
+        <p class="muted field-help">Application link: <a :href="draftPreview.application_url" target="_blank" rel="noopener noreferrer">{{ draftPreview.application_url }}</a></p>
+        <p v-if="draftPreview.google_form_url" class="muted field-help">Google Form: <a :href="draftPreview.google_form_url" target="_blank" rel="noopener noreferrer">{{ draftPreview.google_form_url }}</a></p>
         <p v-if="!preview.configured" class="notice">Server credentials for this platform are not configured. You can copy the post for manual publication.</p>
         <p id="publishing-requirements" :class="publishBlockers.length ? 'notice' : 'muted field-help'" role="status" aria-live="polite">{{ publishingHelp }}</p>
         <div class="actions">
           <template v-if="publishedPost"><span class="pill" role="status">Published · Version {{ publishedPost.version }}</span><a v-if="publishedPost.post_url" :href="publishedPost.post_url" class="button secondary" target="_blank" rel="noopener noreferrer">View published post ↗</a></template>
           <button v-else :disabled="publishDisabled" :title="publishingHelp" aria-describedby="publishing-requirements" @click="action('/publish', { platform, base_version: job.current_version })">{{ busy ? 'Working…' : 'Publish to ' + (platform === 'blogger' ? 'Blogger' : 'Bluesky') }}</button>
-          <button class="secondary" :disabled="!approved" @click="copy">Copy post</button>
+          <button class="secondary" :disabled="!approved || formLoading || draftPreview.tooLong || (isFormEditLink(googleForm) && !uploadQuestion)" @click="copy">Copy post</button>
         </div>
       </template>
     </section>

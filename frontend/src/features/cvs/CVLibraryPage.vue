@@ -295,73 +295,73 @@ onUnmounted(() => {
         </div>
       </div>
       <div class="cv-collection-sources">
-      <section class="panel cv-upload-panel">
-        <div class="cv-section-heading">
-          <span class="cv-section-number">01</span>
-          <div>
-            <h2>Collect CVs</h2>
-            <p class="cv-caption">Candidate applications arrive here automatically.</p>
+        <section class="panel cv-upload-panel">
+          <div class="cv-section-heading">
+            <span class="cv-section-number">01</span>
+            <div>
+              <h2>Collect CVs</h2>
+              <p class="cv-caption">Candidate applications arrive here automatically.</p>
+            </div>
           </div>
-        </div>
-        <div
-          class="cv-dropzone"
-          :class="{ dragging, 'cv-drop-disabled': busy }"
-          @dragover.prevent="dragging = !busy"
-          @dragleave.prevent="dragging = false"
-          @drop.prevent="drop"
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <path d="M12 16V3m-4 4 4-4 4 4M4 15v5h16v-5" />
-          </svg>
-          <label for="cv-upload">{{
-            files.length ? files.length + ' files selected' : 'Drop CVs here or choose files'
-          }}</label>
-          <p class="cv-caption">PDF or DOCX · 10 MB each · 50 files / 100 MB per upload</p>
-          <input
-            id="cv-upload"
-            ref="fileInput"
-            type="file"
-            accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            multiple
-            :disabled="busy"
-            @change="chooseFiles($event.target.files || [])"
-          />
-        </div>
-        <div class="cv-upload-footer">
-          <span class="cv-caption">
-            {{
-              files.length
-                ? fileSize(files.reduce((total, file) => total + file.size, 0)) + ' selected'
-                : 'Private to you and this job'
-            }}
-          </span>
-          <button :disabled="busy || !files.length" @click="upload">{{ busy ? 'Please wait…' : 'Upload CVs' }}</button>
-        </div>
-        <details v-if="files.length" class="cv-selected-files">
-          <summary>Selected files</summary>
-          <ul>
-            <li v-for="(file, index) in files" :key="index">
-              {{ file.name }}
-              <span>{{ fileSize(file.size) }}</span>
-            </li>
-          </ul>
-        </details>
-        <details v-if="uploadResults" class="cv-upload-results" open>
-          <summary>
-            {{ uploadResults.stored }} stored · {{ uploadResults.duplicates }} duplicates ·
-            {{ uploadResults.rejected }} rejected
-          </summary>
-          <ul>
-            <li v-for="(result, index) in uploadResults.results" :key="index">
-              <strong>{{ result.filename }}</strong>
-              <span :class="{ 'cv-text-error': result.status === 'rejected' }">
-                {{ result.message || 'Stored · waiting to extract' }}
-              </span>
-            </li>
-          </ul>
-        </details>
-      </section>
-      <DriveImport :key="workspace.job.id" :job-id="workspace.job.id" @imported="cv.refresh()" />
+          <div
+            class="cv-dropzone"
+            :class="{ dragging, 'cv-drop-disabled': busy }"
+            @dragover.prevent="dragging = !busy"
+            @dragleave.prevent="dragging = false"
+            @drop.prevent="drop"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M12 16V3m-4 4 4-4 4 4M4 15v5h16v-5" />
+            </svg>
+            <label for="cv-upload">{{
+              files.length ? files.length + ' files selected' : 'Drop CVs here or choose files'
+            }}</label>
+            <p class="cv-caption">PDF or DOCX · 10 MB each · 50 files / 100 MB per upload</p>
+            <input
+              id="cv-upload"
+              ref="fileInput"
+              type="file"
+              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              multiple
+              :disabled="busy"
+              @change="chooseFiles($event.target.files || [])"
+            />
+          </div>
+          <div class="cv-upload-footer">
+            <span class="cv-caption">
+              {{
+                files.length
+                  ? fileSize(files.reduce((total, file) => total + file.size, 0)) + ' selected'
+                  : 'Private to you and this job'
+              }}
+            </span>
+            <button :disabled="busy || !files.length" @click="upload">{{ busy ? 'Please wait…' : 'Upload CVs' }}</button>
+          </div>
+          <details v-if="files.length" class="cv-selected-files">
+            <summary>Selected files</summary>
+            <ul>
+              <li v-for="(file, index) in files" :key="index">
+                {{ file.name }}
+                <span>{{ fileSize(file.size) }}</span>
+              </li>
+            </ul>
+          </details>
+          <details v-if="uploadResults" class="cv-upload-results" open>
+            <summary>
+              {{ uploadResults.stored }} stored · {{ uploadResults.duplicates }} duplicates ·
+              {{ uploadResults.rejected }} rejected
+            </summary>
+            <ul>
+              <li v-for="(result, index) in uploadResults.results" :key="index">
+                <strong>{{ result.filename }}</strong>
+                <span :class="{ 'cv-text-error': result.status === 'rejected' }">
+                  {{ result.message || 'Stored · waiting to extract' }}
+                </span>
+              </li>
+            </ul>
+          </details>
+        </section>
+        <DriveImport :key="workspace.job.id" :job-id="workspace.job.id" @imported="cv.refresh()" />
       </div>
       <section class="panel cv-processing-hub">
         <div class="cv-processing-top">

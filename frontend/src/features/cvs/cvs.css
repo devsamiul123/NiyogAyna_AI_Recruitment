@@ -6,8 +6,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
-  align-items: start;
+  align-items: stretch;
+  margin-bottom: 22px;
 }
+.cv-collection-sources > .panel { margin: 0; min-width: 0; }
 .cv-drive-panel { min-width: 0; }
 .cv-drive-panel input { width: 100%; }
 .cv-drive-results { overflow-wrap: anywhere; padding-left: 20px; }

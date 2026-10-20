@@ -1,5 +1,9 @@
 # Development and testing
 
+## Commit convention
+
+Use `Update: <descriptive title>` for updates, fixes, UI refinements and special tasks, followed by a blank line and detailed bullets describing actual changes and verification. Do not label these commits Feature or Module or reuse an already completed WBS feature as the title. Use a WBS-based title only when explicitly requested. Stage all non-ignored changes with `git add -A` and commit locally on the current branch without splitting by feature.
+
 ## Local services
 
 Create a virtual environment inside `backend` and install `requirements-dev.txt`. Activate it with `source .venv/bin/activate` on Linux/macOS or `.venv\Scripts\Activate.ps1` in PowerShell. When activation is disabled, invoke `.venv\Scripts\python.exe` directly.

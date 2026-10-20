@@ -17,6 +17,8 @@ async function compile(url) {
   return 'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
 }
 const Page = (await import(await compile(new URL('../src/features/post_interview/PostInterviewPage.vue', import.meta.url)))).default
+const QAResults = (await import(await compile(new URL('../src/features/post_interview/QAResults.vue', import.meta.url)))).default
+const ScoreResults = (await import(await compile(new URL('../src/features/post_interview/ScoreResults.vue', import.meta.url)))).default
 const listeners = new Map()
 globalThis.Document = class {}
 globalThis.document = Object.assign(new Document(), { activeElement: null, body: { style: { overflow: 'auto' } },
@@ -75,4 +77,41 @@ test('analysis findings are inside a closable drawer and failed history stays co
     assert.equal(router.currentRoute.value.path, '/interview-analysis')
     assert.equal(nodes(root).find(el => el.props.role === 'dialog'), undefined)
   } finally { app.unmount(); globalThis.fetch = oldFetch }
+})
+
+test('compact Q&A shows question scores in collapsed summaries and retains answer evidence', async () => {
+  const judgment = { score: 75, reason: 'Grounded reason', evidence: [] }
+  const result = { summary: 'Overall interview summary', warnings: [], coverage: [{ requirement: 'Python', status: 'explored', evidence: [] }], pairs: [{
+    question: 'Explain your Python project', answer: 'Built a tested API', question_evidence: [], answer_evidence: [], follow_ups: [],
+    relevance: judgment, accuracy: judgment, completeness: judgment, clarity: judgment
+  }] }
+  const root = element('root'), app = renderer.createApp({ render: () => h(QAResults, { result, source: { turns: [] } }) })
+  app.mount(root)
+  try {
+    await flush()
+    const question = nodes(root).find(el => el.type === 'details' && String(el.props.class).includes('qa-card'))
+    assert(question && !question.props.open)
+    const summary = question.children.find(el => el.type === 'summary')
+    assert(text(summary).includes('Explain your Python project'))
+    assert(text(summary).includes('relevance: 75'))
+    assert(!text(summary).includes('Built a tested API'))
+    assert(text(question).includes('Built a tested API'))
+    assert(text(root).includes('1 explored'))
+  } finally { app.unmount() }
+})
+
+test('compact interview scores keep all dimensions visible while reasons remain expandable', async () => {
+  const dimension = { score: 80, reason: 'Saved reasoning', evidence: [] }
+  const result = { overall_score: 80, assessed_dimensions: 6, summary: 'Saved score overview', technical_skill: dimension, communication: dimension,
+    problem_solving: dimension, response_relevance: dimension, demonstrated_experience: dimension, job_alignment: dimension }
+  const root = element('root'), app = renderer.createApp({ render: () => h(ScoreResults, { result, source: { turns: [] } }) })
+  app.mount(root)
+  try {
+    await flush()
+    assert.equal(nodes(root).filter(el => el.type === 'progress').length, 6)
+    const details = nodes(root).filter(el => el.type === 'details')
+    assert.equal(details.length, 6)
+    assert(details.every(el => !el.props.open && text(el).includes('Saved reasoning')))
+    assert(text(root).includes('Saved score overview'))
+  } finally { app.unmount() }
 })

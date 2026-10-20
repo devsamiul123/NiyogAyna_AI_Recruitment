@@ -32,7 +32,7 @@ async function importFiles() {
   busy.value = true
   error.value = ''
   try {
-    const saved = await request(prefix, { method: 'POST', body: JSON.stringify({ folder: folder.value }) })
+    const saved = await request(prefix, { method: 'POST', body: JSON.stringify(state.value?.form ? {} : { folder: folder.value }) })
     if (stopped) return
     state.value = saved
     clearTimeout(timer)
@@ -51,8 +51,11 @@ onUnmounted(() => { stopped = true; clearTimeout(timer) })
     <p class="muted field-help">Check a folder for new PDF and DOCX CVs, including uploads from a Google Form. Imported CVs join this job’s collection, ready for extraction.</p>
     <p v-if="state && !state.configured" class="notice">Configure Google Drive credentials in the server .env file, then recreate the backend and worker. See README → Google Drive CV import.</p>
     <form @submit.prevent="importFiles">
-      <label :for="'drive-folder-' + jobId">Drive folder link or ID</label>
-      <input :id="'drive-folder-' + jobId" v-model="folder" required maxlength="500" placeholder="https://drive.google.com/drive/folders/?" :disabled="busy || active" />
+      <p v-if="state?.form" class="notice">Google Form CV collection is connected. Check below to import new submissions.</p>
+      <template v-else>
+        <label :for="'drive-folder-' + jobId">Drive folder link or ID</label>
+        <input :id="'drive-folder-' + jobId" v-model="folder" required maxlength="500" placeholder="https://drive.google.com/drive/folders/…" :disabled="busy || active" />
+      </template>
       <p class="muted field-help">Checks files directly inside this folder. Up to 50 files / 100 MB per check, 10 MB per CV. Previously imported files and identical CVs are skipped.</p>
       <button :disabled="busy || active || !state?.configured || !folder.trim()">{{ active ? 'Import in progress…' : busy ? 'Queuing…' : 'Check and import new CVs' }}</button>
     </form>

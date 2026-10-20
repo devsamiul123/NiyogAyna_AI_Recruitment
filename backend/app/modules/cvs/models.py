@@ -25,6 +25,7 @@ class DriveSync(Record, Base):
     __tablename__ = "cv_drive_syncs"
     job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), unique=True)
     folder_id: Mapped[str] = mapped_column(String(200))
+    form_details: Mapped[dict | None] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(20), default="idle")
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     result: Mapped[dict | None] = mapped_column(JSON)

@@ -43,6 +43,7 @@ def folder_id(value):
 
 def sync_read(sync, settings):
     return {"configured": configured(settings), "folder_id": sync.folder_id if sync else "",
+            "form": sync.form_details if sync else None,
             "status": sync.status if sync else "idle", "checked_at": sync.checked_at if sync else None,
             "result": sync.result if sync else None, "error_message": sync.error_message if sync else None}
 
@@ -59,7 +60,7 @@ class GoogleDrive:
     def request(self, method, url, limit=1024 * 1024, **kwargs):
         with self.client.stream(method, url, timeout=30, follow_redirects=False, **kwargs) as response:
             if response.status_code in {401, 403}:
-                raise DriveError("Google denied access. Check Drive authorization and folder sharing permissions.")
+                raise DriveError("Google denied access. Enable the requested Google API and check authorization and sharing permissions.")
             if response.status_code == 404:
                 raise DriveError("Drive folder or file was not found or is not shared with the authorized Google account.")
             if not response.is_success:
@@ -92,12 +93,16 @@ class GoogleDrive:
             raise DriveError("Google authorization failed. Check the Drive refresh token.")
         self.headers = {"Authorization": "Bearer " + value["access_token"]}
 
-    def files(self, folder):
+    def check_folder(self, folder):
         base = "https://www.googleapis.com/drive/v3/files"
         metadata = self.data("GET", base + "/" + folder, headers=self.headers,
                              params={"fields": "mimeType,trashed", "supportsAllDrives": "true"})
         if metadata.get("mimeType") != "application/vnd.google-apps.folder" or metadata.get("trashed"):
             raise DriveError("Choose an available Google Drive folder.")
+
+    def files(self, folder):
+        base = "https://www.googleapis.com/drive/v3/files"
+        self.check_folder(folder)
         token = None
         for _ in range(100):
             params = {"q": f"'{folder}' in parents and trashed = false and (mimeType = '{TYPES['pdf']}' or mimeType = '{TYPES['docx']}')",

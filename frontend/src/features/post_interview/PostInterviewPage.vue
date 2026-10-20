@@ -175,7 +175,7 @@ onUnmounted(() => {
     >
       <p v-if="error" class="notice error" role="alert">{{ error }}</p>
       <p v-if="loading" class="muted" role="status">Loading saved findings...</p>
-      <template v-if="workspace"
+      <div v-if="workspace" class="analysis-compact"
         ><header class="analysis-heading">
           <div>
             <h2>{{ workspace.candidate_name }}</h2>
@@ -220,7 +220,7 @@ onUnmounted(() => {
           :result="current.result"
           :source="current.source"
         />
-      </template>
+      </div>
     </DetailsDrawer>
   </div>
 </template>

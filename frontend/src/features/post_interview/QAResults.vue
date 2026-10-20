@@ -13,8 +13,8 @@ const dimensions = ['relevance', 'accuracy', 'completeness', 'clarity']
       <p v-for="warning in result.warnings || []" :key="warning" class="muted">{{ warning }}</p>
       <p class="muted">AI judgments need human review. Technical accuracy is not independently verified.</p>
     </section>
-    <section class="panel">
-      <h2>Job requirement coverage</h2>
+    <details class="panel analysis-disclosure">
+      <summary><strong>Job requirement coverage</strong><span class="muted">{{ result.coverage.filter(item => item.status === 'explored').length }} explored · {{ result.coverage.filter(item => item.status !== 'explored').length }} unexplored</span></summary>
       <div class="coverage-grid">
         <article v-for="(item, index) in result.coverage" :key="index" class="coverage-item" :class="item.status">
           <span class="pill">{{ item.status === 'explored' ? 'Explored' : 'Unexplored' }}</span>
@@ -22,10 +22,12 @@ const dimensions = ['relevance', 'accuracy', 'completeness', 'clarity']
           <EvidenceLinks :evidence="item.evidence" :turns="source.turns" />
         </article>
       </div>
-    </section>
-    <article v-for="(pair, index) in result.pairs" :key="index" class="panel qa-card">
-      <span class="analysis-eyebrow">Question {{ index + 1 }}</span>
-      <h2>{{ pair.question }}</h2>
+    </details>
+    <details v-for="(pair, index) in result.pairs" :key="index" class="panel qa-card analysis-disclosure">
+      <summary>
+        <div><span class="analysis-eyebrow">Question {{ index + 1 }}</span><strong class="analysis-question">{{ pair.question || 'Question not captured' }}</strong></div>
+        <div class="analysis-score-chips"><span v-for="dimension in dimensions" :key="dimension" class="pill">{{ dimension }}: {{ pair[dimension].score === null ? 'Not assessed' : pair[dimension].score }}</span></div>
+      </summary>
       <EvidenceLinks :evidence="pair.question_evidence" :turns="source.turns" />
       <div class="answer-block">
         <strong>Candidate answer</strong>
@@ -53,10 +55,9 @@ const dimensions = ['relevance', 'accuracy', 'completeness', 'clarity']
             max="100"
             :aria-label="dimension + ' score'"
           ></progress>
-          <p>{{ pair[dimension].reason }}</p>
-          <EvidenceLinks :evidence="pair[dimension].evidence" :turns="source.turns" />
+          <details><summary>Reason and evidence</summary><p>{{ pair[dimension].reason }}</p><EvidenceLinks :evidence="pair[dimension].evidence" :turns="source.turns" /></details>
         </section>
       </div>
-    </article>
+    </details>
   </div>
 </template>

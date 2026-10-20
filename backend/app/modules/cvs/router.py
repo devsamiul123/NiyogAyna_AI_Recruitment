@@ -35,7 +35,7 @@ class ExtractionRequest(BaseModel):
 
 class DriveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    folder: str = Field(min_length=1, max_length=500)
+    folder: str | None = Field(default=None, min_length=1, max_length=500)
 
 
 @router.get("/jobs/{job_id}/drive")
@@ -50,10 +50,12 @@ def import_drive(job_id: UUID, payload: DriveRequest, user: CurrentUser, db: Dat
     settings = get_settings()
     if not configured(settings):
         raise HTTPException(503, "Configure GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET and GOOGLE_DRIVE_REFRESH_TOKEN on the server")
-    folder = folder_id(payload.folder)
     sync = db.scalar(select(DriveSync).where(DriveSync.job_id == job_id))
+    folder = folder_id(payload.folder or (sync.folder_id if sync else ""))
     if sync and sync.status in DRIVE_ACTIVE:
         raise HTTPException(409, "A Drive import is already queued or running for this job")
+    if sync and sync.form_details and folder != sync.folder_id:
+        raise HTTPException(409, "This job uses a connected Google Form; update its link in Publishing to change the CV source")
     if not sync:
         sync = DriveSync(job_id=job_id, folder_id=folder)
         db.add(sync)
