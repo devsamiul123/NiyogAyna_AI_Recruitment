@@ -22,6 +22,7 @@ from app.integrations.publishing import PostingPlatforms
 from app.modules.publishing.worker import PostingWorker
 from app.modules.applications.worker import ApplicationWorker
 from app.modules.cvs.worker import CVWorker
+from app.modules.cvs.drive import DriveWorker, GoogleDrive
 from app.modules.screening.worker import ScreeningWorker
 from app.modules.screening.embeddings import Embeddings
 from app.modules.invitations.worker import InvitationWorker
@@ -168,23 +169,29 @@ async def main():
         except (NotImplementedError, RuntimeError):
             pass
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10), follow_redirects=False) as client:
-            await asyncio.gather(
-                Worker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
-                DocumentWorker(SessionLocal).run(stop),
-                TranscriptWorker(SessionLocal).run(stop),
-                AnalysisWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
-                ReviewWorker(SessionLocal).run(stop),
-                TranscriptGenerationWorker(SessionLocal, Providers(client, settings, SessionLocal)).run(stop),
-                IdentityRetentionWorker(SessionLocal).run(stop),
-                InvitationWorker(SessionLocal, Mailer(settings)).run(stop),
-                PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),
-                ApplicationWorker(SessionLocal).run(stop),
-                ScreeningWorker(SessionLocal, Embeddings(client, settings), Providers(client, settings, SessionLocal), settings).run(stop),
-                CVWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
-            )
+        with httpx.Client(timeout=30, follow_redirects=False) as drive_client:
+            await run_workers(stop, settings, drive_client)
     finally:
         engine.dispose()
+
+
+async def run_workers(stop, settings, drive_client):
+    async with httpx.AsyncClient(timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10), follow_redirects=False) as client:
+        await asyncio.gather(
+            Worker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
+            DocumentWorker(SessionLocal).run(stop),
+            TranscriptWorker(SessionLocal).run(stop),
+            AnalysisWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
+            ReviewWorker(SessionLocal).run(stop),
+            TranscriptGenerationWorker(SessionLocal, Providers(client, settings, SessionLocal)).run(stop),
+            IdentityRetentionWorker(SessionLocal).run(stop),
+            InvitationWorker(SessionLocal, Mailer(settings)).run(stop),
+            PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),
+            ApplicationWorker(SessionLocal).run(stop),
+            ScreeningWorker(SessionLocal, Embeddings(client, settings), Providers(client, settings, SessionLocal), settings).run(stop),
+            CVWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
+            DriveWorker(SessionLocal, GoogleDrive(drive_client, settings)).run(stop),
+        )
 
 if __name__ == "__main__":
     asyncio.run(main())

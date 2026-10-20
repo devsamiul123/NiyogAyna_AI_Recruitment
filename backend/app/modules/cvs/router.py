@@ -15,6 +15,9 @@ from app.modules.cvs.synthetic import SyntheticRequest, generate, download_set
 from app.modules.cvs.storage import MAX_BATCH_BYTES, MAX_BATCH_FILES, MAX_JOB_FILES, TYPES, store_cv
 from app.modules.jobs.models import Job
 from app.modules.jobs.service import owned_job
+from app.core.config import get_settings
+from app.modules.cvs.drive import ACTIVE as DRIVE_ACTIVE, configured, folder_id, sync_read
+from app.modules.cvs.models import DriveSync
 
 router = APIRouter(prefix="/cvs", tags=["CV workspace"])
 ProviderClient = Annotated[Providers, Depends(get_providers)]
@@ -28,6 +31,35 @@ class ExtractionRequest(BaseModel):
     max_attempts: int = Field(default=3, ge=1, le=5, strict=True)
     cv_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=100)
     retry_failed: bool = False
+
+
+class DriveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    folder: str = Field(min_length=1, max_length=500)
+
+
+@router.get("/jobs/{job_id}/drive")
+def drive_status(job_id: UUID, user: CurrentUser, db: Database):
+    owned_job(db, job_id, user.id)
+    return sync_read(db.scalar(select(DriveSync).where(DriveSync.job_id == job_id)), get_settings())
+
+
+@router.post("/jobs/{job_id}/drive", status_code=202)
+def import_drive(job_id: UUID, payload: DriveRequest, user: CurrentUser, db: Database):
+    owned_job(db, job_id, user.id)
+    settings = get_settings()
+    if not configured(settings):
+        raise HTTPException(503, "Configure GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET and GOOGLE_DRIVE_REFRESH_TOKEN on the server")
+    folder = folder_id(payload.folder)
+    sync = db.scalar(select(DriveSync).where(DriveSync.job_id == job_id))
+    if sync and sync.status in DRIVE_ACTIVE:
+        raise HTTPException(409, "A Drive import is already queued or running for this job")
+    if not sync:
+        sync = DriveSync(job_id=job_id, folder_id=folder)
+        db.add(sync)
+    sync.folder_id, sync.status, sync.error_message, sync.result = folder, "queued", None, None
+    db.commit()
+    return sync_read(sync, settings)
 
 
 def stats(db, job_id):

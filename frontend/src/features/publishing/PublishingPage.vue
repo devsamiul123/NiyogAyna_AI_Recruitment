@@ -12,6 +12,9 @@ const busy = ref(false)
 const loading = ref(true)
 const error = ref('')
 const notice = ref('')
+const googleForm = ref('')
+const applicationOrigin = ref('')
+const linksLoaded = ref(false)
 const approved = computed(() => job.value?.approved_version != null && job.value.approved_version === job.value.current_version)
 const publishedPost = computed(() => postings.value.find(post => post.platform === platform.value && post.version === job.value?.current_version && post.status === 'succeeded'))
 const publishBlockers = computed(() => {
@@ -34,7 +37,14 @@ async function loadPreview() {
   preview.value = null
   try {
     const value = await request(prefix + '/posting-preview?platform=' + platform.value)
-    if (!stopped && sequence === previewRequest) preview.value = value
+    if (!stopped && sequence === previewRequest) {
+      preview.value = value
+      if (!linksLoaded.value) {
+        googleForm.value = value.google_form_url || ''
+        applicationOrigin.value = value.application_base_url || ''
+        linksLoaded.value = true
+      }
+    }
   } catch (exception) {
     if (!stopped && sequence === previewRequest) error.value = exception.message
   }
@@ -73,6 +83,23 @@ async function copy() {
     notice.value = 'Post copied. Copying does not publish it or change posting status.'
   } catch { notice.value = 'Select and copy the post text below.' }
 }
+function detectAddress() {
+  applicationOrigin.value = window.location.origin
+}
+async function saveLinks() {
+  if (busy.value) return
+  busy.value = true
+  error.value = notice.value = ''
+  try {
+    await request(prefix + '/application-links', { method: 'PUT', body: JSON.stringify({
+      base_version: job.value.current_version, google_form_url: googleForm.value, application_base_url: applicationOrigin.value
+    }) })
+    await loadPreview()
+    if (!stopped) notice.value = 'Application links saved for future posts. Existing published posts keep their original links.'
+  } catch (exception) {
+    if (!stopped) error.value = exception.message
+  } finally { busy.value = false }
+}
 watch(platform, loadPreview)
 onMounted(async () => {
   await refresh()
@@ -95,6 +122,16 @@ onUnmounted(() => { stopped = true; previewRequest++; refreshRequest++; clearInt
         <button :disabled="busy || !approved || job.intake_status === 'open'" @click="action('/intake', { status: 'open', base_version: job.current_version }, 'PUT')">Open applications</button>
         <button class="secondary" :disabled="busy || job.intake_status !== 'open'" @click="action('/intake', { status: 'closed', base_version: job.current_version }, 'PUT')">Close applications</button>
       </div>
+      <h2 class="section-heading">Application links</h2>
+      <form @submit.prevent="saveLinks">
+        <label for="google-form-url">Google Form link (optional)</label>
+        <input id="google-form-url" v-model="googleForm" type="url" maxlength="500" placeholder="https://forms.gle/…" :disabled="busy" />
+        <p class="muted field-help">Added alongside the system application link. To import uploaded CVs, connect the form?s upload folder in Applied Jobs.</p>
+        <label for="application-origin">Application address</label>
+        <input id="application-origin" v-model="applicationOrigin" type="url" maxlength="200" :placeholder="preview?.effective_origin || 'http://192.168.1.10:8080'" :disabled="busy" />
+        <p class="muted field-help">Leave blank to use APPLICATION_BASE_URL. Detect the address from this browser or enter the address candidates can reach. Detect again after moving PCs or changing networks.</p>
+        <div class="actions"><button type="button" class="secondary" :disabled="busy" @click="detectAddress">Detect current address</button><button :disabled="busy || !linksLoaded">Save application links</button></div>
+      </form>
       <h2 class="section-heading">Prepare your post</h2>
       <label for="posting-platform">Platform</label>
       <select id="posting-platform" v-model="platform" :disabled="busy"><option value="blogger">Blogger · Full job description</option><option value="bluesky">Bluesky · Title and application link</option></select>
@@ -103,6 +140,7 @@ onUnmounted(() => { stopped = true; previewRequest++; refreshRequest++; clearInt
         <label for="posting-text">Post preview</label><textarea id="posting-text" :value="preview.text" readonly rows="14" class="posting-preview"></textarea>
         <p v-if="preview.character_limit" class="muted field-help">{{ preview.character_count }}/{{ preview.character_limit }} characters</p>
         <p class="muted field-help">Application link: <a :href="preview.application_url" target="_blank" rel="noopener noreferrer">{{ preview.application_url }}</a></p>
+        <p v-if="preview.google_form_url" class="muted field-help">Google Form: <a :href="preview.google_form_url" target="_blank" rel="noopener noreferrer">{{ preview.google_form_url }}</a></p>
         <p v-if="!preview.configured" class="notice">Server credentials for this platform are not configured. You can copy the post for manual publication.</p>
         <p id="publishing-requirements" :class="publishBlockers.length ? 'notice' : 'muted field-help'" role="status" aria-live="polite">{{ publishingHelp }}</p>
         <div class="actions">

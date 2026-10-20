@@ -1,9 +1,12 @@
 from typing import Literal
 from uuid import UUID
+from urllib.parse import urlsplit
+from pydantic import Field
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from app.core.config import get_settings
+from app.core.links import application_origin
 from app.modules.auth.dependencies import CurrentUser, Database, require_interviewer
 from app.modules.jobs.schemas import VersionAction
 from app.modules.jobs.service import owned_job
@@ -20,6 +23,37 @@ class PublishRequest(VersionAction):
 
 class IntakeRequest(VersionAction):
     status: Literal["open", "closed"]
+
+
+class ApplicationLinksRequest(VersionAction):
+    google_form_url: str = Field(default="", max_length=500)
+    application_base_url: str = Field(default="", max_length=200)
+
+
+@router.put("/{job_id}/application-links")
+def save_application_links(job_id: UUID, payload: ApplicationLinksRequest, user: CurrentUser, db: Database):
+    job = owned_job(db, job_id, user.id)
+    if job.current_version != payload.base_version:
+        raise HTTPException(409, "The saved JD changed; reload it before continuing")
+    form, origin = payload.google_form_url.strip(), payload.application_base_url.strip()
+    if form:
+        try:
+            parsed = urlsplit(form)
+        except ValueError:
+            raise HTTPException(422, "Use a valid HTTPS Google Form link") from None
+        valid_path = (parsed.netloc == "forms.gle" and len(parsed.path) > 1 or
+                      parsed.netloc == "docs.google.com" and parsed.path.startswith("/forms/") and len(parsed.path) > 7)
+        if parsed.scheme != "https" or not valid_path or any(ord(char) < 33 or ord(char) == 127 for char in form) or "\\" in form:
+            raise HTTPException(422, "Use an HTTPS Google Form link from forms.gle or docs.google.com/forms/")
+    if origin:
+        try:
+            origin = application_origin(get_settings().model_copy(update={"application_base_url": origin}))
+        except HTTPException as exc:
+            raise HTTPException(422, exc.detail) from None
+    job.google_form_url, job.application_base_url = form or None, origin or None
+    output = preview(job, "blogger")
+    db.commit()
+    return output
 
 
 @router.get("/{job_id}/posting-preview")
@@ -92,7 +126,7 @@ def publish(job_id: UUID, payload: PublishRequest, user: CurrentUser, db: Databa
     post = JobPosting(job_id=job_id, platform=payload.platform, version=payload.base_version,
                       destination=settings.bluesky_identifier if payload.platform == "bluesky" else settings.blogger_blog_id,
                       service_url=settings.bluesky_service_url if payload.platform == "bluesky" else "https://www.googleapis.com",
-                      application_url=output["application_url"], input_title=job.title, input_body=job.description,
+                      application_url=output["application_url"], google_form_url=job.google_form_url, input_title=job.title, input_body=job.description,
                       max_attempts=settings.ai_max_attempts)
     db.add(post)
     db.commit()

@@ -436,3 +436,14 @@ Deployment: no calls/work were active before reload. Backend/frontend/database a
 WBS 4.1, 4.2, 4.3 and 4.4: analysis details now slide from the right instead of the left. WBS 5.1.2, 5.2.2, 5.3.1 and 5.3.2: assessment View and comparison Inspect assessment use the same right-side drawer, with saved findings, report viewing/download controls and a closable panel. Width remains 70vw desktop and 100vw at up to 800px. Current saved content is preferred; source/access and export guards remain unchanged.
 
 Status: implemented; all 133 frontend tests and the production frontend build passed, including drawer closing, report controls and existing interview detail behavior. Browser visual layout remains unverified. No backend/schema changes, commit or real report generation were requested.
+
+## Google Drive CV collection and publishing links (2026-10-20)
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 2.4.1, 2.4.2 | Updated; local checks passed | Optional validated Google Form link plus per-job application origin; browser address detection/manual editing and environment fallback. Both posting payloads preserve link snapshots, escaped Blogger HTML and correct Bluesky UTF-8 link facets/length limits. |
+| 2.5.1, 2.5.2 | Extended; local checks passed | Owner-only background Drive imports beside bulk upload reuse private PDF/DOCX validation/storage. Saved folder, duplicate ID/content protection, remembered validation rejections, batch limits, restart recovery, existing extraction eligibility and job-deletion cascades passed. |
+
+Verification: 90 distinct scoped backend checks passed across the regression and focused runs. The initial 88-case run passed 87; a new deletion test omitted the required version body, which was corrected. The final 19-case Drive/posting run passed, including two new outbound payload checks. All 135 frontend tests passed, including explicit import, saved results, address detection and link saving. Backend and frontend production builds, Python compilation and git diff --check passed; existing bundle-size warnings remain. Disposable PostgreSQL verified populated 0027-to-0028 upgrade, ORM equality, legacy preservation, downgrade/re-upgrade and Drive cascades; its container and temporary storage were removed.
+
+README and .env.example document Drive OAuth credentials, readonly scope, own-client Playground token setup, testing-token expiry, Forms upload folders and address configuration. No credentials were added to the private .env. Live Google access, browser visual layout and cross-device reachability remain unverified. Running application services/database were not changed; the documented rebuild/recreation command loads the feature and migration after configuration. No Git commit or Redmine output was requested.

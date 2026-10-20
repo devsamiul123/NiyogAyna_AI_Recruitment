@@ -21,6 +21,24 @@ class CVExtractionBatch(Record, Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class DriveSync(Record, Base):
+    __tablename__ = "cv_drive_syncs"
+    job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), unique=True)
+    folder_id: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(20), default="idle")
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    result: Mapped[dict | None] = mapped_column(JSON)
+    error_message: Mapped[str | None] = mapped_column(String(300))
+
+
+class DriveImport(Record, Base):
+    __tablename__ = "cv_drive_imports"
+    __table_args__ = (UniqueConstraint("job_id", "file_id"),)
+    job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    file_id: Mapped[str] = mapped_column(String(200))
+    cv_id: Mapped[UUID | None] = mapped_column(ForeignKey("application_cvs.id", ondelete="SET NULL"))
+
+
 class CVExtractionItem(Record, Base):
     __tablename__ = "cv_extraction_items"
     __table_args__ = (UniqueConstraint("batch_id", "cv_id"),)

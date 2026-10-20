@@ -7,6 +7,7 @@ import '../screening/screening.css'
 import { useScreening } from '../../composables/useScreening.js'
 import ExtractionBatch from './ExtractionBatch.vue'
 import ProcessingStep from './ProcessingStep.vue'
+import DriveImport from './DriveImport.vue'
 import { dateLabel, fileSize, stageLabel, statusLabel } from './status.js'
 const route = useRoute()
 const router = useRouter()
@@ -293,6 +294,7 @@ onUnmounted(() => {
           <strong>{{ workspace.stats.failed }}</strong>
         </div>
       </div>
+      <div class="cv-collection-sources">
       <section class="panel cv-upload-panel">
         <div class="cv-section-heading">
           <span class="cv-section-number">01</span>
@@ -359,6 +361,8 @@ onUnmounted(() => {
           </ul>
         </details>
       </section>
+      <DriveImport :key="workspace.job.id" :job-id="workspace.job.id" @imported="cv.refresh()" />
+      </div>
       <section class="panel cv-processing-hub">
         <div class="cv-processing-top">
           <div>
@@ -527,6 +531,8 @@ onUnmounted(() => {
                             ? 'Candidate'
                             : file.source === 'synthetic'
                               ? 'Synthetic test'
+                              : file.source === 'google_drive'
+                                ? 'Google Drive'
                               : 'Interviewer'
                         }}
                       </span>

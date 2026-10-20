@@ -32,23 +32,28 @@ def configuration(settings, platform):
 
 def preview(job, platform, settings=None):
     settings = settings or get_settings()
+    if job.application_base_url:
+        settings = settings.model_copy(update={"application_base_url": job.application_base_url})
     link = public_base(settings) + "/apply?job=" + str(job.id)
+    form = job.google_form_url
     title = " ".join(job.title.split())
     if platform == "bluesky":
-        available = 300 - len(link) - 2
+        links = link + ("\n" + form if form else "")
+        available = 300 - len(links) - 2
         if available < 1:
             raise HTTPException(422, "Application URL is too long for a Bluesky post")
         if len(title) > available:
             title = title[:available - 1].rstrip() + "…"
-        text = title + "\n\n" + link
+        text = title + "\n\n" + links
     else:
-        text = title + "\n\n" + job.description + "\n\n" + link
+        text = title + "\n\n" + job.description + "\n\n" + link + ("\nGoogle Form: " + form if form else "")
     return {"platform": platform, "title": title, "text": text, "application_url": link,
+            "google_form_url": form, "application_base_url": job.application_base_url, "effective_origin": public_base(settings),
             "version": job.current_version, "configured": configuration(settings, platform),
             "character_count": len(text), "character_limit": 300 if platform == "bluesky" else None}
 
 
-def blogger_content(body, link):
+def blogger_content(body, link, form=None):
     rendered = []
     for line in body.splitlines():
         value = escape(line)
@@ -62,6 +67,8 @@ def blogger_content(body, link):
         elif value:
             rendered.append("<p>" + value + "</p>")
     rendered.append('<p><a href="' + escape(link, quote=True) + '">Apply: ' + escape(link) + "</a></p>")
+    if form:
+        rendered.append('<p><a href="' + escape(form, quote=True) + '">Google Form: ' + escape(form) + "</a></p>")
     return "\n".join(rendered)
 
 

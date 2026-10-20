@@ -198,6 +198,42 @@ The default link is `http://localhost:8080/candidate/interviews`. For another de
 
 Optional Blogger/Bluesky publishing needs platform credentials and a reachable `APPLICATION_BASE_URL`; see [platform configuration](docs/development.md#platform-configuration).
 
+### Google Drive CV import
+
+Add these entries to `.env`:
+
+```env
+GOOGLE_DRIVE_CLIENT_ID=your_oauth_client_id
+GOOGLE_DRIVE_CLIENT_SECRET=your_oauth_client_secret
+GOOGLE_DRIVE_REFRESH_TOKEN=your_oauth_refresh_token
+```
+
+Private Drive folders require OAuth authorization; a plain Google API key is insufficient. This integration uses the Google account authorized by the refresh token. That account must have permission to list the folder and download its files. Credentials stay on the server; the browser receives only configuration status.
+
+1. Create/select a project in [Google Cloud Console](https://console.cloud.google.com/) and enable **Google Drive API** under **APIs & Services → Library**.
+2. Configure **Google Auth Platform**: supply the app name/contact in **Branding**, choose the appropriate **Audience**, and add your Google account as a test user when using External/Testing. In **Data Access**, add `https://www.googleapis.com/auth/drive.readonly`. This scope permits reading files accessible to the authorized account; the importer queries only the selected folder. See [Google’s credential setup](https://developers.google.com/workspace/guides/create-credentials).
+3. Under **Clients**, create an OAuth client of type **Web application**. Add `https://developers.google.com/oauthplayground` as an authorized redirect URI. Copy the client ID and client secret into the first two `.env` entries.
+4. Open [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/). In its gear/settings panel, enable **Use your own OAuth credentials** and enter that same client ID and secret. Keep **Access type: Offline**. Using your own client avoids the Playground’s default 24-hour refresh-token revocation.
+5. In Step 1, enter `https://www.googleapis.com/auth/drive.readonly`, click **Authorize APIs**, and sign in with the account that can access the CV folder. In Step 2, click **Exchange authorization code for tokens**. Copy **Refresh token** into `GOOGLE_DRIVE_REFRESH_TOKEN`; the application obtains short-lived access tokens automatically. Keep the tokens private.
+6. External apps in **Testing** normally receive refresh tokens that expire after seven days for this scope. Renew the token for testing, or configure an appropriate Internal/Production app and complete any Google verification requirements for your intended use. Tokens may also be revoked; see [Google’s refresh-token expiration rules](https://developers.google.com/identity/protocols/oauth2#expiration).
+7. Rebuild and recreate the application services to load the code, database migration and credentials:
+
+   ```bash
+   docker compose up -d --build --wait backend worker frontend
+   ```
+
+8. Open **Applied Jobs → select a job**. Beside **Collect CVs**, paste a Drive folder link or ID into **Import from Google Drive**, then click **Check and import new CVs**. The folder is saved for that job. Imports continue in the background after navigation/logout. Results show imported, duplicate and rejected files; use **Extract text**, AI analysis and semantic matching as usual.
+
+For Google Forms, add a **File upload** question accepting PDF/DOCX. Open the response upload folder from the form and select the actual question folder containing the CV files. The importer reads files directly inside the selected folder, without recursing into subfolders or reading form answers. No Google Forms API key is needed. Imported files do not create candidate accounts or grant interview access.
+
+Each check attempts up to 50 new files / 100 MB, with 10 MB per file and the existing 1,000-CV job limit. Check again when more files remain. Drive file IDs are remembered per job; matching content already in the collection is linked without adding another CV. Files rejected by local validation are also remembered so they cannot block later imports; upload a corrected copy as a new Drive file to retry. Download/access failures can retry on the next check. Existing checked file IDs are not refreshed when their Drive contents change. There is no scheduled polling; each check is started explicitly. Nothing is written to or deleted from Drive.
+
+### Google Form and application addresses in job posts
+
+In **Job details → Publishing → Application links**, enter an optional `https://forms.gle/...` or `https://docs.google.com/forms/...` responder link. **Save application links** adds it alongside the existing system application link in future Blogger/Bluesky posts and copied previews. Bluesky still enforces its 300-character limit; use a short form link when necessary. Existing queued/published posts retain their saved links.
+
+Use **Detect current address** to fill the application address from your browser, or enter a reachable origin manually, such as `http://192.168.1.20:8080`. Open the app through the host’s LAN address before detecting if candidates use other devices: detection from `localhost` produces a same-PC address. Save after detecting/editing and repeat when moving PCs or changing networks. A blank address uses `APPLICATION_BASE_URL` from `.env`. This override applies to this job’s publishing links; default interview invitation links still use `APPLICATION_BASE_URL` and the existing LAN helper below. Public application origins require HTTPS; private LAN IPv4 can use HTTP.
+
 ### Configure office scheduling
 
 Admins can open **Office calendar**, enable rules and set common office hours and lunch once. Choose weekly holidays, then add different hours/lunch for specific weekdays or dates and dated holidays. Common lunch applies to an exception only when it fits; choose custom lunch or no lunch when needed. Scheduling previews move complete interview slots around unavailable periods and stop at the maintained range end. Extend that range as holidays become known. Disabled rules allow any future time; existing appointments stay unchanged.
