@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import re
 from uuid import UUID
 from datetime import datetime, timezone
@@ -12,6 +13,8 @@ logger = logging.getLogger("niyogayna")
 
 
 def safe_value(key, value):
+    if isinstance(value, float) and not math.isfinite(value):
+        return "redacted"
     if isinstance(value, (int, float, bool)):
         return value
     value = str(value)

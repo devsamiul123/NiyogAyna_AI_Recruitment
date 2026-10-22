@@ -24,7 +24,7 @@ class Embeddings:
                 raise EmbeddingError(
                     "Embedding model is not installed; install the configured model in Ollama before searching"
                 )
-            return hashlib.sha256((model["name"] + model["digest"] + "cv_index_v1").encode()).hexdigest()
+            return hashlib.sha256((model["name"] + model["digest"] + "cv_index_v2_privacy").encode()).hexdigest()
         except EmbeddingError:
             raise
         except Exception:

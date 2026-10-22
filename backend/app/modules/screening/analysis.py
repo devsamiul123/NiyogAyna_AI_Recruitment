@@ -2,12 +2,9 @@ import json
 import re
 from pydantic import BaseModel, ConfigDict, Field
 from app.modules.screening.service import DIMENSIONS, weighted_score
+from app.modules.screening.privacy import SENSITIVE
 
 EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_{}|~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,63}")
-SENSITIVE = re.compile(
-    r"\b(gender|religion|marital|date of birth|birth date|nationality|ethnicity|race|disability|pregnan|sexual orientation|age\s*:)\b",
-    re.I,
-)
 
 
 class ContactOutput(BaseModel):
@@ -168,7 +165,7 @@ async def score_cv(providers, provider, model, job, sections, contact, profile, 
         "Do not calculate weighted totals.\nAPPROVED JOB:\n"
         + job["title"]
         + "\n"
-        + job["description"]
+        + "\n".join(line for line in job["description"].splitlines() if not SENSITIVE.search(line))
         + "\nCV JOB EVIDENCE:\n"
         + json.dumps(evidence, ensure_ascii=False)
     )

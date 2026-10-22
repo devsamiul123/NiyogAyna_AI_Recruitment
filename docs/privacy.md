@@ -10,6 +10,8 @@ Successful or failed transcription immediately clears uploaded audio. Unprocesse
 
 Only structured operational metadata belongs in logs. Request bodies, transcripts, CV text, query strings, passwords and provider responses must not be logged. Operational field values are bounded and redacted. Data/media directories, database dumps, private keys, credentials and `.env` are ignored by Git; ignore rules do not remove files from existing history. Review staged changes before sharing them.
 
+Run `python tools/check_repository.py` before sharing a release. It checks tracked private-media paths and common credential patterns without printing their contents. The existing, explicitly labelled synthetic company policy PDF is allowed only at its reviewed content hash. This check does not replace a complete history or secret audit.
+
 External text providers receive the job and relevant evidence needed for the requested operation. Groq transcription receives audio; local Whisper processes it on the worker. Embeddings go to the configured Ollama service. Google Drive imports use configured read access. Publishing sends approved job text and links to the selected platform; SMTP sends invitations to the chosen candidate address. Provider retention policies and deployments are outside this application's deletion control. Use local providers or synthetic data where external transfers are unsuitable.
 
 Scores support human review. Contact information is kept separately from scoring input and protected-trait lines are filtered where detected; filtering and model instructions cannot guarantee fairness or remove every indirect identifier. Never treat a score as an automatic hiring decision.

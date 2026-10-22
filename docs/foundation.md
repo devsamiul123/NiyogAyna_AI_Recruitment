@@ -309,3 +309,11 @@ Candidate directory rows expose only the requesting interviewer's record IDs. DE
 Raw server audio is erased on transcription completion/failure and expires after INTERVIEW_AUDIO_RETENTION_MINUTES (default 30) when the transcript worker runs. Browser queues timestamp new audio and prune old/undated chunks on reads. OCR uses private owned scratch directories; the cleanup worker removes interrupted directories older than one hour. Stopped processes and closed browsers cannot enforce wall-clock cleanup. See docs/privacy.md for deletion/export/provider limits. Structured logs redact unsafe operational field values and suppress access-query logging.
 
 Module 6 now has privacy, security/reliability, verification and documentation features numbered 6.1-6.4. Future corrections and the original required innovation are deferred to Module 8, without implementation.
+
+## Security and reliability delivery (2026-10-22)
+
+Unexpected HTTP exceptions return generic JSON with a request ID and no-store headers; operational logs retain only the exception type and route template. Explicit protected-trait lines are filtered from CV scoring evidence and job descriptions/requirements. The embedding signature is versioned as cv_index_v2_privacy so future semantic runs rebuild older vector caches. Saved results are not rewritten; rerun matching/scoring to apply changed filtering. Heuristic filtering cannot guarantee fairness or remove indirect identifiers.
+
+Bulk session deletion accepts at most 1,000 IDs. Existing environment-only SecretStr credentials, exact direct dependency pins, lockfile, persistent PostgreSQL/CV/document volumes and server policy snapshots remain in use. tools/check_repository.py checks tracked private-media paths/common credential patterns and allows only the reviewed synthetic policy PDF hash; it is not a full history/secret audit.
+
+Verification: 53 distinct scoped backend checks passed across the regression and corrected focused runs; final security/screening run passed 28 checks. All 157 frontend tests, installed-environment pip check, repository privacy check and whitespace check passed. Production frontend build passed in 6.1. Live-provider fairness, PostgreSQL concurrency, dependency vulnerability audit and clean Docker startup remain unverified.
