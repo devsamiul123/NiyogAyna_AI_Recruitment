@@ -66,7 +66,7 @@ async function dispatch(el, name, value) {
 }
 const candidate = { id: 'score', cv_id: 'cv', contact: { name: 'Alex', email: 'alex@example.com' }, filename: 'alex.pdf' }
 
-test('global selector renders default model, changes the shared selection and refreshes discovery', async () => {
+test('global selector expands from navigation and keeps the shared selection when collapsed', async () => {
   const original = globalThis.fetch, reads = []
   globalThis.fetch = async url => {
     reads.push(url)
@@ -79,6 +79,10 @@ test('global selector renders default model, changes the shared selection and re
   const ui = mount(AISelector)
   try {
     await flush()
+    assert.equal(ui.button('AI Provider').props['aria-expanded'], false)
+    assert.equal(ui.find(el => el.props.id === 'global-ai-provider'), undefined)
+    await dispatch(ui.button('AI Provider'), 'click')
+    assert.equal(ui.button('AI Provider').props['aria-expanded'], true)
     assert.equal(ui.find(el => el.props.id === 'global-ai-provider').value, 'gemini')
     assert.equal(ui.find(el => el.props.id === 'global-ai-model').value, 'gemini-3.5-flash-lite')
     await dispatch(ui.find(el => el.props.id === 'global-ai-provider'), 'change', 'ollama')
@@ -87,6 +91,13 @@ test('global selector renders default model, changes the shared selection and re
     assert.match(content(ui.root), /Local model/)
     await dispatch(ui.button('Refresh'), 'click')
     assert.ok(reads.some(url => url.includes('provider=ollama&refresh=true')))
+    await dispatch(ui.button('AI Provider'), 'click')
+    assert.equal(ui.find(el => el.props.id === 'global-ai-model'), undefined)
+    assert.equal(ai.model.value, 'local-model')
+    const readCount = reads.length
+    await dispatch(ui.button('AI Provider'), 'click')
+    assert.equal(ui.find(el => el.props.id === 'global-ai-model').value, 'local-model')
+    assert.equal(reads.length, readCount)
   } finally { ui.stop(); ai.reset(); globalThis.fetch = original }
 })
 

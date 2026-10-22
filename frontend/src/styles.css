@@ -207,7 +207,7 @@ input::file-selector-button { border: 0; border-radius: 4px; padding: 5px 10px; 
 @media (prefers-reduced-motion: reduce) { .job-card { transition: none; } }
 
 .sidebar { overflow-y: auto; }
-.sidebar > nav { flex: 1; min-height: 0; overflow-y: auto; }
+.sidebar > nav { flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
 .sidebar > .brand, .sidebar > .tagline, .sidebar-footer { flex-shrink: 0; }
 .sidebar-footer { margin-top: auto; padding-top: 16px; display: grid; gap: 12px; }
 .sidebar-footer .account-menu { margin-top: 0; padding-top: 0; gap: 7px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }

@@ -47,9 +47,9 @@ async function signOut() {
       <p class="tagline">Recruitment workspace</p>
       <nav aria-label="Main navigation">
         <RouterLink v-for="link in links" :key="link.to" :to="link.to" class="nav-link" :class="{ active: ['/cv-library', '/scoring', '/interview-analysis'].includes(link.to) && router.currentRoute.value.path.startsWith(link.to + '/') }" exact-active-class="active">{{ link.label }}</RouterLink>
+        <AISelector v-if="user.role === 'interviewer'" />
       </nav>
       <div class="sidebar-footer">
-        <AISelector v-if="user.role === 'interviewer'" />
         <div class="account-menu"><p>{{ user.full_name }}</p><span class="pill">{{ user.role }}</span><button type="button" :disabled="signingOut" @click="signOut">{{ signingOut ? 'Signing out…' : 'Sign out' }}</button><p v-if="error" class="notice error" role="alert">{{ error }}</p></div>
       </div>
     </aside>

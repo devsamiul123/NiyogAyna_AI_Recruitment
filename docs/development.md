@@ -47,7 +47,7 @@ External service transports belong in `app/integrations/`: `ai.py`, `mail.py`, `
 
 ## Shared text AI selection
 
-`frontend/src/components/AISelector.vue` is mounted once at the bottom of the interviewer's sidebar. `useAISelection.js` owns provider/model discovery, readiness, refresh and per-account browser preferences. Defaults are `gemini` / `gemini-3.5-flash-lite`. Unavailable defaults are shown explicitly; there is no silent provider fallback. Changing the selection affects subsequent requests on all feature pages. Each submission snapshots the pair; existing background jobs and historical results retain their recorded values. Logout clears the in-memory catalog, and slow old catalog requests cannot restore it. API keys stay in server configuration. Speech recognition and semantic embeddings retain their separate configuration.
+`frontend/src/components/AISelector.vue` is mounted once inside the interviewer's sidebar navigation as a collapsed **AI Provider** item. Expanding it reveals compact provider/model controls and refresh; collapsing it preserves the shared selection. `useAISelection.js` owns provider/model discovery, readiness, refresh and per-account browser preferences. Defaults are `gemini` / `gemini-3.5-flash-lite`. Unavailable defaults are shown explicitly; there is no silent provider fallback. Changing the selection affects subsequent requests on all feature pages. Each submission snapshots the pair; existing background jobs and historical results retain their recorded values. Logout clears the in-memory catalog, and slow old catalog requests cannot restore it. API keys stay in server configuration. Speech recognition and semantic embeddings retain their separate configuration.
 
 ## Automated checks
 

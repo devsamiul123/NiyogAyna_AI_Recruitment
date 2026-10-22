@@ -95,7 +95,7 @@ Replace the example email/name with your own. The command asks for a password tw
 
 ### 6. Enable AI and semantic matching
 
-**Text AI:** configure a provider in `.env`, then use the compact **Text AI** selector at the bottom of the interviewer sidebar. It defaults to Gemini and `gemini-3.5-flash-lite`, remembers each interviewer's choice on this browser, and applies to new job generation/revisions, CV analysis/scoring, interview analysis and synthetic interviews. An unconfigured provider or unavailable model must be resolved in the selector before starting AI work; existing queued requests keep their saved model. Supported settings are:
+**Text AI:** configure a provider in `.env`, then expand **AI Provider** in the interviewer sidebar navigation to choose a provider and model. The compact controls are collapsed by default to leave more room for navigation. It defaults to Gemini and `gemini-3.5-flash-lite`, remembers each interviewer's choice on this browser, and applies to new job generation/revisions, CV analysis/scoring, interview analysis and synthetic interviews. An unconfigured provider or unavailable model must be resolved in the selector before starting AI work; existing queued requests keep their saved model. Supported settings are:
 
 | Provider | Required configuration |
 | --- | --- |
