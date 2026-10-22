@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { createRenderer, h, nextTick, reactive } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { useAISelection } from '../src/composables/useAISelection.js'
 
 globalThis.Document = class {}
 globalThis.document = Object.assign(new Document(), { activeElement: null })
@@ -116,10 +117,14 @@ test('document detail is read-only and refinement uses current saved version wit
   const calls = []
   const originalFetch = globalThis.fetch
   globalThis.fetch = async (path, options) => {
+    if (path.endsWith('/ai/providers')) return new Response(JSON.stringify([{ id: 'gemini', configured: true }, { id: 'ollama', configured: true }]))
     if (!options?.method || options.method === 'GET') return new Response(JSON.stringify([{ id: path.includes('gemini') ? 'cloud-model' : 'local-model', label: 'Model' }]))
     calls.push({ path, payload: options.body ? JSON.parse(options.body) : null })
     return new Response(JSON.stringify({ status: 'queued' }))
   }
+  const ai = useAISelection()
+  await ai.initialize('detail-test')
+  ai.chooseModel('cloud-model')
   const ui = mount(savedJob({ description: '## Responsibilities\n- Maintain the full application.\n\nComplete paragraph.', missing_information: [{ kind: 'missing', message: 'Confirm salary.' }] }))
   try {
     await flush()
@@ -129,9 +134,7 @@ test('document detail is read-only and refinement uses current saved version wit
     assert.equal(ui.find(element => element.props.id === 'weight-technical_skills'), undefined)
     assert.ok(content(ui.root).includes('Missing or Recommended Information') && content(ui.root).includes('Confirm salary.'))
     assert.ok(ui.find(element => element.type === 'h2' && content(element) === 'Responsibilities'))
-    const provider = ui.find(element => element.props.id === 'revision-provider')
-    for (const option of provider.options) option.selected = option._value === 'gemini'
-    await dispatch(provider, 'change')
+    assert.equal(ui.find(element => element.type === 'select'), undefined)
     await dispatch(ui.find(element => element.props.id === 'revision-prompt'), 'input', 'Salary: BDT 80,000')
     ui.props.job = savedJob({ current_version: 3, description: 'Latest saved body' })
     await flush()
@@ -143,9 +146,12 @@ test('document detail is read-only and refinement uses current saved version wit
     await flush()
     assert.ok(content(ui.root).includes('Full revised body'))
     await dispatch(ui.find(element => element.props.id === 'revision-prompt'), 'input', 'Clarify responsibilities')
+    await ai.chooseProvider('ollama')
     await dispatch(form, 'submit')
     assert.equal(calls[1].payload.base_version, 4)
     assert.equal(calls[1].payload.prompt, 'Clarify responsibilities')
+    assert.equal(calls[1].payload.provider, 'ollama')
+    assert.equal(calls[1].payload.model, 'local-model')
   } finally { ui.stop(); globalThis.fetch = originalFetch }
 })
 
@@ -208,7 +214,8 @@ test('separate weight screen validates totals and preserves input during polling
 
 test('failed regeneration keeps saved document and instructions visible', async () => {
   const originalFetch = globalThis.fetch
-  globalThis.fetch = async (path, options) => options?.method === 'POST' ? new Response(JSON.stringify({ detail: 'Provider unavailable' }), { status: 503 }) : new Response(JSON.stringify([{ id: 'local-model', label: 'Model' }]))
+  globalThis.fetch = async (path, options) => options?.method === 'POST' ? new Response(JSON.stringify({ detail: 'Provider unavailable' }), { status: 503 }) : new Response(JSON.stringify(path.endsWith('/ai/providers') ? [{ id: 'gemini', configured: true }] : [{ id: 'gemini-3.5-flash-lite', label: 'Model' }]))
+  await useAISelection().initialize('failed-detail-test')
   const ui = mount(savedJob())
   try {
     await flush()
@@ -314,6 +321,9 @@ test('dedicated creation form submits once and navigates to the progress/details
   const router = pageRouter()
   await router.push('/jobs/new')
   await router.isReady()
+  const ai = useAISelection()
+  await ai.initialize('creation-test')
+  await ai.chooseProvider('ollama')
   const ui = mount(null, {}, JobsPage, router)
   try {
     await flush()

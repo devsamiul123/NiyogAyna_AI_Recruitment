@@ -1,10 +1,17 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import AISelector from './components/AISelector.vue'
+import { useAISelection } from './composables/useAISelection.js'
 import { useRouter } from 'vue-router'
 import { useAuth } from './composables/useAuth'
 const router = useRouter()
 const interviewRoom = computed(() => !!router.currentRoute.value.params.sessionId)
 const { user, home, logout } = useAuth()
+const ai = useAISelection()
+watch(() => user.value?.role === 'interviewer' ? user.value.id : null, id => {
+  if (id) ai.initialize(id)
+  else ai.reset()
+}, { immediate: true })
 const signingOut = ref(false)
 const error = ref('')
 const links = computed(() => user.value?.role === 'interviewer' ? [
@@ -41,7 +48,10 @@ async function signOut() {
       <nav aria-label="Main navigation">
         <RouterLink v-for="link in links" :key="link.to" :to="link.to" class="nav-link" :class="{ active: ['/cv-library', '/scoring', '/interview-analysis'].includes(link.to) && router.currentRoute.value.path.startsWith(link.to + '/') }" exact-active-class="active">{{ link.label }}</RouterLink>
       </nav>
-      <div class="account-menu"><p>{{ user.full_name }}</p><span class="pill">{{ user.role }}</span><button type="button" :disabled="signingOut" @click="signOut">{{ signingOut ? 'Signing out…' : 'Sign out' }}</button><p v-if="error" class="notice error" role="alert">{{ error }}</p></div>
+      <div class="sidebar-footer">
+        <AISelector v-if="user.role === 'interviewer'" />
+        <div class="account-menu"><p>{{ user.full_name }}</p><span class="pill">{{ user.role }}</span><button type="button" :disabled="signingOut" @click="signOut">{{ signingOut ? 'Signing out…' : 'Sign out' }}</button><p v-if="error" class="notice error" role="alert">{{ error }}</p></div>
+      </div>
     </aside>
     <main><RouterView :key="user?.id || 'guest'" /></main>
   </div>

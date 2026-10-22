@@ -3,8 +3,6 @@ import { request } from '../services/api.js'
 import { activeStatuses } from '../features/ai/status.js'
 
 export function useJobWorkspace(api = request, schedule = setTimeout, unschedule = clearTimeout) {
-  const providers = ref([])
-  const models = ref([])
   const documents = ref([])
   const jobs = ref([])
   const selected = ref(null)
@@ -14,15 +12,12 @@ export function useJobWorkspace(api = request, schedule = setTimeout, unschedule
   const workerStatus = ref(null)
   const loading = ref(true)
   const detailLoading = ref(false)
-  const modelsLoading = ref(false)
   const saving = ref(false)
   const error = ref('')
-  const modelError = ref('')
   const connectionError = ref('')
   let timer = null
   let stopped = false
   let selection = 0
-  let modelRequest = 0
   let pollRequest = 0
   let detailRequest = 0
   let eventGenerationId = null
@@ -31,21 +26,6 @@ export function useJobWorkspace(api = request, schedule = setTimeout, unschedule
     const rows = new Map(older.map(row => [row.id, row]))
     for (const row of newer) rows.set(row.id, row)
     return [...rows.values()].sort((left, right) => new Date(right.created_at) - new Date(left.created_at) || right.id.localeCompare(left.id))
-  }
-
-  async function chooseProvider(provider, refresh = false) {
-    const version = ++modelRequest
-    modelsLoading.value = true
-    models.value = []
-    modelError.value = ''
-    try {
-      const result = await api('/ai/models?provider=' + encodeURIComponent(provider) + '&refresh=' + refresh)
-      if (!stopped && version === modelRequest) models.value = result
-    } catch (exception) {
-      if (!stopped && version === modelRequest) modelError.value = exception.message
-    } finally {
-      if (!stopped && version === modelRequest) modelsLoading.value = false
-    }
   }
 
   function planPoll(delay = 1000) {
@@ -110,9 +90,8 @@ export function useJobWorkspace(api = request, schedule = setTimeout, unschedule
     loading.value = true
     error.value = ''
     try {
-      const [catalog, records, companyDocuments, worker] = await Promise.all([api('/ai/providers'), api('/jobs?limit=20'), api('/jobs/company-documents'), api('/ai/worker-status')])
+      const [records, companyDocuments, worker] = await Promise.all([api('/jobs?limit=20'), api('/jobs/company-documents'), api('/ai/worker-status')])
       if (stopped) return
-      providers.value = catalog
       jobs.value = records
       documents.value = companyDocuments
       workerStatus.value = worker
@@ -214,10 +193,9 @@ export function useJobWorkspace(api = request, schedule = setTimeout, unschedule
   function stop() {
     stopped = true
     selection++
-    modelRequest++
     pollRequest++
     if (timer !== null) unschedule(timer)
   }
 
-  return { providers, models, documents, jobs, selected, events, eventsHasMore, historyLoading, workerStatus, loading, detailLoading, modelsLoading, saving, error, modelError, connectionError, chooseProvider, selectJob, load, submit, retryJob, refreshSelected, loadOlderHistory, loadOlderEvents, stop }
+  return { documents, jobs, selected, events, eventsHasMore, historyLoading, workerStatus, loading, detailLoading, saving, error, connectionError, selectJob, load, submit, retryJob, refreshSelected, loadOlderHistory, loadOlderEvents, stop }
 }

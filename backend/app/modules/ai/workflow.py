@@ -3,7 +3,7 @@ import random
 from datetime import datetime, timedelta, timezone
 from langgraph.graph import END, START, StateGraph
 from app.integrations.ai import ProviderError
-from app.workflows.state import AIState
+from app.modules.ai.state import AIState
 
 def build_graph(providers, report, settings, sleep=asyncio.sleep):
     async def prepare(state: AIState):

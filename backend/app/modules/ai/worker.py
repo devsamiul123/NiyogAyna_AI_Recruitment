@@ -1,36 +1,20 @@
-from app.modules.interviews.identity_retention import IdentityRetentionWorker
 import asyncio
 import logging
-import signal
 from datetime import datetime, timezone
 from time import monotonic, perf_counter
-import httpx
+from uuid import UUID
+
 from langsmith.run_helpers import tracing_context
 from sqlalchemy import select, update
+
 from app.core.config import get_settings
-from app.core.logging import log_event, setup_logging
-from app.db.session import SessionLocal, engine
-from app.integrations.ai import Providers
+from app.core.logging import log_event
 from app.modules.ai.models import AIJob, WorkerHeartbeat
 from app.modules.ai.service import record_update
-from app.workflows.graph import build_graph
-from app.modules.documents.worker import DocumentWorker
-from app.modules.jobs.generation import GenerationContext, GenerationStopped
-from app.modules.jobs.models import Job
-from app.workflows.job_description import build_job_graph
-from app.integrations.publishing import PostingPlatforms
-from app.modules.publishing.worker import PostingWorker
-from app.modules.applications.worker import ApplicationWorker
-from app.modules.cvs.worker import CVWorker
-from app.modules.cvs.drive import DriveWorker, GoogleDrive
-from app.modules.screening.worker import ScreeningWorker
-from app.modules.screening.embeddings import Embeddings
-from app.modules.invitations.worker import InvitationWorker
-from app.integrations.mail import Mailer
-from app.modules.interviews.transcript_worker import TranscriptWorker
-from app.modules.post_interview.worker import AnalysisWorker
-from app.modules.reviews.worker import ReviewWorker
-from app.modules.cvs.transcript_generation_worker import TranscriptGenerationWorker
+from app.modules.ai.workflow import build_graph
+from app.modules.jobs.generation import GenerationStopped
+from app.modules.jobs.worker import generation_graph, generation_input
+
 
 class JobRemoved(Exception):
     pass
@@ -59,15 +43,13 @@ class Worker:
                 db.rollback()
                 return None
             record_update(db, job, "AI worker started", status="running", stage="prepare", progress=5)
-            target = db.get(Job, job.target_job_id) if job.target_job_id else None
             return {"workflow": job.workflow, "target_job_id": str(job.target_job_id) if job.target_job_id else None,
-                    "owner_id": job.owner_id, "title": job.input_title or (target.title if target else ""), "job_id": str(job.id), "provider": job.provider, "model": job.model,
+                    "owner_id": job.owner_id, **generation_input(db, job), "job_id": str(job.id), "provider": job.provider, "model": job.model,
                     "prompt": job.input_description if job.workflow == "job_revision" else job.prompt,
                     "revision_prompt": job.prompt if job.workflow == "job_revision" else None,
                     "attempts": job.attempts, "max_attempts": job.max_attempts}
 
     def update(self, job_id, message, **changes):
-        from uuid import UUID
         with self.sessions() as db:
             job = db.get(AIJob, UUID(job_id))
             if not job:
@@ -88,8 +70,7 @@ class Worker:
             await asyncio.to_thread(self.update, state["job_id"], message, **changes)
         try:
             if state.get("workflow") in {"job_description", "job_revision"}:
-                context = GenerationContext(self.sessions, state["target_job_id"], state["owner_id"], state["job_id"])
-                graph = build_job_graph(self.providers, report, context, self.settings, self.sleep)
+                graph = generation_graph(self.sessions, self.providers, report, state, self.settings, self.sleep)
             else:
                 graph = build_graph(self.providers, report, self.settings, self.sleep)
             with tracing_context(enabled=False):
@@ -157,41 +138,3 @@ class Worker:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             log_event("SYSTEM", "worker_stopped")
-
-async def main():
-    setup_logging("worker")
-    settings = get_settings()
-    stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for sig in [signal.SIGTERM, signal.SIGINT]:
-        try:
-            loop.add_signal_handler(sig, stop.set)
-        except (NotImplementedError, RuntimeError):
-            pass
-    try:
-        with httpx.Client(timeout=30, follow_redirects=False) as drive_client:
-            await run_workers(stop, settings, drive_client)
-    finally:
-        engine.dispose()
-
-
-async def run_workers(stop, settings, drive_client):
-    async with httpx.AsyncClient(timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=10), follow_redirects=False) as client:
-        await asyncio.gather(
-            Worker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
-            DocumentWorker(SessionLocal).run(stop),
-            TranscriptWorker(SessionLocal).run(stop),
-            AnalysisWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
-            ReviewWorker(SessionLocal).run(stop),
-            TranscriptGenerationWorker(SessionLocal, Providers(client, settings, SessionLocal)).run(stop),
-            IdentityRetentionWorker(SessionLocal).run(stop),
-            InvitationWorker(SessionLocal, Mailer(settings)).run(stop),
-            PostingWorker(SessionLocal, PostingPlatforms(client, settings), settings).run(stop),
-            ApplicationWorker(SessionLocal).run(stop),
-            ScreeningWorker(SessionLocal, Embeddings(client, settings), Providers(client, settings, SessionLocal), settings).run(stop),
-            CVWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
-            DriveWorker(SessionLocal, GoogleDrive(drive_client, settings)).run(stop),
-        )
-
-if __name__ == "__main__":
-    asyncio.run(main())

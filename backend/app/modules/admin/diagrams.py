@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from app.modules.auth.dependencies import require_admin
-from app.workflows.graph import build_graph
-from app.workflows.job_description import build_job_graph
-from app.workflows.interview_analysis import build_analysis_graph
+from app.modules.ai.workflow import build_graph
+from app.modules.jobs.workflow import build_job_graph
+from app.modules.post_interview.workflow import build_analysis_graph
 
 router = APIRouter(prefix="/api/v1/admin/diagrams", tags=["Workflow diagrams"], dependencies=[Depends(require_admin)])
 REGISTRY = {

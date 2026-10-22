@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 from app.main import app
-from app.api.router import router as hiring_router
+from app.api.router import interviewer_router as hiring_router
 from app.db.session import get_db
 from app.modules.auth import create_admin
 from app.modules.auth.dependencies import COOKIE_NAME
@@ -76,7 +76,9 @@ def test_anonymous_cannot_read_or_create(anonymous_client, resource):
 def test_candidate_cannot_access_hiring_data(client):
     job = make_job(client)
     candidate = make_candidate(client, job["id"])
-    interview = client.post("/api/v1/interviews", json={"job_id": job["id"], "candidate_id": candidate["id"], "scheduled_at": "2026-10-10T10:00:00Z"}).json()
+    response = client.post("/api/v1/interviews", json={"job_id": job["id"], "candidate_id": candidate["id"], "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()})
+    assert response.status_code == 201
+    interview = response.json()
     assert login(client, "candidate").json()["role"] == "candidate"
     assert client.get("/api/v1/auth/me").json()["email"] == "candidate@example.com"
     for resource, record in [("jobs", job), ("candidates", candidate), ("interviews", interview)]:

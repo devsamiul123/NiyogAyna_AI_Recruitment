@@ -10,6 +10,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    ports:
+      - '127.0.0.1:5433:5432'
     networks:
       - app
     healthcheck:
@@ -103,7 +105,7 @@ services:
   worker:
     image: niyogayna-backend
     pull_policy: never
-    command: [python, -m, app.workflows.worker]
+    command: [python, -m, app.worker]
     environment: *backend_environment
     extra_hosts:
       - 'host.docker.internal:host-gateway'

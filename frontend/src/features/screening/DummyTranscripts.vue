@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { useAISelection } from '../../composables/useAISelection.js'
 import { request } from '../../services/api.js'
 const props = defineProps({
   jobId: { type: String, required: true },
@@ -7,12 +8,9 @@ const props = defineProps({
 })
 const scored = ref([]),
   selected = ref([]),
-  batches = ref([]),
-  providers = ref([]),
-  models = ref([])
+  batches = ref([])
+const ai = useAISelection()
 const settings = ref({
-  provider: '',
-  model: '',
   timeout_seconds: 120,
   max_attempts: 3,
   questions: 6,
@@ -23,11 +21,8 @@ const settings = ref({
 const loading = ref(false),
   busy = ref(false),
   error = ref(''),
-  modelError = ref(''),
-  modelsLoading = ref(false),
   search = ref('')
 let version = 0,
-  modelVersion = 0,
   stopped = false,
   timer
 const active = computed(() => batches.value.filter((batch) => ['queued', 'running'].includes(batch.status)))
@@ -47,7 +42,7 @@ const visible = computed(() =>
 const total = computed(() => selected.value.length * settings.value.rounds_per_cv)
 const valid = computed(
   () =>
-    settings.value.model &&
+    ai.ready.value &&
     total.value > 0 &&
     total.value <= 100 &&
     [
@@ -103,22 +98,6 @@ async function refresh() {
     }
   }
 }
-async function loadModels() {
-  const current = ++modelVersion
-  models.value = []
-  settings.value.model = ''
-  modelError.value = ''
-  if (!settings.value.provider) return
-  modelsLoading.value = true
-  try {
-    const rows = await request('/ai/models?provider=' + settings.value.provider)
-    if (!stopped && current === modelVersion) models.value = rows
-  } catch (exception) {
-    if (!stopped && current === modelVersion) modelError.value = exception.message
-  } finally {
-    if (!stopped && current === modelVersion) modelsLoading.value = false
-  }
-}
 async function generate() {
   if (busy.value || loading.value || !valid.value) return
   const jobId = props.jobId
@@ -127,7 +106,7 @@ async function generate() {
   try {
     await request(`/cvs/jobs/${jobId}/dummy-transcripts`, {
       method: 'POST',
-      body: JSON.stringify({ ...settings.value, cv_ids: [...selected.value] }),
+      body: JSON.stringify({ ...settings.value, ...ai.selection(), cv_ids: [...selected.value] }),
     })
     if (!stopped && jobId === props.jobId) {
       selected.value = []
@@ -165,18 +144,9 @@ watch(
   },
   { immediate: true },
 )
-onMounted(async () => {
-  try {
-    const rows = await request('/ai/providers')
-    if (!stopped) providers.value = rows
-  } catch (exception) {
-    modelError.value = exception.message
-  }
-})
 onUnmounted(() => {
   stopped = true
   version++
-  modelVersion++
   clearTimeout(timer)
 })
 </script>
@@ -198,27 +168,9 @@ onUnmounted(() => {
       supported/unsubstantiated/contradictory CV claims. Larger selections use more combinations, up to 27.
       Generated interviews do not send emails or count as real participation.
     </p>
-    <p v-if="error || modelError" class="notice error" role="alert">{{ error || modelError }}</p>
+    <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     <div class="generator-settings">
-      <label
-        >Text AI provider<select v-model="settings.provider" :disabled="busy" @change="loadModels">
-          <option value="">Choose provider</option>
-          <option
-            v-for="provider in providers"
-            :key="provider.id"
-            :value="provider.id"
-            :disabled="!provider.configured"
-          >
-            {{ provider.label }}{{ provider.configured ? '' : ' (not configured)' }}
-          </option>
-        </select></label
-      ><label
-        >Model<select v-model="settings.model" :disabled="busy || modelsLoading">
-          <option value="">{{ modelsLoading ? 'Loading models...' : 'Choose text model' }}</option>
-          <option v-for="model in models" :key="model.id" :value="model.id">{{ model.label }}</option>
-        </select></label
-      ><label
-        >Seconds per attempt<input
+      <label>Seconds per attempt<input
           v-model.number="settings.timeout_seconds"
           type="number"
           min="5"

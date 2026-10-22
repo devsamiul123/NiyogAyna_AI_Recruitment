@@ -40,7 +40,7 @@ import httpx
 from app.core.logging import setup_logging
 from app.db.session import SessionLocal, engine
 from app.integrations.ai import Providers
-from app.workflows.worker import Worker
+from app.modules.ai.worker import Worker
 
 async def check():
     setup_logging('worker')

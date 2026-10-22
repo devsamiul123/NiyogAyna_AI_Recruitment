@@ -2,7 +2,6 @@ from pathlib import Path
 from uuid import UUID
 from app.core.config import get_settings
 
-MAX_FILE_BYTES = 10 * 1024 * 1024
 
 
 def storage_path(document_id: UUID, file_type: str) -> Path:

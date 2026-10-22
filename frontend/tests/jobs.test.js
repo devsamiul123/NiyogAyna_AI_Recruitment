@@ -83,18 +83,6 @@ test('switching jobs ignores a slower older detail response and unmount stops po
   assert.equal(timer.pending, false)
 })
 
-test('model selection ignores an older provider response', async () => {
-  let release
-  const api = path => path.includes('provider=ollama') ? new Promise(resolve => { release = () => resolve([{ id: 'local' }]) }) : Promise.resolve([{ id: 'cloud' }])
-  const workspace = useJobWorkspace(api)
-  const older = workspace.chooseProvider('ollama')
-  await workspace.chooseProvider('groq')
-  release()
-  await older
-  assert.deepEqual(workspace.models.value, [{ id: 'cloud' }])
-  workspace.stop()
-})
-
 test('refresh after revision submission starts polling without clearing the selected JD', async () => {
   const timer = clock()
   let revising = false

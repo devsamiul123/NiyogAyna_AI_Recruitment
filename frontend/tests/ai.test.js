@@ -77,19 +77,6 @@ test('temporary polling failures reconnect automatically without resubmitting AI
   state.stop()
 })
 
-test('model selection ignores older responses after the provider changes', async () => {
-  let finish
-  const api = (path) => path.includes('provider=ollama') ? new Promise((resolve) => { finish = resolve }) : Promise.resolve([{ id: 'new-model' }])
-  const state = useAIWorkflow(api)
-  const first = state.chooseProvider('ollama')
-  await state.chooseProvider('groq')
-  finish([{ id: 'old-model' }])
-  await first
-  assert.equal(state.models.value[0].id, 'new-model')
-  assert.equal(state.modelsLoading.value, false)
-  state.stop()
-})
-
 test('failed AI job can be requeued while server rejection is shown as an error', async () => {
   const timer = clock()
   let reject = false

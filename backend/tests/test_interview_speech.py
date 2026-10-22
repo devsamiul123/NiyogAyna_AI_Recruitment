@@ -19,7 +19,7 @@ def audio(silence=False):
     return output.getvalue()
 
 
-def test_native_speech_preserves_bangla_script_and_english():
+def test_native_speech_uses_english_language_and_preserves_recognizer_output():
     recognizer = SpeechRecognizer(Settings(_env_file=None))
     calls = []
     class Model:
@@ -31,12 +31,12 @@ def test_native_speech_preserves_bangla_script_and_english():
     result = recognizer.transcribe(audio())
     assert result[0]["text"] == "\u0986\u09ae\u09bf \u09ad\u09be\u09b2\u09cb \u0986\u099b\u09bf"
     assert result[1]["text"] == "I use Python and SQL."
-    assert calls[0]["task"] == "transcribe" and calls[0]["beam_size"] == 1 and calls[0]["language"] is None
+    assert calls[0]["task"] == "transcribe" and calls[0]["beam_size"] == 1 and calls[0]["language"] == "en"
     assert recognizer.transcribe(audio(True)) == []
     assert len(calls) == 1
 
 
-def test_cloud_transcription_preserves_bangla_and_detects_language(monkeypatch):
+def test_cloud_transcription_uses_english_language_and_preserves_recognizer_output(monkeypatch):
     import httpx
     calls = []
     class Client:
@@ -52,7 +52,7 @@ def test_cloud_transcription_preserves_bangla_and_detects_language(monkeypatch):
     result = SpeechRecognizer(settings).transcribe(audio())
     assert result[0]["text"] == "\u0986\u09ae\u09bf \u09ad\u09be\u09b2\u09cb \u0986\u099b\u09bf" and result[0]["end_ms"] == 1000
     assert calls[0][0].endswith("/audio/transcriptions")
-    assert "language" not in calls[0][1]["data"]
+    assert calls[0][1]["data"]["language"] == "en"
     assert calls[0][1]["data"]["model"] == "whisper-large-v3-turbo"
 
 

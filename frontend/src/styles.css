@@ -138,10 +138,6 @@ input::file-selector-button { border: 0; border-radius: 4px; padding: 5px 10px; 
 .job-form-screen > .muted { margin-bottom: 26px; }
 .job-form-screen form { margin-top: 22px; }
 .job-form-screen textarea { line-height: 1.65; }
-.jd-model-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: end; }
-.jd-model-grid label { display: block; margin-bottom: 8px; }
-.jd-model-grid .model-heading label { margin-bottom: 8px; }
-.jd-model-grid .model-heading button { margin: 0 0 6px; min-height: 28px; }
 .field-help { font-size: 12px; line-height: 1.6; }
 .text-error { color: #913c30; }
 .jd-detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
@@ -207,5 +203,14 @@ input::file-selector-button { border: 0; border-radius: 4px; padding: 5px 10px; 
 @media (min-width: 1450px) { .jd-detail-layout { grid-template-columns: minmax(0, 1fr) 370px; } }
 @media (max-width: 1100px) { .jd-detail-layout { grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; } .jd-paper { padding: 28px; } .job-card { flex-wrap: wrap; gap: 16px; } }
 @media (max-width: 900px) { .jd-detail-layout { grid-template-columns: 1fr; } .jd-workflow-column { grid-template-columns: 1fr; align-items: start; } }
-@media (max-width: 680px) { .jobs-header { align-items: start; } .jobs-header > .button { max-width: 160px; text-align: center; } .job-card, .job-form-screen, .jd-paper, .jd-refinement { padding: 22px; } .jd-model-grid, .jd-workflow-column { grid-template-columns: 1fr; } .job-card-actions { flex-wrap: wrap; } .jd-recommendations { padding: 18px; } .weight-row { align-items: start; } }
+@media (max-width: 680px) { .jobs-header { align-items: start; } .jobs-header > .button { max-width: 160px; text-align: center; } .job-card, .job-form-screen, .jd-paper, .jd-refinement { padding: 22px; } .jd-workflow-column { grid-template-columns: 1fr; } .job-card-actions { flex-wrap: wrap; } .jd-recommendations { padding: 18px; } .weight-row { align-items: start; } }
 @media (prefers-reduced-motion: reduce) { .job-card { transition: none; } }
+
+.sidebar { overflow-y: auto; }
+.sidebar > nav { flex: 1; min-height: 0; overflow-y: auto; }
+.sidebar > .brand, .sidebar > .tagline, .sidebar-footer { flex-shrink: 0; }
+.sidebar-footer { margin-top: auto; padding-top: 16px; display: grid; gap: 12px; }
+.sidebar-footer .account-menu { margin-top: 0; padding-top: 0; gap: 7px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.sidebar-footer .account-menu p { grid-column: 1 / -1; font-size: 12px; }
+.sidebar-footer .account-menu button { padding: 5px 8px; font-size: 11px; }
+@media (max-width: 680px) { .sidebar > nav { overflow: visible; } }

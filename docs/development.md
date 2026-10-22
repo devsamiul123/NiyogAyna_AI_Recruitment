@@ -2,7 +2,7 @@
 
 ## Commit convention
 
-Use `Update: <descriptive title>` for updates, fixes, UI refinements and special tasks, followed by a blank line and detailed bullets describing actual changes and verification. Do not label these commits Feature or Module or reuse an already completed WBS feature as the title. Use a WBS-based title only when explicitly requested. Stage all non-ignored changes with `git add -A` and commit locally on the current branch without splitting by feature.
+For work outside a specified WBS feature, use `Update: <descriptive title>`, `Modify: <descriptive title>` or `Refactor: <descriptive title>`, followed by a blank line and bullet points describing actual changes and verification. Use an exact WBS-based title when explicitly requested. Stage all current non-ignored changes with `git add -A` and commit locally on the current branch. When explicitly authorized, split substantial work into meaningful commits.
 
 ## Local services
 
@@ -21,12 +21,33 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 In a second terminal with the same virtual environment and settings:
 
 ```bash
-python -m app.workflows.worker
+python -m app.worker
 ```
 
 Run one worker process. It handles AI requests, company documents, job publication, candidate CV extraction and persisted cleanup tasks. Queued work survives restarts. Interrupted AI requests become failed; document/CV extraction is requeued and publication recovers with idempotent reconciliation. CV/publication attempts remain bounded.
 
 From `frontend`, run `npm ci` and `npm run dev`. Vite proxies `/api` to `http://127.0.0.1:8000`; set `API_PROXY_TARGET` if the backend port differs. In PowerShell with script execution disabled, use `npm.cmd`.
+
+## Finding backend code
+
+`app/main.py` starts the API; `app/api/router.py` registers feature routers and the shared interviewer permission boundary. `app/worker.py` starts all background loops. Feature code belongs in `app/modules/<feature>/`:
+
+| File | Responsibility |
+| --- | --- |
+| `router.py` | HTTP endpoints and access checks; specialized endpoints can use descriptive names such as `generation_router.py`. |
+| `schemas.py` | Validated request/response shapes. |
+| `models.py` | SQLAlchemy database tables. |
+| `service.py` | Business rules and persistence helpers. |
+| `worker.py` | Queued background processing. Specialized loops use descriptive names such as `drive_worker.py`. |
+| `workflow.py` | The feature's LangGraph steps and transitions, where a graph is needed. |
+
+For JD generation, start at `jobs/generation_router.py`, then follow `ai/worker.py` → `jobs/worker.py` → `jobs/workflow.py`. The shared AI queue keeps one concurrency budget for general requests and JDs. Job evidence/save helpers remain in `jobs/generation.py`, and prompt/output helpers in `jobs/document_output.py`. Interview analysis owns `post_interview/workflow.py` and `post_interview/worker.py`.
+
+External service transports belong in `app/integrations/`: `ai.py`, `mail.py`, `publishing.py`, and `google_drive.py`. Drive import rules and background processing belong in `cvs/drive_service.py` and `cvs/drive_worker.py`. Shared file limits/MIME types live in `core/files.py`; request-body limits live in `api/body_limit.py`. All modules use the database connection in `db/session.py`; migrations remain in `migrations/versions/`.
+
+## Shared text AI selection
+
+`frontend/src/components/AISelector.vue` is mounted once at the bottom of the interviewer's sidebar. `useAISelection.js` owns provider/model discovery, readiness, refresh and per-account browser preferences. Defaults are `gemini` / `gemini-3.5-flash-lite`. Unavailable defaults are shown explicitly; there is no silent provider fallback. Changing the selection affects subsequent requests on all feature pages. Each submission snapshots the pair; existing background jobs and historical results retain their recorded values. Logout clears the in-memory catalog, and slow old catalog requests cannot restore it. API keys stay in server configuration. Speech recognition and semantic embeddings retain their separate configuration.
 
 ## Automated checks
 
@@ -190,7 +211,7 @@ tests/manual_screening_check.py refuses any database except niyogayna_feature26_
 
 ## Post-interview analysis
 
-Module 4 uses app/modules/post_interview and app/workflows/interview_analysis.py. The shared worker adds a separate analysis loop; use the normal Compose build/start command or upgrade Alembic and restart the API/worker for local Python development. Completed sessions, saved captions and reviewed mixed-speaker labels are prerequisites. Text models come from the existing AI catalog; speech models are excluded. Q&A, claim checks, scoring and quality are separate explicit requests; navigation and page loads do not enqueue work.
+Module 4 uses `app/modules/post_interview/`, including its `workflow.py` and `worker.py`. The shared worker starts a separate analysis loop; use the normal Compose build/start command or upgrade Alembic and restart the API/worker for local Python development. Completed sessions, saved captions and reviewed mixed-speaker labels are prerequisites. Text models come from the sidebar's shared AI selection; speech models are excluded. Q&A, claim checks, scoring and quality are separate explicit requests; navigation and page loads do not enqueue work.
 
 Run python -m pytest tests/test_interview_analysis.py tests/test_interview_sessions.py tests/test_interview_transcripts.py tests/test_auth.py tests/test_diagrams.py -q for fictional API/workflow/privacy checks, then frontend npm test and the production build. tests/manual_interview_analysis_check.py requires the isolated PostgreSQL database niyogayna_module4_check and refuses other database names. It verifies populated upgrade 0020 to 0021, ORM equality, worker graph completion, cascade cleanup and empty downgrade/re-upgrade. It uses fictional records and model responses; run only on a fresh disposable database. Live model quality and browser visual interaction need separate validation.
 

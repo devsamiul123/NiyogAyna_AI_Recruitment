@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { useAISelection } from '../src/composables/useAISelection.js'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { compileScript, parse } from '@vue/compiler-sfc'
@@ -26,6 +27,7 @@ const SyntheticCVPage = await compileComponent('cvs/SyntheticCVPage.vue')
 const CandidatesPage = await compileComponent('candidates/CandidatesPage.vue')
 const DummyTranscripts = await compileComponent('screening/DummyTranscripts.vue')
 const OfficeCalendar = await compileComponent('admin/OfficeCalendarPage.vue')
+const AISelector = await compileComponent('../components/AISelector.vue')
 function node(type, text = '') {
   const element = { type, text, props: {}, children: [], parent: null, value: '', listeners: {},
     tagName: type.toUpperCase(), getRootNode: () => globalThis.document,
@@ -63,6 +65,30 @@ async function dispatch(el, name, value) {
   await flush()
 }
 const candidate = { id: 'score', cv_id: 'cv', contact: { name: 'Alex', email: 'alex@example.com' }, filename: 'alex.pdf' }
+
+test('global selector renders default model, changes the shared selection and refreshes discovery', async () => {
+  const original = globalThis.fetch, reads = []
+  globalThis.fetch = async url => {
+    reads.push(url)
+    return new Response(JSON.stringify(url.endsWith('/ai/providers') ? [
+      { id: 'gemini', label: 'Gemini', configured: true }, { id: 'ollama', label: 'Ollama', configured: true, local: true },
+    ] : [{ id: url.includes('provider=gemini') ? 'gemini-3.5-flash-lite' : 'local-model', label: 'Available model' }]))
+  }
+  const ai = useAISelection()
+  await ai.initialize('selector-ui')
+  const ui = mount(AISelector)
+  try {
+    await flush()
+    assert.equal(ui.find(el => el.props.id === 'global-ai-provider').value, 'gemini')
+    assert.equal(ui.find(el => el.props.id === 'global-ai-model').value, 'gemini-3.5-flash-lite')
+    await dispatch(ui.find(el => el.props.id === 'global-ai-provider'), 'change', 'ollama')
+    assert.equal(ai.provider.value, 'ollama')
+    assert.equal(ui.find(el => el.props.id === 'global-ai-model').value, 'local-model')
+    assert.match(content(ui.root), /Local model/)
+    await dispatch(ui.button('Refresh'), 'click')
+    assert.ok(reads.some(url => url.includes('provider=ollama&refresh=true')))
+  } finally { ui.stop(); ai.reset(); globalThis.fetch = original }
+})
 
 test('office calendar edits common hours once and accepts a shortened weekday with inherited lunch', async () => {
   const original = globalThis.fetch
@@ -466,18 +492,16 @@ test('synthetic transcript generator is visible and queues explicit LLM selectio
     if (url.includes('/dummy-transcripts')) return new Response(JSON.stringify(url.includes('/jobs/job/') ? history : []))
     return new Response(JSON.stringify([{ cv_id: 'cv', filename: 'alex.pdf', contact: { name: 'Alex' }, result: { total_score: 80 } }]))
   }
+  const ai = useAISelection()
+  await ai.initialize('generator-test')
+  await ai.chooseProvider('ollama')
   const ui = mount(DummyTranscripts, { jobId: 'job' })
   try {
     await flush()
     assert(ui.find(el => el.type === 'section' && el.props.id === 'synthetic-interviews'))
     assert.equal(ui.button('Generate 0 synthetic interviews').props.disabled, true)
     assert(actions.length === 0)
-    const provider = ui.find(el => el.type === 'select' && el.options.some(option => option._value === 'ollama'))
-    provider.props['onUpdate:modelValue']('ollama')
-    await flush()
-    await dispatch(provider, 'change')
-    await flush()
-    ui.find(el => el.type === 'select' && el.options.some(option => option._value === 'text-model')).props['onUpdate:modelValue']('text-model')
+    assert.equal(ui.find(el => el.type === 'select' && el.options.some(option => option._value === 'ollama')), undefined)
     const choose = ui.find(el => el.props['aria-label'] === 'Select alex.pdf')
     choose.checked = true
     await dispatch(choose, 'change')

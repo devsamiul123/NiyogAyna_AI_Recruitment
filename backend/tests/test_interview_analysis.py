@@ -369,7 +369,7 @@ def test_analysis_sources_are_private_to_the_job_owner(client, db, analysis_prov
 
 def test_graph_passes_provider_cooldown_to_retry():
     from app.integrations.ai import ProviderError
-    from app.workflows.interview_analysis import build_analysis_graph
+    from app.modules.post_interview.workflow import build_analysis_graph
     class Context:
         attempts = 0
         saved = None

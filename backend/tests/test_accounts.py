@@ -35,7 +35,7 @@ def test_standalone_worker_executes_without_api_import(client):
     script = """
 import asyncio
 from app.db.session import SessionLocal, engine
-from app.workflows.worker import Worker
+from app.modules.ai.worker import Worker
 
 class Provider:
     async def generate(self, provider, model, prompt):

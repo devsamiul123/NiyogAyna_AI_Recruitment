@@ -2,6 +2,7 @@
 import './cvs.css'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAISelection } from '../../composables/useAISelection.js'
 import { useCVWorkspace } from '../../composables/useCVWorkspace.js'
 import '../screening/screening.css'
 import { useScreening } from '../../composables/useScreening.js'
@@ -49,15 +50,11 @@ const {
   jobs,
   workspace,
   history,
-  providers,
-  models,
   worker,
   loading,
   busy,
-  modelsLoading,
   error,
   connectionError,
-  modelError,
   notice,
   uploadResults,
   detail,
@@ -66,8 +63,7 @@ const {
 const files = ref([])
 const fileInput = ref(null)
 const dragging = ref(false)
-const provider = ref('ollama')
-const model = ref('')
+const ai = useAISelection()
 const search = ref('')
 const jobSearch = ref('')
 const filter = ref('')
@@ -105,14 +101,13 @@ const filteredJobs = computed(() =>
 )
 const active = computed(() => workspace.value?.active_batches || [])
 const stored = computed(() => workspace.value?.stats.waiting_text || 0)
-const selectedProvider = computed(() => providers.value.find((item) => item.id === provider.value))
 const analysisWaiting = computed(() => workspace.value?.stats.waiting_analysis || 0)
 const canExtract = computed(() => !busy.value && settingsValid.value && stored.value > 0)
-const canAnalyze = computed(() => !busy.value && settingsValid.value && !modelsLoading.value && Boolean(model.value))
+const canAnalyze = computed(() => !busy.value && settingsValid.value && ai.ready.value)
 function process(operation, cvId = null, retryFailed = false) {
-  if (!settingsValid.value) return
+  if (!settingsValid.value || (operation === 'analysis' && !ai.ready.value)) return
   const settings = { timeout_seconds: timeoutSeconds.value, max_attempts: maxAttempts.value }
-  if (operation === 'analysis') Object.assign(settings, { provider: provider.value, model: model.value })
+  if (operation === 'analysis') Object.assign(settings, ai.selection())
   return cv.process(operation, settings, cvId, retryFailed)
 }
 function retryBatch(batch) {
@@ -159,11 +154,6 @@ async function upload() {
     if (fileInput.value) fileInput.value.value = ''
   }
 }
-async function chooseProvider(refresh = false) {
-  model.value = ''
-  await cv.chooseProvider(provider.value, refresh)
-  if (!stopped) model.value = models.value[0]?.id || ''
-}
 async function selectJob() {
   clearTimeout(searchTimer)
   files.value = []
@@ -192,11 +182,8 @@ watch(() => route.params.jobId, selectJob)
 onMounted(async () => {
   await cv.load()
   if (stopped) return
-  provider.value =
-    providers.value.find((item) => item.configured && item.local)?.id ||
-    providers.value.find((item) => item.configured)?.id ||
-    'ollama'
-  await Promise.all([chooseProvider(), selectJob()])
+
+  await selectJob()
 })
 onUnmounted(() => {
   stopped = true
@@ -395,46 +382,6 @@ onUnmounted(() => {
             </div>
             <p v-if="!settingsValid" class="cv-text-error">Use 5-600 seconds and 1-5 whole-number attempts.</p>
           </div>
-          <div>
-            <h2>AI Provider</h2>
-            <div class="cv-model-fields">
-              <div>
-                <label for="cv-provider">AI provider</label>
-                <select id="cv-provider" v-model="provider" :disabled="busy" @change="chooseProvider()">
-                  <option v-for="item in providers" :key="item.id" :value="item.id" :disabled="!item.configured">
-                    {{ item.label }}
-                  </option>
-                </select>
-              </div>
-              <div>
-                <label for="cv-model">Model</label>
-                <select id="cv-model" v-model="model" :disabled="busy || modelsLoading">
-                  <option value="">{{ modelsLoading ? 'Loading models…' : 'Choose a model' }}</option>
-                  <option v-for="item in models" :key="item.id" :value="item.id">
-                    {{ item.name || item.label || item.id }}
-                  </option>
-                </select>
-              </div>
-            </div>
-            <div class="cv-model-help">
-              <p class="cv-caption">
-                {{
-                  selectedProvider?.local
-                    ? 'CV text stays with your local model.'
-                    : 'CV text is sent to the selected provider to summarize the saved content.'
-                }}
-              </p>
-              <button
-                type="button"
-                class="cv-link-button"
-                :disabled="modelsLoading || busy"
-                @click="chooseProvider(true)"
-              >
-                Refresh models
-              </button>
-            </div>
-            <p v-if="modelError" class="cv-text-error" role="alert">{{ modelError }}</p>
-          </div>
         </div>
         <p v-if="semanticError || semanticConnection" class="notice error" role="alert">{{ semanticError || semanticConnection }}</p>
         <p v-if="semanticNotice" class="notice" role="status">{{ semanticNotice }}</p>
@@ -455,7 +402,7 @@ onUnmounted(() => {
             action="Analyze saved text" :disabled="!canAnalyze || !analysisWaiting" :retry-disabled="!canAnalyze"
             @run="process('analysis')" @retry="process('analysis', null, true)"
           >
-            Optional: save AI summaries using the model above. Next: match CVs against this job.
+            Optional: save AI summaries using the sidebar model. Next: match CVs against this job.
           </ProcessingStep>
           <ProcessingStep
             number="04" title="Semantic matching" caption="Compare saved CV content with this job description."

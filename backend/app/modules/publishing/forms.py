@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import HTTPException
 from app.core.config import get_settings
-from app.modules.cvs.drive import DriveError, GoogleDrive, configured
+from app.integrations.google_drive import DriveError, GoogleDrive, configured
 
 
 def is_edit_link(value):

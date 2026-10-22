@@ -5,15 +5,11 @@ export function useCVWorkspace(api = request, schedule = setTimeout, cancel = cl
   const jobs = ref([])
   const workspace = ref(null)
   const history = ref({ batches: [], total: 0 })
-  const providers = ref([])
-  const models = ref([])
   const worker = ref(null)
   const loading = ref(true)
   const busy = ref(false)
-  const modelsLoading = ref(false)
   const error = ref('')
   const connectionError = ref('')
-  const modelError = ref('')
   const notice = ref('')
   const uploadResults = ref(null)
   const detail = ref(null)
@@ -22,7 +18,6 @@ export function useCVWorkspace(api = request, schedule = setTimeout, cancel = cl
   let timer = null
   let epoch = 0
   let reads = 0
-  let modelEpoch = 0
   let detailEpoch = 0
   let selectedId = ''
   let filters = { offset: 0, search: '', status: '' }
@@ -98,29 +93,12 @@ export function useCVWorkspace(api = request, schedule = setTimeout, cancel = cl
   async function load() {
     loading.value = true
     try {
-      const catalog = await api('/ai/providers')
       if (stopped) return
-      providers.value = catalog
       await loadJobs()
     } catch (exception) {
       if (!stopped) error.value = exception.message
     } finally {
       if (!stopped) loading.value = false
-    }
-  }
-
-  async function chooseProvider(provider, refreshModels = false) {
-    const current = ++modelEpoch
-    modelsLoading.value = true
-    models.value = []
-    modelError.value = ''
-    try {
-      const result = await api('/ai/models?provider=' + encodeURIComponent(provider) + '&refresh=' + refreshModels)
-      if (!stopped && current === modelEpoch) models.value = result
-    } catch (exception) {
-      if (!stopped && current === modelEpoch) modelError.value = exception.message
-    } finally {
-      if (!stopped && current === modelEpoch) modelsLoading.value = false
     }
   }
 
@@ -208,7 +186,6 @@ export function useCVWorkspace(api = request, schedule = setTimeout, cancel = cl
   function stop() {
     stopped = true
     epoch++
-    modelEpoch++
     detailEpoch++
     reads++
     if (timer !== null) cancel(timer)
@@ -217,15 +194,11 @@ export function useCVWorkspace(api = request, schedule = setTimeout, cancel = cl
     jobs,
     workspace,
     history,
-    providers,
-    models,
     worker,
     loading,
     busy,
-    modelsLoading,
     error,
     connectionError,
-    modelError,
     notice,
     uploadResults,
     detail,
@@ -233,7 +206,6 @@ export function useCVWorkspace(api = request, schedule = setTimeout, cancel = cl
     load,
     selectJob,
     refresh,
-    chooseProvider,
     upload,
     process,
     cancelBatch,

@@ -212,27 +212,6 @@
   color: #64748b;
   font-size: 13px;
 }
-.cv-model-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: 12px;
-}
-.cv-model-fields label {
-  margin: 0 0 6px;
-  display: block;
-  font-size: 11px;
-  color: #64748b;
-}
-.cv-model-fields select {
-  font-size: 12px;
-}
-.cv-model-help {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 8px;
-}
 .cv-link-button {
   color: #2456a6;
   padding: 0;
@@ -807,7 +786,6 @@
   .cv-queue-column {
     grid-template-columns: 1fr;
   }
-  .cv-model-fields,
   .cv-file-filters {
     grid-template-columns: 1fr;
   }
@@ -838,7 +816,6 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px 24px;
 }
-.cv-analysis-controls .cv-model-help,
 .cv-analysis-actions,
 .cv-next-step {
   grid-column: 1 / -1;
@@ -897,9 +874,6 @@
 .cv-generator-form select,
 .cv-generator-form textarea {
   width: 100%;
-}
-.cv-generator-form .cv-model-fields {
-  margin: 18px 0;
 }
 .cv-section-options {
   display: grid;
@@ -966,9 +940,6 @@
 }
 .cv-analysis-controls {
   display: block;
-}
-.cv-analysis-controls .cv-model-help {
-  margin: 12px 0;
 }
 .cv-synthetic-page .panel {
   padding: 22px;

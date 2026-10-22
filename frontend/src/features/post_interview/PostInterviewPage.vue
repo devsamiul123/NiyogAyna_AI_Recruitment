@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { listRecords, request } from '../../services/api.js'
+import { listRecords } from '../../services/api.js'
+import { useAISelection } from '../../composables/useAISelection.js'
 import { usePostInterview } from '../../composables/usePostInterview.js'
 import BulkReviewList from '../../components/BulkReviewList.vue'
 import DetailsDrawer from '../../components/DetailsDrawer.vue'
@@ -15,13 +16,10 @@ const route = useRoute(),
   router = useRouter(),
   analysis = usePostInterview()
 const { workspace, loading, error } = analysis
-const jobs = ref([]),
-  jobId = ref(''),
-  providers = ref([]),
-  models = ref([]),
-  catalogError = ref(''),
-  modelsLoading = ref(false)
-const settings = ref({ provider: '', model: '', timeout_seconds: 120, max_attempts: 3 })
+const jobs = ref([]), jobId = ref('')
+const ai = useAISelection()
+const limits = ref({ timeout_seconds: 120, max_attempts: 3 })
+const settings = computed(() => ({ ...limits.value, ...ai.selection() }))
 const activeKind = ref('qa')
 const kinds = {
   qa: 'Question and answer analysis',
@@ -32,32 +30,14 @@ const kinds = {
 const current = computed(() => workspace.value?.analyses.find((row) => row.kind === activeKind.value))
 const canProcess = computed(() =>
   Boolean(
-    settings.value.provider &&
-      settings.value.model &&
+    ai.ready.value &&
       settings.value.timeout_seconds >= 5 &&
       settings.value.timeout_seconds <= 600 &&
       settings.value.max_attempts >= 1 &&
       settings.value.max_attempts <= 5,
   ),
 )
-let catalogVersion = 0,
-  stopped = false
-async function loadModels() {
-  const version = ++catalogVersion
-  models.value = []
-  settings.value.model = ''
-  catalogError.value = ''
-  if (!settings.value.provider) return
-  modelsLoading.value = true
-  try {
-    const rows = await request('/ai/models?provider=' + encodeURIComponent(settings.value.provider))
-    if (!stopped && version === catalogVersion) models.value = rows
-  } catch (exception) {
-    if (!stopped && version === catalogVersion) catalogError.value = exception.message
-  } finally {
-    if (!stopped && version === catalogVersion) modelsLoading.value = false
-  }
-}
+let stopped = false
 watch(
   () => route.params.interviewId,
   async (id) => {
@@ -81,10 +61,9 @@ function refreshDetails() {
 }
 onMounted(async () => {
   try {
-    const values = await Promise.all([listRecords('jobs'), request('/ai/providers')])
+    const rows = await listRecords('jobs')
     if (!stopped) {
-      jobs.value = values[0]
-      providers.value = values[1]
+      jobs.value = rows
     }
   } catch (exception) {
     if (!stopped) error.value = exception.message
@@ -92,7 +71,6 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   stopped = true
-  catalogVersion++
   analysis.stop()
 })
 </script>
@@ -129,36 +107,16 @@ onUnmounted(() => {
       <h2>Processing settings</h2>
       <div class="analysis-settings">
         <label
-          >Text AI provider<select v-model="settings.provider" @change="loadModels">
-            <option value="">Choose provider</option>
-            <option
-              v-for="provider in providers"
-              :key="provider.id"
-              :value="provider.id"
-              :disabled="!provider.configured"
-            >
-              {{ provider.label }}{{ provider.configured ? '' : ' (not configured)' }}
-            </option>
-          </select></label
-        >
-        <label
-          >Model<select v-model="settings.model" :disabled="modelsLoading">
-            <option value="">{{ modelsLoading ? 'Loading...' : 'Choose text model' }}</option>
-            <option v-for="model in models" :key="model.id" :value="model.id">{{ model.label }}</option>
-          </select></label
-        >
-        <label
           >Seconds per attempt<input
-            v-model.number="settings.timeout_seconds"
+            v-model.number="limits.timeout_seconds"
             type="number"
             min="5"
             max="600" /></label
         ><label
-          >Total attempts<input v-model.number="settings.max_attempts" type="number" min="1" max="5"
+          >Total attempts<input v-model.number="limits.max_attempts" type="number" min="1" max="5"
         /></label>
       </div>
-      <p v-if="catalogError" class="notice error" role="alert">{{ catalogError }}</p>
-      <p v-if="!canProcess" class="muted">Choose a configured text model to enable processing.</p>
+      <p v-if="!canProcess" class="muted">Choose an available text model in the sidebar and valid processing limits.</p>
     </section>
     <BulkReviewList
       :job-id="jobId"

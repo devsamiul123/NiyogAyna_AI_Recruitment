@@ -495,7 +495,10 @@ def test_populated_screening_migration_blocks_destructive_downgrade(client, db, 
     search(client, db, job_id, scoring_provider)
     with pytest.raises(RuntimeError, match="screening data"):
         command.downgrade(Config("alembic.ini"), "0014_cv_processing_phases")
-    assert client.get(f"/api/v1/screening/jobs/{job_id}").json()["search"]["status"] == "completed"
+    command.upgrade(Config("alembic.ini"), "head")
+    response = client.get(f"/api/v1/screening/jobs/{job_id}")
+    assert response.status_code == 200, response.text
+    assert response.json()["search"]["status"] == "completed"
 
 
 def test_embedding_model_signature_prefix_dimensions_and_private_errors():

@@ -75,17 +75,6 @@ test('switching jobs ignores a slow earlier workspace response', async () => {
   cv.stop()
 })
 
-test('model discovery ignores an older provider response', async () => {
-  let release
-  const cv = useCVWorkspace(async path => path.includes('provider=ollama') ? new Promise(resolve => { release = resolve }) : [{ id: 'new-model' }], () => 1, () => {})
-  const old = cv.chooseProvider('ollama')
-  await cv.chooseProvider('gemini')
-  release([{ id: 'old-model' }])
-  await old
-  assert.equal(cv.models.value[0].id, 'new-model')
-  cv.stop()
-})
-
 test('connection errors keep saved progress and recover without creating work', async () => {
   const clock = timers()
   let fail = false

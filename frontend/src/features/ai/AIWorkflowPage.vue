@@ -1,24 +1,19 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, watch } from 'vue'
+import { onMounted, onUnmounted, reactive } from 'vue'
 import RequestState from '../../components/RequestState.vue'
+import { useAISelection } from '../../composables/useAISelection.js'
 import { useAIWorkflow } from '../../composables/useAIWorkflow'
 import { canRetry, statusLabel } from './status'
-const { providers, models, jobs, selected, events, workerStatus, loading, modelsLoading, saving, error, modelError, connectionError, load, chooseProvider, selectJob, submit, retryJob, stop } = useAIWorkflow()
-const form = reactive({ provider: '', model: '', prompt: '' })
-const selectedProvider = computed(() => providers.value.find((provider) => provider.id === form.provider))
-watch(() => form.provider, async (provider) => {
-  form.model = ''
-  if (provider) await chooseProvider(provider)
-})
-watch(models, (items) => {
-  if (!items.some((item) => item.id === form.model)) form.model = items[0]?.id || ''
-})
+const ai = useAISelection()
+const { ready: aiReady } = ai
+const { jobs, selected, events, workerStatus, loading, saving, error, connectionError, load, selectJob, submit, retryJob, stop } = useAIWorkflow()
+const form = reactive({ prompt: '' })
 async function start() {
-  if (await submit({ ...form })) form.prompt = ''
+  if (!ai.ready.value) return
+  if (await submit({ ...form, ...ai.selection() })) form.prompt = ''
 }
 async function initialize() {
   await load()
-  if (!form.provider) form.provider = providers.value.find((provider) => provider.configured)?.id || ''
 }
 function date(value) {
   return new Date(value.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(value) ? value : `${value}Z`).toLocaleString()
@@ -34,13 +29,8 @@ onUnmounted(stop)
   <div class="workspace-grid">
     <section class="panel"><h2>New request</h2>
       <form @submit.prevent="start"><fieldset :disabled="saving || loading">
-        <label for="ai-provider">Provider</label><select id="ai-provider" v-model="form.provider" required><option disabled value="">Choose a provider</option><option v-for="provider in providers" :key="provider.id" :value="provider.id" :disabled="!provider.configured">{{ provider.label }}{{ provider.configured ? '' : ' — Not configured' }}</option></select>
-        <div class="model-heading"><label for="ai-model">Model</label><button type="button" class="secondary" :disabled="!form.provider || modelsLoading" @click="chooseProvider(form.provider, true)">Refresh models</button></div>
-        <select id="ai-model" v-model="form.model" required :disabled="modelsLoading || !models.length"><option disabled value="">{{ modelsLoading ? 'Loading models…' : 'Choose a model' }}</option><option v-for="model in models" :key="model.id" :value="model.id">{{ model.label }}</option></select>
-        <p v-if="modelError" class="notice error" role="alert">{{ modelError }}</p><p v-else-if="form.provider && !modelsLoading && !models.length" class="muted">No usable models were found. Check the provider setup and refresh.</p>
-        <p v-if="selectedProvider && !selectedProvider.local" class="notice">This provider receives your prompt. Use sample data; free-tier quotas and pricing depend on your account.</p>
         <label for="ai-prompt">Prompt</label><textarea id="ai-prompt" v-model="form.prompt" required maxlength="20000" rows="6" placeholder="Explain three useful skills for a frontend developer." />
-        <button type="submit" :disabled="modelsLoading || !form.model || !form.prompt.trim()">{{ saving ? 'Queuing request…' : 'Run request' }}</button>
+        <button type="submit" :disabled="!aiReady || !form.prompt.trim()">{{ saving ? 'Queuing request…' : 'Run request' }}</button>
       </fieldset></form>
     </section>
     <section class="panel"><h2>Request progress</h2><p v-if="!selected" class="empty">Submit a request to see its progress.</p>

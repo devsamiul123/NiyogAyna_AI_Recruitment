@@ -14,7 +14,7 @@ from app.modules.publishing.models import JobPosting
 from app.modules.publishing.service import ACTIVE, approved, posting_read, preview
 from app.modules.publishing.forms import get_forms, is_edit_link
 from app.modules.cvs.models import DriveSync
-from app.modules.cvs.drive import ACTIVE as DRIVE_ACTIVE
+from app.modules.cvs.drive_service import ACTIVE as DRIVE_ACTIVE
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["Job publishing"], dependencies=[Depends(require_interviewer)])
 Platform = Literal["bluesky", "blogger"]

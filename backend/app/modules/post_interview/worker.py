@@ -10,7 +10,7 @@ from app.modules.post_interview.analysis import output_schema, prompt_for, valid
 from app.modules.post_interview.models import InterviewAnalysis
 from app.modules.post_interview.service import ACTIVE, fingerprint, snapshot
 from app.modules.screening.analysis import completion
-from app.workflows.interview_analysis import build_analysis_graph
+from app.modules.post_interview.workflow import build_analysis_graph
 
 
 class AnalysisStopped(Exception):

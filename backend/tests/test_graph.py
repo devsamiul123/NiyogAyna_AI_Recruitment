@@ -1,7 +1,7 @@
 import asyncio
 from app.core.config import Settings
 from app.integrations.ai import ProviderError
-from app.workflows.graph import build_graph
+from app.modules.ai.workflow import build_graph
 from test_ai import FakeProviders
 
 def test_shared_state_and_retry_after_are_carried_through_graph():

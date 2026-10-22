@@ -63,7 +63,7 @@ def seed():
 def run_worker():
     from app.core.config import get_settings
     from app.db.session import SessionLocal
-    from app.workflows.worker import Worker
+    from app.modules.ai.worker import Worker
     async def no_sleep(delay):
         return None
     asyncio.run(Worker(SessionLocal, SyntheticProvider(), get_settings(), no_sleep).run_one())

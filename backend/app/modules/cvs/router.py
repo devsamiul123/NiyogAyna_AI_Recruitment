@@ -2,10 +2,9 @@ from typing import Annotated
 from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from app.integrations.ai import Providers, ProviderError, get_providers
-from app.modules.ai.schemas import Provider
+from app.modules.cvs.schemas import DriveRequest, ExtractionRequest
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.applications.models import ApplicationCV
 from app.modules.applications.service import cv_path, cv_read
@@ -16,26 +15,11 @@ from app.modules.cvs.storage import MAX_BATCH_BYTES, MAX_BATCH_FILES, MAX_JOB_FI
 from app.modules.jobs.models import Job
 from app.modules.jobs.service import owned_job
 from app.core.config import get_settings
-from app.modules.cvs.drive import ACTIVE as DRIVE_ACTIVE, configured, folder_id, sync_read
+from app.modules.cvs.drive_service import ACTIVE as DRIVE_ACTIVE, configured, folder_id, sync_read
 from app.modules.cvs.models import DriveSync
 
 router = APIRouter(prefix="/cvs", tags=["CV workspace"])
 ProviderClient = Annotated[Providers, Depends(get_providers)]
-
-
-class ExtractionRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    provider: Provider | None = None
-    model: str | None = Field(default=None, min_length=1, max_length=200)
-    timeout_seconds: int = Field(default=120, ge=5, le=600, strict=True)
-    max_attempts: int = Field(default=3, ge=1, le=5, strict=True)
-    cv_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=100)
-    retry_failed: bool = False
-
-
-class DriveRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    folder: str | None = Field(default=None, min_length=1, max_length=500)
 
 
 @router.get("/jobs/{job_id}/drive")

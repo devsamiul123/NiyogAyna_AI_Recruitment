@@ -7,7 +7,7 @@ from app.integrations.ai import ProviderError
 from app.core.logging import log_event
 from app.modules.jobs.generation import EvidenceError
 from app.modules.jobs.document_output import DocumentOutputError, compose_document_prompt, compose_information_prompt, parse_document, parse_information
-from app.workflows.state import AIState
+from app.modules.ai.state import AIState
 
 
 class JobDescriptionState(AIState, total=False):

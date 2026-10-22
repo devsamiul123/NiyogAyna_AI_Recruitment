@@ -100,16 +100,10 @@
 }
 .cv-processing-top {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   padding-bottom: 16px;
   border-bottom: 1px solid #e2e8f0;
-}
-.cv-processing-top .cv-model-fields {
-  margin: 0;
-}
-.cv-processing-top .cv-model-help {
-  margin-top: 6px;
 }
 .cv-workspace > .cv-upload-panel,
 .cv-workspace > .cv-processing-hub {
@@ -287,7 +281,7 @@
 }
 .jd-refinement fieldset {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.65fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px 18px;
 }
 .jd-refinement label[for='revision-prompt'] {
@@ -296,22 +290,12 @@
 }
 .jd-refinement #revision-prompt {
   grid-column: 1;
-  grid-row: 2 / 4;
   min-height: 96px;
-  margin: 0;
-}
-.jd-refinement .jd-model-grid {
-  grid-column: 2;
-  grid-row: 1 / 4;
-  align-self: center;
   margin: 0;
 }
 .jd-refinement .field-help,
 .jd-refinement .actions {
   grid-column: 1 / -1;
-}
-.jd-refinement .jd-model-grid label {
-  margin-top: 0;
 }
 .scr-ranked-card,
 .scr-top-ranked {
@@ -382,7 +366,6 @@
     display: block;
   }
   .jd-refinement #revision-prompt,
-  .jd-refinement .jd-model-grid,
   .jd-refinement .actions {
     margin: 10px 0;
   }

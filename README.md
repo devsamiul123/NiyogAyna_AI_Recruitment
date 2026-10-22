@@ -95,7 +95,7 @@ Replace the example email/name with your own. The command asks for a password tw
 
 ### 6. Enable AI and semantic matching
 
-**Text AI:** configure at least one provider in `.env`, then choose its text model in the application. Supported settings are:
+**Text AI:** configure a provider in `.env`, then use the compact **Text AI** selector at the bottom of the interviewer sidebar. It defaults to Gemini and `gemini-3.5-flash-lite`, remembers each interviewer's choice on this browser, and applies to new job generation/revisions, CV analysis/scoring, interview analysis and synthetic interviews. An unconfigured provider or unavailable model must be resolved in the selector before starting AI work; existing queued requests keep their saved model. Supported settings are:
 
 | Provider | Required configuration |
 | --- | --- |
@@ -142,7 +142,7 @@ docker compose up -d --no-deps --force-recreate backend worker
 
 ### 7. Prepare speech recognition
 
-Local transcription uses CPU **faster-whisper small**, with automatic language detection for English and Bangla in their original scripts. Prepare the model before the first call:
+Local transcription uses CPU **faster-whisper small**. The current recognizer explicitly passes English (`language="en"`) for local and Groq transcription; language handling is in `backend/app/modules/interviews/speech.py`. Prepare the model before the first call:
 
 ```bash
 docker compose exec worker python -m app.modules.interviews.speech
@@ -327,7 +327,8 @@ Docker is the recommended installation path. For local development, use Python 3
 | Folder | Purpose |
 | --- | --- |
 | `backend/app/modules/` | Authentication, jobs, CVs, screening, interviews, invitations and post-interview APIs/data/services. |
-| `backend/app/workflows/` | LangGraph workflows and the background worker entry point. |
+| `backend/app/worker.py` | Starts the background processing loops. |
+| `backend/app/modules/*/workflow.py` | LangGraph steps belonging to that feature. |
 | `backend/migrations/` | Alembic database schema upgrades. |
 | `frontend/src/` | Vue pages, navigation, components and API composables. |
 | `infra/postgres/` | PostgreSQL image build with pgvector; application logic stays in backend/frontend. |

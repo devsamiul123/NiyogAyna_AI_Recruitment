@@ -11,7 +11,8 @@ from app.core.config import get_settings
 from app.integrations.publishing import PostingPlatforms
 from app.modules.applications.models import ApplicationCV
 from app.modules.applications.service import cv_path
-from app.modules.cvs.drive import DriveError, DriveWorker, GoogleDrive
+from app.integrations.google_drive import DriveError, GoogleDrive
+from app.modules.cvs.drive_worker import DriveWorker
 from app.modules.cvs.models import DriveImport, DriveSync
 from app.modules.jobs.models import Job
 from app.modules.publishing.models import JobPosting
