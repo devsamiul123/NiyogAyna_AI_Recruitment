@@ -8,12 +8,12 @@ const emit = defineEmits(['view', 'updated'])
 const data = ref({ entries: [], total: 0, counts: {}, step_counts: {}, interview_total: 0, ready: 0 })
 const batches = ref([]), selected = ref([]), filter = ref('not_analyzed'), search = ref(''), offset = ref(0)
 const busy = ref(false), loading = ref(false), error = ref('')
-const labels = { qa: 'Question and answer analysis', claims: 'CV claim verification', scores: 'Interview scoring', quality: 'Interview quality' }
+const labels = { qa: 'Question and answer analysis', claims: 'CV claim verification', scores: 'Interview scoring', quality: 'Interview quality', assessment: 'Assessment & report' }
 const titles = { analyzed: 'Analyzed', not_analyzed: 'Not analyzed', attention: 'Needs attention', processing: 'Processing' }
 let version = 0, stopped = false, timer, searchTimer
 const steps = computed(() => Object.entries(labels).map(([id, label]) => ({ id, label, done: data.value.step_counts?.[id] || 0,
   total: data.value.interview_total || 0, running: data.value.entries.some(row => row.steps?.[id]?.status === 'processing'),
-  caption: id === 'qa' ? 'Group questions and check answers' : id === 'claims' ? 'Compare the CV with interview evidence' : id === 'scores' ? 'Assess skills and communication' : 'Review coverage and question quality' })))
+  caption: id === 'qa' ? 'Group questions and check answers' : id === 'claims' ? 'Compare the CV with interview evidence' : id === 'scores' ? 'Assess skills and communication' : id === 'quality' ? 'Review coverage and question quality' : 'Save findings and printable report' })))
 const history = computed(() => batches.value.filter(batch => !['queued', 'running'].includes(batch.status)))
 const active = computed(() => batches.value.filter(batch => batch.kind === 'interview' && ['queued', 'running'].includes(batch.status)))
 const ready = computed(() => data.value.ready || 0)
@@ -86,7 +86,7 @@ onUnmounted(() => { stopped = true; version++; clearTimeout(timer); clearTimeout
     <WorkflowProgress :steps="steps" />
     <section class="panel">
       <div class="analysis-run-heading">
-        <div><h2>Completed interviews</h2><p class="muted">One run covers all four steps. Current saved results are reused; missing evidence is shown as needs attention.</p></div>
+        <div><h2>Completed interviews</h2><p class="muted">One run covers all five steps. Current saved results are reused; missing evidence is shown as needs attention.</p></div>
         <button v-if="ready" :disabled="busy || !canProcess" @click="start">{{ busy ? 'Queueing…' : selected.length ? 'Analyze selected (' + selected.length + ')' : 'Analyze ready interviews (' + Math.min(ready, 100) + ')' }}</button>
         <span v-else-if="data.interview_total && !data.counts.processing" class="pill">No new interviews ready</span>
       </div>
@@ -104,7 +104,7 @@ onUnmounted(() => { stopped = true; version++; clearTimeout(timer); clearTimeout
           <tbody><tr v-for="row in data.entries" :key="row.id">
             <td><input v-if="row.selectable" v-model="selected" type="checkbox" :value="row.id" :disabled="busy" :aria-label="'Select interview ' + row.name" /></td>
             <td><strong>{{ row.name }}</strong> <span v-if="row.synthetic" class="pill">Dummy</span><small>{{ new Date(row.scheduled_at).toLocaleString() }} · {{ row.id.slice(0, 8) }}</small></td>
-            <td><div class="analysis-row-steps"><span v-for="(label, key) in labels" :key="key" :class="row.steps?.[key]?.status" :title="label + ': ' + (row.steps?.[key]?.message || 'Not started')">{{ Object.keys(labels).indexOf(key) + 1 }}</span></div><small>{{ row.completed_steps || 0 }}/4 complete</small></td>
+            <td><div class="analysis-row-steps"><span v-for="(label, key) in labels" :key="key" :class="row.steps?.[key]?.status" :title="label + ': ' + (row.steps?.[key]?.message || 'Not started')">{{ Object.keys(labels).indexOf(key) + 1 }}</span></div><small>{{ row.completed_steps || 0 }}/5 complete</small></td>
             <td>{{ titles[row.status] }}<details v-if="row.status === 'attention'"><summary>Details</summary><p>{{ row.message }}</p><p v-for="(step, key) in row.steps" :key="key">{{ labels[key] }}: {{ step.message }}</p></details></td>
             <td><button class="secondary" @click="emit('view', row.id)">View summary</button></td>
           </tr></tbody>

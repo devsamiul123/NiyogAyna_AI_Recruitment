@@ -7,13 +7,15 @@ import { usePostInterview } from '../../composables/usePostInterview.js'
 import InterviewAnalysisWorkflow from './InterviewAnalysisWorkflow.vue'
 import InterviewAnalysisSummary from './InterviewAnalysisSummary.vue'
 import DetailsDrawer from '../../components/DetailsDrawer.vue'
+import AssessmentsPage from '../assessments/AssessmentsPage.vue'
+import AssessmentReport from '../assessments/AssessmentReport.vue'
 import './post-interview.css'
 
 const route = useRoute(),
   router = useRouter(),
   analysis = usePostInterview()
 const { workspace, loading, error } = analysis
-const jobs = ref([]), jobId = ref('')
+const jobs = ref([]), jobId = ref(''), refreshKey = ref(0)
 const ai = useAISelection()
 const settings = computed(() => ai.selection())
 const canProcess = computed(() => ai.ready.value)
@@ -37,6 +39,7 @@ function closeDetails() {
   router.push('/interview-analysis')
 }
 function refreshDetails() {
+  refreshKey.value++
   if (workspace.value) analysis.refresh()
 }
 onMounted(async () => {
@@ -44,6 +47,7 @@ onMounted(async () => {
     const rows = await listRecords('jobs')
     if (!stopped) {
       jobs.value = rows
+      if (!route.params.interviewId && !jobId.value) jobId.value = rows[0]?.id || ''
     }
   } catch (exception) {
     if (!stopped) error.value = exception.message
@@ -58,21 +62,22 @@ onUnmounted(() => {
 <template>
   <div class="post-interview-page">
     <header class="page-header">
-      <h1>Interview analysis</h1>
+      <h1>Interview analysis &amp; reports</h1>
       <p class="muted">
-        Analyze completed interviews in one run, track four steps and review each candidate in one compact summary.
+        Analyze completed interviews in one run, track five steps and review each candidate in one compact summary.
       </p>
     </header>
-    <section class="panel">
+    <section v-if="jobs.length" class="panel">
       <label
         >Job<select v-model="jobId" @change="selectJob">
-          <option value="">Choose a job</option>
           <option v-for="job in jobs" :key="job.id" :value="job.id">{{ job.title }}</option>
         </select></label
       >
     </section>
+    <p v-if="!jobs.length" class="panel muted">Create a job to view interview analysis and reports.</p>
     <p v-if="jobId && !canProcess" class="muted">Choose an available text model in the sidebar.</p>
     <InterviewAnalysisWorkflow :job-id="jobId" :settings="settings" :can-process="canProcess" @view="view" @updated="refreshDetails" />
+    <AssessmentsPage :job-id="jobId" :refresh-key="refreshKey" @view="view" />
     <DetailsDrawer
       :open="Boolean(route.params.interviewId)"
       title="Interview analysis details"
@@ -95,6 +100,7 @@ onUnmounted(() => {
           This older transcript has mixed speakers. Correct them in the saved interview room.
         </p>
         <InterviewAnalysisSummary :workspace="workspace" />
+        <AssessmentReport :interview-id="workspace.interview_id" :refresh-key="refreshKey" />
       </div>
     </DetailsDrawer>
   </div>

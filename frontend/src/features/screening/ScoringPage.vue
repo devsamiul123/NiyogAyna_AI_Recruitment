@@ -6,7 +6,7 @@ import { useScreening } from '../../composables/useScreening.js'
 import { useAISelection } from '../../composables/useAISelection.js'
 import { useCVWorkspace } from '../../composables/useCVWorkspace.js'
 import CandidateScoreDetails from './CandidateScoreDetails.vue'
-const props = defineProps({ jobId: String, embedded: Boolean })
+const props = defineProps({ jobId: String, embedded: Boolean, locked: Boolean })
 const emit = defineEmits(['view-cv'])
 const route = useRoute()
 const jobId = computed(() => props.jobId || route.params.jobId)
@@ -48,6 +48,7 @@ const blocked = computed(
 )
 const scoringReady = computed(
   () =>
+    !props.locked &&
     !busy.value &&
     ai.ready.value &&
     data.value?.job.approved &&
@@ -56,6 +57,7 @@ const scoringReady = computed(
 )
 const canScore = computed(
   () =>
+    !props.locked &&
     !busy.value &&
     ai.ready.value &&
     selected.value.length &&

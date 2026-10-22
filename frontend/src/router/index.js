@@ -22,7 +22,6 @@ import CVLibraryPage from '../features/cvs/CVLibraryPage.vue'
 import ApplicationsPage from '../features/applications/ApplicationsPage.vue'
 import { clearSession, useAuth } from '../composables/useAuth'
 import { accessRedirect } from '../features/auth/access'
-import AssessmentsPage from '../features/assessments/AssessmentsPage.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -57,7 +56,7 @@ const router = createRouter({
     { path: '/candidates', component: CandidatesPage, meta: { interviewer: true } },
     { path: '/interviews', component: InterviewSessionsPage, meta: { interviewer: true } },
     { path: '/interview-analysis', component: PostInterviewPage, meta: { interviewer: true } },
-    { path: '/assessments', component: AssessmentsPage, meta: { interviewer: true } },
+    { path: '/assessments', redirect: '/interview-analysis', meta: { interviewer: true } },
     { path: '/interview-analysis/:interviewId', component: PostInterviewPage, meta: { interviewer: true } },
     { path: '/interviews/:sessionId', component: InterviewRoomPage, meta: { interviewer: true } },
     { path: '/candidate/interviews', component: InterviewSessionsPage, meta: { candidate: true } },

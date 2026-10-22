@@ -15,6 +15,7 @@ from app.modules.applications.worker import ApplicationWorker
 from app.modules.cvs.drive_worker import DriveWorker
 from app.modules.cvs.transcript_generation_worker import TranscriptGenerationWorker
 from app.modules.cvs.worker import CVWorker
+from app.modules.cvs.workflow_worker import CVWorkflowWorker
 from app.modules.documents.worker import DocumentWorker
 from app.modules.interviews.identity_retention import IdentityRetentionWorker
 from app.modules.interviews.transcript_worker import TranscriptWorker
@@ -51,6 +52,7 @@ async def run_workers(stop, settings, drive_client):
             TranscriptWorker(SessionLocal).run(stop),
             AnalysisWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
             ReviewWorker(SessionLocal).run(stop),
+            CVWorkflowWorker(SessionLocal).run(stop),
             TranscriptGenerationWorker(SessionLocal, Providers(client, settings, SessionLocal)).run(stop),
             IdentityRetentionWorker(SessionLocal).run(stop),
             InvitationWorker(SessionLocal, Mailer(settings)).run(stop),

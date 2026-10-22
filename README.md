@@ -164,11 +164,10 @@ Recreate `backend worker` using the command above. The server sends consented au
 | Workspace | What to do |
 | --- | --- |
 | **Jobs** | Create/refine a JD, review versions, save score weights and approve the current version. Edit, weights and publishing actions are inside job details and return there. |
-| **Applied Jobs** | Choose a job, collect candidate uploads or import CVs, then explicitly run **Extract text**, optional **Analyze with AI**, and **Semantic** using that job's approved JD. |
+| **Applied Jobs** | Opens the first job directly. Collect CVs, then use **Start processing** to run extraction, AI summaries, semantic matching and scoring in stage order. Review rankings and unified CV results. |
 | **Candidates** | Browse compact account-linked rows and application, eligibility and interview counts. Choose a job to show its current CV score. Candidates enter through applications or dummy generation. |
 | **Interviews** | Select a job, choose candidates, preview appointments and schedule one or up to 50 sessions. Email and delivery history are in this workspace. Further rounds for the same job/candidate use different appointment times. |
-| **Interview analysis** | Choose a job and start all four analyses with one action. Track per-step progress, statistics and history; open one combined summary per interview round. |
-| **Assessment & reports** | Save per-round assessments, compare all saved candidates or a selection from one job, and open/download printable evidence-linked HTML reports. Dummy and real rounds remain labelled. |
+| **Analysis & reports** | Opens the first job directly. One action runs Q&A, CV claims, interview scoring, quality and assessment/report generation. Review one combined summary per round and compare saved candidates. |
 | **Admin** | Manage accounts, shared processing limits and the office calendar; upload company documents and view workflow diagrams. |
 
 CV uploads accept PDF/DOCX up to **10 MB each**, or **50 files / 100 MB** per bulk upload. Extraction includes native text and Tesseract English/Bengali OCR for image-based CVs. Company documents also accept PDF/DOCX up to 10 MB, but their extraction does not include OCR; retrieval uses local keyword matching with source references.
@@ -177,7 +176,7 @@ CV uploads accept PDF/DOCX up to **10 MB each**, or **50 files / 100 MB** per bu
 
 Uploading does not automatically start CV text/AI/semantic processing. Later uploads wait for a new explicit request. Queues persist across navigation/logout; failed items can retry singly or in batches, and unfinished items/batches can be cancelled. Saved results remain available. Semantic matching requires extracted text and an approved JD; scoring also requires saved job weights. See [screening setup](docs/development.md#semantic-search-and-scoring) for details.
 
-**Applied Jobs** combines CV collection and ranking in one job workspace. Four steps show extraction, optional AI summaries, semantic matching and scoring, with completed and passed-forward counts. Only matching/close CVs can score. Switch between **CV collection** and **Ranked candidates**, or open a CV's unified overview for text, summaries, matches, scores and personal information. Old scoring URLs redirect here.
+**Applied Jobs** combines collection and ranking in one workspace. **Start processing** snapshots the current CVs and selected model; later uploads wait for the next run. Each stage finishes across the entire snapshot before successful CVs proceed. AI failures do not enter matching, and only matching/close CVs enter scoring. Current saved steps are reused; failures can resume in another run. The compact horizontal stepper shows processed/pass-forward counts and cancellation; history remains collapsed. Original per-file actions remain available when no workflow is active. Switch between **CV collection** and **Ranked candidates**, or open one CV overview for text, summaries, match evidence, scores and contacts.
 
 ### Schedule and send invitations
 
@@ -273,7 +272,7 @@ Optional face enrollment needs candidate consent. Local browser models send only
 - **Interview scoring:** six nullable evidence-backed dimensions; the equal-weight overall score appears only when all dimensions are assessable.
 - **Interview quality:** question value, coverage, approximate word share/time estimates and grounded next-interview improvements.
 
-Choose a job and a text model in the sidebar. **Analyze ready interviews** queues the next 100 eligible completed rounds; tick interviews to process a selection instead. One durable run performs Q&A, CV claims, scoring and quality in sequence, reusing current saved results. Statistics and step counters update automatically as sessions complete. Search and Not analyzed / All / Analyzed / Needs attention filters organize the list; collapsed run history preserves earlier outcomes. Missing CV evidence blocks claim verification while the other steps continue. Fix missing evidence and resume to process only unfinished steps. Current fully analyzed rounds are excluded; changed sources can be refreshed.
+The first job is selected automatically; use the job dropdown to switch. Choose a text model in the sidebar and use **Analyze ready interviews** for the next 100 eligible completed rounds, or tick specific rounds. One durable run performs Q&A, CV claims, scoring, quality and assessment/report generation in sequence. Current saved steps are reused. Statistics, five step counters and collapsed history update automatically; search and status filters organize the list. Failed or blocked analyses do not stop other steps, and reports are saved only when their current CV and Q&A prerequisites exist. Fix missing evidence and resume unfinished steps; current fully processed rounds are excluded.
 
 **View summary** presents all four outcomes together, with compact scores and counts plus expandable findings/evidence. Q&A accepts missing fields and reports uncertain or no-interview conversations without inventing scores. Runs continue while you leave or sign out. Citations open saved source turns; source changes mark affected results outdated. Strict citation/speaker validation rejects ungrounded output, and cancelled output cannot overwrite a newer run. These results require human review and do not make hiring decisions. Live AI judgment quality and browser visual interaction remain unverified.
 
@@ -287,7 +286,7 @@ In **Interviews**, choose a job and expand **Generate synthetic interview transc
 
 ## Start, stop and update
 
-In **Assessment & reports**, select a job and process one eligible round or a selected batch from the same searchable status-filtered list. Open completed results to compare or export reports. Assessments require the interview's linked CV to have current semantic matching and scoring, plus current Q&A analysis. Optional claim checks, interview scoring and quality are included only when current. Component scores stay separate, missing evidence remains explicit, and source changes mark saved assessments outdated. Update them before comparison or export; browser Print/Save as PDF is the supported printing path.
+In **Analysis & reports**, the fifth step saves a per-round assessment and printable report. Assessments require current CV semantic matching/scoring and Q&A analysis; current optional claim checks, interview scores and quality are included. Compare all saved candidates or selected candidates below the shared workflow. Component scores stay separate, missing evidence remains explicit and changed sources mark reports outdated. Open the candidate summary for report preview, HTML download and browser Print/Save as PDF.
 
 **Compare all candidates** uses the latest saved round for each candidate in the job. Alternatively, expand **Choose rounds** to select any number of different candidates and pick another saved round. Every selected assessment must be current. The comparison shows one candidate per row with full evidence available through Inspect assessment. Dummy and real rounds can be combined and remain clearly marked; no automatic winner is selected.
 

@@ -58,11 +58,11 @@ def test_one_click_runs_all_steps_reuses_saved_results_and_survives_logout(clien
     assert batch.status == "succeeded", [row.steps for row in db.scalars(select(ReviewItem).where(ReviewItem.batch_id == batch.id))]
     assert db.get(InterviewAnalysis, values["qa"].id).run_id == previous
     item = db.scalar(select(ReviewItem).where(ReviewItem.batch_id == batch.id))
-    assert set(item.steps) == set(OUTPUTS) and all(step["status"] == "succeeded" for step in item.steps.values())
+    assert set(item.steps) == {*OUTPUTS, "assessment"} and all(step["status"] == "succeeded" for step in item.steps.values())
     login(client)
     listed = client.get(path + "?status=all").json()
     assert listed["ready"] == 0 and listed["counts"]["analyzed"] == 1
-    assert listed["entries"][0]["completed_steps"] == 4
+    assert listed["entries"][0]["completed_steps"] == 5
     assert client.post(path, json={"settings": SETTINGS}).status_code == 409
 
 
@@ -85,7 +85,8 @@ def test_blocked_claim_step_does_not_prevent_other_analysis_and_resumes_only_mis
     db.commit()
     response = client.post(endpoint, json={"settings": SETTINGS})
     assert response.status_code == 202, response.text
-    assert run_workflow(db, analysis_provider, UUID(response.json()["id"])).status == "succeeded"
+    assert run_workflow(db, analysis_provider, UUID(response.json()["id"])).status == "failed"
+    assert db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.kind == "claims")).status == "succeeded"
     assert all(row.run_id == previous[row.kind] for row in db.scalars(select(InterviewAnalysis)) if row.kind != "claims")
 
 

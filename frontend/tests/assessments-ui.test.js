@@ -17,6 +17,8 @@ async function compile(url) {
   return 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 }
 const Page = (await import(await compile(new URL('../src/features/assessments/AssessmentsPage.vue', import.meta.url)))).default
+const Report = (await import(await compile(new URL('../src/features/assessments/AssessmentReport.vue', import.meta.url)))).default
+
 globalThis.Document = class {}
 globalThis.document = Object.assign(new Document(), { activeElement: null })
 function element(type) {
@@ -39,7 +41,7 @@ const renderer = createRenderer({
 const nodes = root => [root, ...root.children.flatMap(nodes)]
 const text = root => [root.text || '', ...root.children.map(text)].join(' ')
 async function settle() { for (let index = 0; index < 10; index++) { await Promise.resolve(); await nextTick() } }
-function mount(api, reviewApi) {
+function mount(api, reviewApi, Component = Page, props = { jobId: 'job' }) {
   const calls = []
   const oldFetch = globalThis.fetch
   globalThis.fetch = async (path, options) => {
@@ -50,30 +52,19 @@ function mount(api, reviewApi) {
     return { ok: true, json: async () => data }
   }
   const root = { children: [] }
-  const app = renderer.createApp(Page)
+  const app = renderer.createApp(Component, props)
   app.component('RouterLink', defineComponent({ props: ['to'], setup: (props, { slots }) => () => h('a', { href: props.to }, slots.default?.()) }))
   app.mount(root)
   return { root, calls, close() { app.unmount(); globalThis.fetch = oldFetch } }
 }
 
-test('assessment UI requires a completed round and current prerequisites without auto-saving', async () => {
-  const view = mount(path => path.includes('/jobs?') ? [{ id: 'job', title: 'Role' }] : path.includes('/interviews?') ?
-    [{ interview_id: 'round', name: 'Candidate', scheduled_at: '2026-10-14T10:00:00Z', candidate_id: 'candidate' }] :
-    { preview: null, saved: null, error: 'Complete current question and answer analysis', source_hash: null })
+test('report section explains missing prerequisites without automatically saving', async () => {
+  const view = mount(() => ({ preview: null, saved: null, error: 'Complete current question and answer analysis' }), null, Report, { interviewId: 'round' })
   try {
     await settle()
-    const selects = () => nodes(view.root).filter(node => node.type === 'select')
-    selects()[0].props['onUpdate:modelValue']('job')
-    await settle()
-    nodes(view.root).find(node => node.type === 'button' && text(node).trim() === 'View').props.onClick()
-    await settle()
     assert.match(text(view.root), /Complete current question and answer analysis/)
-    const save = nodes(view.root).find(node => node.type === 'button' && text(node).includes('Save assessment'))
-    assert.equal(save, undefined)
     assert.ok(view.calls.every(call => !call.options.method))
-    selects()[0].props['onUpdate:modelValue']('')
-    await settle()
-    assert.doesNotMatch(text(view.root), /Complete current question and answer analysis/)
+    assert.equal(nodes(view.root).find(node => node.type === 'button'), undefined)
   } finally { view.close() }
 })
 
@@ -85,8 +76,6 @@ test('candidate comparison choices allow at most one saved round per candidate',
   ])
   try {
     await settle()
-    nodes(view.root).find(node => node.type === 'select').props['onUpdate:modelValue']('job')
-    await settle()
     const choices = () => nodes(view.root).filter(node => node.type === 'input' && node.props.type === 'checkbox' && !node.props['aria-label'])
     choices()[0].props['onUpdate:modelValue'](['one'])
     await settle()
@@ -95,28 +84,20 @@ test('candidate comparison choices allow at most one saved round per candidate',
   } finally { view.close() }
 })
 
-test('saved assessment and report controls open in a closable drawer instead of below the list', async () => {
+test('saved report controls and evidence are available in the combined candidate content', async () => {
   const result = { candidate: { name: 'Saved candidate' }, job: { id: 'job', title: 'Role', version: 1 },
     interview: { id: 'round', scheduled_at: '2030-01-01T10:00:00Z', synthetic: false },
     cv: { id: 'cv', filename: 'cv.pdf' }, cv_score: { total_score: 80, dimensions: {} }, cv_model: { provider: 'test', model: 'test' },
     qa_summary: 'Saved evidence', qa_dimensions: {}, position: 'Review', strengths: [], gaps: [], coverage: [], warnings: [],
     analyses: { qa: { result: { summary: 'Saved Q&A', coverage: [], pairs: [], warnings: [] }, source: { turns: [] } } }, provenance: {}, interview_scores: null }
   const view = mount(path => path.includes('/jobs?') ? [{ id: 'job', title: 'Role' }] : path.includes('/interviews?') ? [] :
-    { preview: null, saved: { saved_at: '2030-01-01T10:00:00Z', stale: false, result }, error: null })
+    ({ preview: null, saved: { saved_at: '2030-01-01T10:00:00Z', stale: false, result }, error: null }), null, Report, { interviewId: 'round' })
   try {
     await settle()
-    nodes(view.root).find(node => node.type === 'select').props['onUpdate:modelValue']('job')
-    await settle()
-    nodes(view.root).find(node => node.type === 'button' && text(node).trim() === 'View').props.onClick()
-    await settle()
-    const dialog = nodes(view.root).find(node => node.props?.role === 'dialog')
-    assert.ok(dialog)
-    assert.match(text(dialog), /Saved candidate/)
-    assert.ok(nodes(dialog).some(node => node.props?.href === '/api/v1/assessments/interviews/round/report'))
-    await nodes(dialog).find(node => node.props?.['aria-label'] === 'Close assessment details').props.onClick()
-    await settle()
+    assert.ok(nodes(view.root).some(node => node.props?.href === '/api/v1/assessments/interviews/round/report'))
+    assert.match(text(view.root), /Report ready/)
+    assert.ok(nodes(view.root).some(node => node.type === 'details' && text(node).includes('Full assessment')))
     assert.equal(nodes(view.root).find(node => node.props?.role === 'dialog'), undefined)
-    assert.doesNotMatch(text(view.root), /Saved candidate/)
   } finally { view.close() }
 })
 
@@ -124,8 +105,6 @@ test('compare all sends more than four mixed candidate rounds in JSON with no au
   const entries = Array.from({ length: 6 }, (_, index) => ({ interview_id: 'round-' + index, candidate_id: 'candidate-' + index, name: 'Candidate ' + index, scheduled_at: '2030-01-01T10:00:00Z', assessment_id: 'saved-' + index, synthetic: index % 2 === 0 }))
   const view = mount(path => path.includes('/jobs?') ? [{ id: 'job', title: 'Role' }] : path.endsWith('/compare') ? { candidates: [], note: 'Test comparison', synthetic_warning: 'Mixed fictional and real interviews' } : entries)
   try {
-    await settle()
-    nodes(view.root).find(node => node.type === 'select').props['onUpdate:modelValue']('job')
     await settle()
     assert.equal(view.calls.filter(call => call.path.endsWith('/compare')).length, 0)
     await nodes(view.root).find(node => node.type === 'button' && text(node).includes('Compare all candidates (6)')).props.onClick()
@@ -137,35 +116,13 @@ test('compare all sends more than four mixed candidate rounds in JSON with no au
   } finally { view.close() }
 })
 
-test('bulk assessment UI defaults to not analyzed and queues only explicit eligible selections', async () => {
-  let queued = false
-  const view = mount(path => path.includes('/jobs?') ? [{ id: 'job', title: 'Role' }] : [], (path, options) => {
-    if (options.method === 'POST') { queued = true; return { id: 'batch' } }
-    if (path.includes('/batches/history')) return []
-    const all = path.includes('status=all')
-    const entries = queued ? [] : [{ id: 'ready', name: 'Ready candidate', scheduled_at: '2030-01-01T10:00:00Z', status: 'not_analyzed', selectable: true, message: 'Ready' }]
-    if (all) entries.push({ id: 'saved', name: 'Already analyzed', scheduled_at: '2030-01-01T09:00:00Z', status: 'analyzed', selectable: false, message: 'Saved' })
-    return { entries, total: entries.length, counts: { not_analyzed: queued ? 0 : 1, analyzed: queued ? 2 : 1 } }
-  })
+test('merged comparison section has no separate assessment processing action', async () => {
+  const view = mount(() => [])
   try {
     await settle()
-    nodes(view.root).find(node => node.type === 'select').props['onUpdate:modelValue']('job')
-    await settle()
-    assert.ok(view.calls.some(call => call.path.includes('status=not_analyzed')))
+    assert.match(text(view.root), /Compare candidates/)
+    assert.equal(nodes(view.root).filter(node => node.type === 'select').length, 0)
+    assert.doesNotMatch(text(view.root), /Process selected|Save assessment|Choose a job/)
     assert.ok(view.calls.every(call => !call.options.method))
-    const filter = nodes(view.root).find(node => node.type === 'select' && node.options.some(option => option._value === 'all'))
-    filter.props['onUpdate:modelValue']('all')
-    await settle()
-    const choices = nodes(view.root).filter(node => node.type === 'input' && node.props.type === 'checkbox')
-    assert.equal(choices.length, 1)
-    assert.equal(choices[0].props['aria-label'], 'Select Ready candidate')
-    choices[0].props['onUpdate:modelValue'](['ready'])
-    await settle()
-    await nodes(view.root).find(node => node.type === 'button' && text(node).includes('Process selected (1)')).props.onClick()
-    await settle()
-    const actions = view.calls.filter(call => call.options.method === 'POST')
-    assert.equal(actions.length, 1)
-    assert.deepEqual(JSON.parse(actions[0].options.body), { interview_ids: ['ready'], settings: null })
-    assert.equal(nodes(view.root).filter(node => node.type === 'input' && node.props.type === 'checkbox').length, 0)
   } finally { view.close() }
 })

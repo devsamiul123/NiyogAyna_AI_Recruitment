@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import defer
 from app.modules.admin.service import processing_limits
+from app.modules.cvs.workflow_guard import ensure_workflow_available
 from app.core.config import get_settings
 from app.modules.applications.models import ApplicationCV
 from app.modules.jobs.schemas import ScoreWeights
@@ -111,7 +112,8 @@ def score_blocked_ids(db, job):
     )
 
 
-def queue_search(db, job, payload):
+def queue_search(db, job, payload, *, commit=True, workflow_id=None):
+    ensure_workflow_available(db, job.id, workflow_id)
     approved_job(job)
     active = db.scalar(
         select(func.count())
@@ -160,7 +162,10 @@ def queue_search(db, job, payload):
     db.flush()
     for cv in cvs:
         db.add(SemanticMatch(search_id=search.id, cv_id=cv.id, cv_revision=cv.screening_revision))
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
     return search_read(db, search, job)
 
 
@@ -216,7 +221,8 @@ def match_read(match, cv, search, job):
     }
 
 
-def queue_scoring(db, job, payload):
+def queue_scoring(db, job, payload, *, commit=True, limits=None, workflow_id=None):
+    ensure_workflow_available(db, job.id, workflow_id)
     approved_job(job)
     search = latest_search(db, job.id)
     if not search or search.id != payload.search_id or search.job_version != job.current_version:
@@ -272,7 +278,7 @@ def queue_scoring(db, job, payload):
         job_snapshot={"title": job.title, "description": job.description},
         provider=payload.provider,
         model=payload.model,
-        **processing_limits(db).model_dump(),
+        **(limits or processing_limits(db)).model_dump(),
     )
     db.add(batch)
     db.flush()
@@ -290,7 +296,10 @@ def queue_scoring(db, job, payload):
                 },
             )
         )
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
     return batch_read(db, batch)
 
 
@@ -344,7 +353,7 @@ def batch_read(db, batch):
     }
 
 
-def cancel_scoring(db, batch):
+def cancel_scoring(db, batch, *, commit=True):
     if batch.status not in ACTIVE:
         raise HTTPException(409, "This scoring batch has finished")
     for item in db.scalars(
@@ -352,7 +361,8 @@ def cancel_scoring(db, batch):
     ):
         item.status, item.stage = "cancelled", "cancelled"
     batch.status, batch.completed_at = "cancelled", datetime.now(timezone.utc)
-    db.commit()
+    if commit:
+        db.commit()
     return batch_read(db, batch)
 
 

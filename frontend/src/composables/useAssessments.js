@@ -9,12 +9,13 @@ export function useAssessments(api = request) {
   let version = 0
   let selected = ''
 
-  async function load(id) {
+  async function load(id, preserve = false) {
     const current = ++version
+    const keep = preserve && id === selected
     selected = id
-    workspace.value = null
+    if (!keep) workspace.value = null
     error.value = ''
-    loading.value = !!id
+    loading.value = !!id && !keep
     if (!id) return
     try {
       const data = await api(`/assessments/interviews/${id}`)

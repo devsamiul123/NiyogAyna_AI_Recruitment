@@ -7,7 +7,7 @@ from app.modules.post_interview.models import InterviewAnalysis
 from app.modules.post_interview.service import ACTIVE, fingerprint, snapshot
 from app.modules.reviews.models import ReviewBatch, ReviewItem
 
-INTERVIEW_STEPS = ("qa", "claims", "scores", "quality")
+INTERVIEW_STEPS = ("qa", "claims", "scores", "quality", "assessment")
 KINDS = {*INTERVIEW_STEPS, "assessment", "interview"}
 
 
@@ -32,13 +32,13 @@ def interview_state(db, interview):
     runnable = any(row["source_hash"] and row["status"] != "analyzed" for row in steps.values())
     try:
         source_hash = review_source(db, interview, "interview")
-        message = "Current analysis saved" if done == 4 else "Run all four steps; current saved steps are reused"
+        message = "Current analysis and report saved" if done == len(INTERVIEW_STEPS) else "Run all five steps; current saved steps are reused"
     except HTTPException as error:
         source_hash, message = None, str(error.detail)
     existing = db.scalar(select(InterviewAnalysis.id).where(InterviewAnalysis.interview_id == interview.id).limit(1))
-    status = "processing" if active else "analyzed" if done == 4 else "attention" if existing or not source_hash else "not_analyzed"
+    status = "processing" if active else "analyzed" if done == len(INTERVIEW_STEPS) else "attention" if existing or not source_hash else "not_analyzed"
     return {"status": status, "source_hash": source_hash if runnable and not active else None,
-        "message": message, "steps": steps, "completed_steps": done, "progress": round(done / 4 * 100)}
+        "message": message, "steps": steps, "completed_steps": done, "progress": round(done / len(INTERVIEW_STEPS) * 100)}
 
 
 def review_state(db, interview, kind, ignore_reservation=False):
@@ -50,7 +50,7 @@ def review_state(db, interview, kind, ignore_reservation=False):
         query = select(InterviewAnalysis).where(InterviewAnalysis.interview_id == interview.id, InterviewAnalysis.kind == kind)
     row = db.scalar(query)
     reserved = db.scalar(select(ReviewItem.id).join(ReviewBatch).where(ReviewItem.interview_id == interview.id,
-        ReviewBatch.kind.in_([kind, "interview"] if kind != "assessment" else [kind]),
+        ReviewBatch.kind.in_([kind, "interview"]),
         ReviewItem.status.in_(["queued", "running"]), ReviewBatch.status.in_(["queued", "running"]))) if not ignore_reservation else None
     if reserved or (kind != "assessment" and row and row.status in ACTIVE):
         return {"status": "processing", "source_hash": None, "progress": row.progress if row and kind != "assessment" else 0,

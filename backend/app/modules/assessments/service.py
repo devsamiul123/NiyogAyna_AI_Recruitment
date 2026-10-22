@@ -138,7 +138,15 @@ def assessment_read(db, row, interview):
             "stale": stale, "result": row.result}
 
 
-def save_assessment(db, interview, expected_hash, commit=True):
+def save_assessment(db, interview, expected_hash, commit=True, review_batch_id=None):
+    from app.modules.reviews.models import ReviewBatch, ReviewItem
+    reservation = select(ReviewItem.id).join(ReviewBatch).where(ReviewItem.interview_id == interview.id,
+        ReviewBatch.kind.in_(["assessment", "interview"]), ReviewBatch.status.in_(["queued", "running"]),
+        ReviewItem.status.in_(["queued", "running"]))
+    if review_batch_id:
+        reservation = reservation.where(ReviewBatch.id != review_batch_id)
+    if db.scalar(reservation.limit(1)):
+        raise HTTPException(409, "This interview is reserved by a background run")
     source_hash, result = build_assessment(db, interview)
     if expected_hash != source_hash:
         raise HTTPException(409, "Assessment sources changed; reload before saving")

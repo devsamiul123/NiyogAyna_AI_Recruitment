@@ -11,6 +11,7 @@ globalThis.document = Object.assign(new Document(), { activeElement: null })
 async function compileComponent(url) {
   const { descriptor } = parse(await readFile(url, 'utf8'), { filename: url.pathname })
   let source = compileScript(descriptor, { id: url.pathname, inlineTemplate: true }).content
+  source = source.replace(/^import ['"][^'"]+\.css['"];?$/gm, '')
   for (const match of [...source.matchAll(/from ['"]([^'"]+)['"]/g)]) {
     const name = match[1]
     let target

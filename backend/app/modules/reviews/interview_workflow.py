@@ -3,6 +3,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from app.modules.admin.schemas import ProcessingLimits
 from app.modules.admin.service import processing_limits
+from app.modules.assessments.service import build_assessment, save_assessment
 from app.modules.post_interview.models import InterviewAnalysis
 from app.modules.post_interview.schemas import AnalysisInput
 from app.modules.post_interview.service import ACTIVE, queue_analysis
@@ -16,6 +17,14 @@ def advance_interview(db, batch, item, interview):
     for kind in INTERVIEW_STEPS:
         previous = steps.get(kind, {})
         if previous.get("status") in {"failed", "blocked", "cancelled"}:
+            continue
+        if kind == "assessment":
+            try:
+                source_hash, _ = build_assessment(db, interview)
+                save_assessment(db, interview, source_hash, commit=False, review_batch_id=batch.id)
+                steps[kind] = {"status": "succeeded", "progress": 100, "message": "Assessment and printable report saved"}
+            except HTTPException as error:
+                steps[kind] = {"status": "blocked", "message": str(error.detail)}
             continue
         row = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.interview_id == interview.id,
             InterviewAnalysis.kind == kind))

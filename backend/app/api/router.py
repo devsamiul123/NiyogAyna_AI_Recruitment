@@ -10,6 +10,7 @@ from app.modules.auth.dependencies import require_interviewer
 from app.modules.auth.router import router as auth_router
 from app.modules.candidates.router import router as candidates_router
 from app.modules.cvs.router import router as cvs_router
+from app.modules.cvs.workflow_router import router as cv_workflow_router
 from app.modules.cvs.transcript_generation_router import router as synthetic_interviews_router
 from app.modules.documents.router import router as documents_router
 from app.modules.interviews.identity import router as identity_router
@@ -29,7 +30,7 @@ from app.modules.screening.router import router as screening_router
 interviewer_router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_interviewer)])
 for feature_router in (
     generation_router, jobs_router, candidates_router, interviews_router, ai_router,
-    cvs_router, screening_router, invitations_router, post_interview_router,
+    cvs_router, cv_workflow_router, screening_router, invitations_router, post_interview_router,
     assessments_router, reviews_router, synthetic_interviews_router,
 ):
     interviewer_router.include_router(feature_router)

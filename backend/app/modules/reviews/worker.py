@@ -61,7 +61,7 @@ class ReviewWorker:
                         if source_hash != item.source_hash:
                             raise HTTPException(409, "Sources changed while queued; refresh before retrying")
                         if batch.kind == "assessment":
-                            save_assessment(db, interview, item.source_hash, commit=False)
+                            save_assessment(db, interview, item.source_hash, commit=False, review_batch_id=batch.id)
                             item.status = "succeeded"
                         else:
                             limits = ProcessingLimits(**{key: batch.settings.get(key, value)

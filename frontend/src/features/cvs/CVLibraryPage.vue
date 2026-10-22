@@ -7,7 +7,8 @@ import { useCVWorkspace } from '../../composables/useCVWorkspace.js'
 import '../screening/screening.css'
 import { useScreening } from '../../composables/useScreening.js'
 import ExtractionBatch from './ExtractionBatch.vue'
-import ProcessingStep from './ProcessingStep.vue'
+import WorkflowProgress from '../../components/WorkflowProgress.vue'
+import { useCVWorkflow } from '../../composables/useCVWorkflow.js'
 import DriveImport from './DriveImport.vue'
 import ScoringPage from '../screening/ScoringPage.vue'
 import CVOverview from './CVOverview.vue'
@@ -18,6 +19,25 @@ const route = useRoute()
 const router = useRouter()
 const cv = useCVWorkspace()
 const semantic = useScreening()
+const workflow = useCVWorkflow()
+const { active: activeWorkflow, latest: latestWorkflow, busy: workflowBusy, error: workflowError } = workflow
+const stageLabels = { text: 'Extract text', analysis: 'Analyze with AI', semantic: 'Semantic matching', scoring: 'Scoring & ranking' }
+const processingSteps = computed(() => Object.entries(stageLabels).map(([id, label], index) => {
+  const run = activeWorkflow.value, saved = run?.steps?.[id]
+  const totals = [workspace.value?.stats.total || 0, flow.value.text || 0, flow.value.text || 0, flow.value.matched || 0]
+  const done = { text: flow.value.text, analysis: flow.value.analysis, semantic: flow.value.semantic, scoring: flow.value.scored }
+  return { id, label, total: run ? saved?.total ?? (index ? run.steps?.[Object.keys(stageLabels)[index - 1]]?.passed || 0 : run.total) : totals[index],
+    done: run ? saved?.completed || 0 : done[id] || 0,
+    passed: run ? saved?.passed || 0 : id === 'semantic' ? flow.value.matched || 0 : done[id] || 0,
+    failed: run ? saved?.failed || 0 : ({ text: workspace.value?.stats.text_failed, analysis: workspace.value?.stats.analysis_failed, semantic: semanticData.value?.semantic_failed }[id] || 0),
+    running: run?.stage === id }
+}))
+const canStartWorkflow = computed(() => !activeWorkflow.value && !workflowBusy.value && !active.value.length && !semanticQueue.value.length &&
+  (flow.value.matched || 0) <= (flow.value.scored || 0) + (semanticData.value?.scorable_ids?.length || 0) && ai.ready.value && semanticData.value?.job.approved &&
+  ((workspace.value?.stats.waiting_text || 0) + (workspace.value?.stats.text_failed || 0) + (workspace.value?.stats.waiting_analysis || 0) +
+   (workspace.value?.stats.analysis_failed || 0) + (semanticData.value?.waiting_semantic || 0) + (semanticData.value?.semantic_failed || 0) +
+   (semanticData.value?.scorable_ids?.length || 0)) > 0)
+watch(workflow.runs, () => { if (route.params.jobId) { cv.refresh(); semantic.refresh() } })
 const scoreDetail = ref(null), scoreError = ref('')
 let overviewVersion = 0
 const activeView = computed(() => route.query.view === 'ranking' ? 'ranking' : 'collection')
@@ -25,7 +45,7 @@ const flow = computed(() => semanticData.value?.workflow || {})
 function showView(view) { router.replace({ query: { ...route.query, view } }) }
 function closeOverview() { overviewVersion++; cv.closeDetail(); scoreDetail.value = null; scoreError.value = '' }
 async function scoreCVs(ids = semanticData.value?.scorable_ids || []) {
-  if (!ai.ready.value || semanticBusy.value || !semanticData.value?.job.approved || !ids.length) return
+  if (activeWorkflow.value || !ai.ready.value || semanticBusy.value || !semanticData.value?.job.approved || !ids.length) return
   const result = await semantic.score({ search_id: semanticData.value.search.id, cv_ids: ids.slice(0, 100), ...ai.selection() })
   if (result) showView('ranking')
 }
@@ -43,7 +63,7 @@ const semanticStates = computed(
 const semanticQueue = computed(() => (semanticData.value?.active_searches || []).map((batch, index) => ({
   ...batch, operation: 'semantic', sequence: index + 1,
 })))
-const canSemantic = computed(() => !semanticBusy.value && semanticData.value?.job.approved)
+const canSemantic = computed(() => !activeWorkflow.value && !semanticBusy.value && semanticData.value?.job.approved)
 const semanticLabel = (item) =>
   item?.stale
     ? 'Refresh needed'
@@ -88,19 +108,14 @@ const fileInput = ref(null)
 const dragging = ref(false)
 const ai = useAISelection()
 const search = ref('')
-const jobSearch = ref('')
 const filter = ref('')
 const offset = ref(0)
 const historyOffset = ref(0)
-const filteredJobs = computed(() =>
-  jobs.value.filter((job) => job.title.toLowerCase().includes(jobSearch.value.toLowerCase()))
-)
 const active = computed(() => workspace.value?.active_batches || [])
 const stored = computed(() => workspace.value?.stats.waiting_text || 0)
-const analysisWaiting = computed(() => workspace.value?.stats.waiting_analysis || 0)
-const canExtract = computed(() => !busy.value && stored.value > 0)
-const canAnalyze = computed(() => !busy.value && ai.ready.value)
+const canAnalyze = computed(() => !activeWorkflow.value && !busy.value && ai.ready.value)
 function process(operation, cvId = null, retryFailed = false) {
+  if (activeWorkflow.value) return
   if ((operation === 'analysis' && !ai.ready.value)) return
   const settings = {}
   if (operation === 'analysis') Object.assign(settings, ai.selection())
@@ -151,13 +166,17 @@ async function upload() {
   }
 }
 async function selectJob() {
+  if (!route.params.jobId && jobs.value.length) {
+    await router.replace({ path: '/cv-library/' + jobs.value[0].id, query: route.query })
+    return
+  }
   closeOverview()
   clearTimeout(searchTimer)
   files.value = []
   if (fileInput.value) fileInput.value.value = ''
   offset.value = historyOffset.value = 0
   search.value = filter.value = ''
-  await Promise.all([cv.selectJob(route.params.jobId), semantic.load(route.params.jobId)])
+  await Promise.all([cv.selectJob(route.params.jobId), semantic.load(route.params.jobId), workflow.load(route.params.jobId)])
 }
 function filterFiles() {
   offset.value = 0
@@ -187,6 +206,7 @@ onUnmounted(() => {
   clearTimeout(searchTimer)
   cv.stop()
   semantic.stop()
+  workflow.stop()
   overviewVersion++
 })
 </script>
@@ -195,12 +215,11 @@ onUnmounted(() => {
   <div class="cv-workspace">
     <header class="page-header cv-page-header">
       <div>
-        <RouterLink v-if="route.params.jobId" to="/cv-library" class="cv-back">← All job collections</RouterLink>
         <p class="eyebrow">PRE-INTERVIEW / APPLIED JOBS</p>
         <h1>{{ workspace?.job.title || (route.params.jobId ? 'Job collection' : 'Applied Jobs') }}</h1>
         <p class="muted">Collect CVs by job. Extract when you’re ready.</p>
       </div>
-      <div v-if="route.params.jobId" class="cv-job-select">
+      <div v-if="jobs.length && route.params.jobId" class="cv-job-select">
         <label for="cv-job">Job collection</label>
         <select id="cv-job" :value="route.params.jobId" @change="openJob">
           <option v-for="job in jobs" :key="job.id" :value="job.id">{{ job.title }}</option>
@@ -217,50 +236,11 @@ onUnmounted(() => {
     </p>
     <p v-if="notice" class="notice cv-success" role="status">{{ notice }}</p>
     <p v-if="loading" class="notice" role="status">Loading applied jobs…</p>
-    <template v-if="!route.params.jobId && !loading">
-      <div class="cv-collection-tools">
-        <label for="cv-job-search">Find a job collection</label>
-        <input id="cv-job-search" v-model="jobSearch" type="search" placeholder="Search job titles" />
-      </div>
-      <div v-if="filteredJobs.length" class="cv-collections">
-        <RouterLink v-for="job in filteredJobs" :key="job.id" :to="'/cv-library/' + job.id" class="cv-collection">
-          <div class="cv-collection-top">
-            <span class="cv-folder" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z" />
-              </svg>
-            </span>
-            <span class="cv-caption">{{
-              job.intake_status === 'open' ? 'Applications open' : 'Interviewer uploads available'
-            }}</span>
-          </div>
-          <h2>{{ job.title }}</h2>
-          <p class="cv-collection-total">
-            <strong>{{ job.stats.total }}</strong>
-            CVs collected
-          </p>
-          <div class="cv-collection-footer">
-            <span>{{ job.stats.stored }} waiting · {{ job.stats.ready }} extracted</span>
-            <span aria-hidden="true">→</span>
-          </div>
-          <p v-if="job.stats.running + job.stats.queued" class="cv-collection-active">
-            {{ job.stats.running + job.stats.queued }} in extraction queue
-          </p>
-        </RouterLink>
-      </div>
-      <section v-else class="panel cv-empty">
-        <span class="cv-empty-mark" aria-hidden="true">⌁</span>
-        <h2>{{ jobs.length ? 'No matching collections' : 'Start with a job description' }}</h2>
-        <p>
-          {{
-            jobs.length
-              ? 'Try another job title.'
-              : 'Create a job, then collect its candidate and interviewer CVs here.'
-          }}
-        </p>
-        <RouterLink v-if="!jobs.length" to="/jobs/new" class="button">Create job description</RouterLink>
-      </section>
-    </template>
+    <section v-if="!loading && !jobs.length && !error" class="panel cv-empty">
+      <h2>Start with a job description</h2>
+      <p>Create a job, then collect its candidate and interviewer CVs here.</p>
+      <RouterLink to="/jobs/new" class="button">Create job description</RouterLink>
+    </section>
     <template v-if="workspace">
       <div class="cv-stats">
         <div>
@@ -284,39 +264,19 @@ onUnmounted(() => {
         <p v-if="semanticError || semanticConnection" class="notice error" role="alert">{{ semanticError || semanticConnection }}</p>
         <p v-if="semanticNotice" class="notice" role="status">{{ semanticNotice }}</p>
         <p v-if="semanticData && !semanticData.job.approved" class="notice">Save job weights and approve the job description before matching.</p>
-        <div class="cv-processing-steps">
-          <ProcessingStep
-            number="01" title="Extract text" :completed="flow.text || 0" :total="workspace.stats.total" :passed="flow.text || 0" caption="Read PDF/DOCX content and use OCR for image text."
-            :count="stored" ready-label="CVs ready to extract" :retry-count="workspace.stats.text_failed"
-            :action="busy ? 'Please wait...' : active.length ? 'Queue text extraction' : 'Extract text'"
-            :disabled="!canExtract" :retry-disabled="busy"
-            @run="process('text')" @retry="process('text', null, true)"
-          >
-            Next: analyze saved text or match it with this job. Later uploads wait for your next batch.
-          </ProcessingStep>
-          <ProcessingStep
-            number="02" title="Analyze with AI" :completed="flow.analysis || 0" :total="flow.text || 0" :passed="flow.analysis || 0" caption="Summarize saved text into eight CV categories."
-            :count="analysisWaiting" ready-label="CVs ready to analyze" :retry-count="workspace.stats.analysis_failed"
-            action="Analyze saved text" :disabled="!canAnalyze || !analysisWaiting" :retry-disabled="!canAnalyze"
-            @run="process('analysis')" @retry="process('analysis', null, true)"
-          >
-            Optional: save AI summaries using the sidebar model. Next: match CVs against this job.
-          </ProcessingStep>
-          <ProcessingStep
-            number="03" title="Semantic matching" :completed="flow.semantic || 0" :total="flow.text || 0" :passed="flow.matched || 0" caption="Compare saved CV content with this job description."
-            :count="semanticData?.waiting_semantic || 0" ready-label="CVs ready to match" :retry-count="semanticData?.semantic_failed || 0"
-            :action="semanticQueue.length ? 'Queue semantic matching' : 'Semantic matching'"
-            :disabled="!canSemantic || !semanticData?.waiting_semantic" :retry-disabled="!canSemantic"
-            @run="processSemantic()" @retry="processSemantic(null, true)"
-          >
-            {{ flow.matched || 0 }} matched or close CVs can continue. {{ flow.unmatched || 0 }} unmatched CVs are excluded from scoring.
-          </ProcessingStep>
-          <ProcessingStep number="04" title="Scoring &amp; ranking" caption="Score matching and close CVs from job evidence." :completed="flow.scored || 0" :total="flow.matched || 0" :passed="flow.scored || 0" :count="semanticData?.scorable_ids?.length || 0" ready-label="CVs ready to score" action="Score eligible CVs" :disabled="!ai.ready.value || semanticBusy || !semanticData?.job.approved || !semanticData?.scorable_ids?.length" :retry-disabled="true" @run="scoreCVs()">Rankings, contact details and all saved CV findings stay in this workspace.</ProcessingStep>
+        <div class="cv-workflow-heading">
+          <div><h2>CV processing</h2><p class="cv-caption">Each stage finishes for the whole batch before eligible CVs move forward.</p></div>
+          <button v-if="!activeWorkflow" :disabled="!canStartWorkflow" @click="workflow.start(ai.selection())">{{ workflowBusy ? 'Starting...' : 'Start processing' }}</button>
+          <button v-else class="secondary" :disabled="workflowBusy" @click="workflow.cancel()">Cancel run</button>
         </div>
-        <p class="cv-caption cv-processing-note">Each click queues up to 100 eligible CVs. Work continues after you leave or sign out. Use the actions beside a CV to process it individually.</p>
+        <p v-if="workflowError" class="notice error" role="alert">{{ workflowError }}</p>
+        <WorkflowProgress embedded label="CV processing steps" :steps="processingSteps" />
+        <p v-if="activeWorkflow" class="cv-caption" role="status">{{ activeWorkflow.total }} CVs in this run. New uploads wait for the next run. Processing continues after sign-out.</p>
+        <p v-else-if="latestWorkflow" class="cv-caption">Last run: {{ latestWorkflow.status.replaceAll('_', ' ') }}<span v-if="latestWorkflow.error_message"> - {{ latestWorkflow.error_message }}</span></p>
+        <details v-if="workflow.runs.value.length" class="cv-workflow-history"><summary>Processing history ({{ workflow.runs.value.length }})</summary><p v-for="run in workflow.runs.value" :key="run.id" class="cv-caption">{{ new Date(run.created_at).toLocaleString() }} · {{ run.status.replaceAll('_', ' ') }} · {{ run.total }} CVs · {{ run.steps.scoring?.passed || 0 }} scored<span v-if="run.error_message"> · {{ run.error_message }}</span></p></details>
       </section>
       <nav class="collection-view-tabs" aria-label="Applied job views"><button :aria-pressed="activeView === 'collection'" @click="showView('collection')">CV collection · {{ workspace.stats.total }}</button><button :aria-pressed="activeView === 'ranking'" @click="showView('ranking')">Ranked candidates · {{ flow.scored || 0 }}</button></nav>
-      <ScoringPage v-if="activeView === 'ranking'" :key="workspace.job.id" embedded :job-id="String(workspace.job.id)" @view-cv="viewFile" />
+      <ScoringPage v-if="activeView === 'ranking'" :key="workspace.job.id" embedded :locked="Boolean(activeWorkflow)" :job-id="String(workspace.job.id)" @view-cv="viewFile" />
       <div v-if="activeView === 'collection'" class="cv-collection-sources">
         <section class="panel cv-upload-panel">
           <div class="cv-section-heading">
@@ -488,7 +448,7 @@ onUnmounted(() => {
                         <button
                           v-if="semanticData?.eligible_ids?.includes(file.id)"
                           class="secondary"
-                          :disabled="!ai.ready.value || semanticBusy || !semanticData?.scorable_ids?.includes(file.id)"
+                          :disabled="Boolean(activeWorkflow) || !ai.ready.value || semanticBusy || !semanticData?.scorable_ids?.includes(file.id)"
                           :aria-label="'Score ' + file.filename"
                           @click="scoreCVs([file.id])"
                         >
@@ -516,7 +476,7 @@ onUnmounted(() => {
                         <button
                           v-if="file.status === 'failed'"
                           class="secondary"
-                          :disabled="busy || (file.analysis_status === 'failed' && !canAnalyze)"
+                          :disabled="Boolean(activeWorkflow) || busy || (file.analysis_status === 'failed' && !canAnalyze)"
                           :aria-label="'Retry ' + file.filename"
                           @click="retryFile(file)"
                         >
@@ -545,7 +505,7 @@ onUnmounted(() => {
                         <button
                           v-if="file.text_status !== 'failed' && !['queued', 'running'].includes(file.status)"
                           class="secondary"
-                          :disabled="busy || file.text_status === 'ready'"
+                          :disabled="Boolean(activeWorkflow) || busy || file.text_status === 'ready'"
                           @click="process('text', file.id)"
                         >
                           {{ file.text_status === 'ready' ? 'Text saved' : 'Extract text' }}
