@@ -559,3 +559,13 @@ Verification: all 62 scoped backend checks, 31 focused frontend checks and the p
 | 6.3.4 | Verification helper prepared; execution pending | Isolated clean-start/restart helper passes PowerShell syntax. Docker CLI is unavailable; no cold-machine or container startup success is claimed. |
 
 6.3 remaining acceptance and repeat commands are in docs/verification.md. No real applicant data, live-provider requests or existing application volume was used or deleted.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 6.4.1 | Updated; local documentation checks passed | README adds candidate erasure, media expiry, setup/usage/limits and delivery references. Relative documentation links checked. |
+| 6.4.2 | Documented | docs/architecture.md maps feature-owned code, graphs/coordinators, API/worker/provider/storage boundaries and verified deployment limits. |
+| 6.4.3 | Documented | docs/wbs-actuals.md maps all 17 Module 6 tasks to the original 15-hour estimates, actual evidence and remaining acceptance; historical actual hours are explicitly not recorded. |
+| 6.4.4 | Prepared; slide checks passed | Privacy guidance, 25-minute fictional-data demonstration guide and ten-slide editable PPTX prepared. Package/layout/font/chart/re-import validation and inspection of every final rendered slide passed. PowerPoint application rendering was not tested. |
+| 6.4.5 | Local release candidate; presentation pending | Annotated local v0.6.0-rc.1 delivery tag. Actual human presentation and the external checks in docs/verification.md remain open; no remote release or push. |
+
+Creation JSON in ignored docs/redmine.textile matches Module 6's exact revised titles and numeric task estimates, parent 645544 and date 2026-10-22. Module 8 remains deferred; no innovation or correction implementation was added there.
