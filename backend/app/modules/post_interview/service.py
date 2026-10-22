@@ -4,6 +4,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import defer
+from app.modules.admin.service import processing_limits
 from app.modules.interviews.models import InterviewAudioChunk
 from app.modules.interviews.sessions import session_for
 from app.modules.jobs.models import Job
@@ -131,9 +132,17 @@ def analysis_read(db, row, interview):
             "finished_at": row.finished_at, "source": row.source if row.result else None}
 
 
-def queue_analysis(db, interview, kind, payload, commit=True):
+def queue_analysis(db, interview, kind, payload, commit=True, limits=None, review_batch_id=None):
     if kind not in KINDS:
         raise HTTPException(404, "Analysis feature not found")
+    from app.modules.reviews.models import ReviewBatch, ReviewItem
+    reservation = select(ReviewItem.id).join(ReviewBatch).where(ReviewItem.interview_id == interview.id,
+        ReviewBatch.kind.in_([kind, "interview"]), ReviewBatch.status.in_(["queued", "running"]),
+        ReviewItem.status.in_(["queued", "running"]))
+    if review_batch_id:
+        reservation = reservation.where(ReviewBatch.id != review_batch_id)
+    if db.scalar(reservation.limit(1)):
+        raise HTTPException(409, "This interview is already reserved by an analysis workflow")
     source = snapshot(db, interview, kind)
     from app.modules.post_interview.analysis import prompt_for
     try:
@@ -149,13 +158,14 @@ def queue_analysis(db, interview, kind, payload, commit=True):
     from app.core.config import get_settings
     if db.scalar(select(func.count()).select_from(InterviewAnalysis).where(InterviewAnalysis.status.in_(ACTIVE))) >= get_settings().ai_max_pending_jobs:
         raise HTTPException(429, "Analysis queue is full; try again later")
+    limits = limits or processing_limits(db)
     if not row:
         row = InterviewAnalysis(interview_id=interview.id, kind=kind)
         db.add(row)
     row.provider, row.model = payload.provider, payload.model
     row.run_id = uuid4()
     row.status, row.stage, row.progress, row.attempts = "queued", "queued", 0, 0
-    row.max_attempts, row.timeout_seconds = payload.max_attempts, payload.timeout_seconds
+    row.max_attempts, row.timeout_seconds = limits.max_attempts, limits.timeout_seconds
     row.source, row.source_hash = source, fingerprint(source)
     row.result, row.error_message, row.started_at, row.finished_at = None, None, None, None
     if commit:

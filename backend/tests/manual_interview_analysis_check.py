@@ -56,7 +56,7 @@ with Session(engine) as db:
     raw = transcript_source(db, interview)
     save_review(db, interview, ReviewInput(transcript_hash=fingerprint(raw), segments=[
         {"source_id": row["id"], "speaker": row["speaker"], "text": row["text"]} for row in raw]))
-    value = queue_analysis(db, interview, "qa", AnalysisInput(provider="ollama", model="fictional-model", max_attempts=1))
+    value = queue_analysis(db, interview, "qa", AnalysisInput(provider="ollama", model="fictional-model"))
     source = db.get(InterviewAnalysis, value["id"]).source
 question, answer = source["turns"]
 q = {"turn_id": question["id"], "quote": question["text"]}

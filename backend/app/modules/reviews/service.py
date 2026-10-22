@@ -2,25 +2,61 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from app.modules.assessments.models import CandidateAssessment
 from app.modules.assessments.service import build_assessment
+from app.modules.applications.models import ApplicationCV
 from app.modules.post_interview.models import InterviewAnalysis
 from app.modules.post_interview.service import ACTIVE, fingerprint, snapshot
 from app.modules.reviews.models import ReviewBatch, ReviewItem
 
-KINDS = {"qa", "claims", "scores", "quality", "assessment"}
+INTERVIEW_STEPS = ("qa", "claims", "scores", "quality")
+KINDS = {*INTERVIEW_STEPS, "assessment", "interview"}
 
 
-def review_state(db, interview, kind):
+def review_source(db, interview, kind):
+    if kind == "assessment":
+        return build_assessment(db, interview)[0]
+    if kind != "interview":
+        return fingerprint(snapshot(db, interview, kind))
+    source = snapshot(db, interview, "qa")
+    cv = db.get(ApplicationCV, interview.cv_id) if interview.cv_id else None
+    return fingerprint({"interview": source, "cv": {"id": str(cv.id), "revision": cv.screening_revision,
+        "hash": cv.content_hash, "sections": fingerprint(cv.sections)} if cv else None})
+
+
+def interview_state(db, interview):
+    steps = {kind: review_state(db, interview, kind, ignore_reservation=True) for kind in INTERVIEW_STEPS}
+    reserved = db.scalar(select(ReviewItem.id).join(ReviewBatch).where(ReviewItem.interview_id == interview.id,
+        ReviewBatch.kind.in_([*INTERVIEW_STEPS, "interview"]), ReviewItem.status.in_(["queued", "running"]),
+        ReviewBatch.status.in_(["queued", "running"])))
+    done = sum(row["status"] == "analyzed" for row in steps.values())
+    active = bool(reserved or any(row["status"] == "processing" for row in steps.values()))
+    runnable = any(row["source_hash"] and row["status"] != "analyzed" for row in steps.values())
+    try:
+        source_hash = review_source(db, interview, "interview")
+        message = "Current analysis saved" if done == 4 else "Run all four steps; current saved steps are reused"
+    except HTTPException as error:
+        source_hash, message = None, str(error.detail)
+    existing = db.scalar(select(InterviewAnalysis.id).where(InterviewAnalysis.interview_id == interview.id).limit(1))
+    status = "processing" if active else "analyzed" if done == 4 else "attention" if existing or not source_hash else "not_analyzed"
+    return {"status": status, "source_hash": source_hash if runnable and not active else None,
+        "message": message, "steps": steps, "completed_steps": done, "progress": round(done / 4 * 100)}
+
+
+def review_state(db, interview, kind, ignore_reservation=False):
+    if kind == "interview":
+        return interview_state(db, interview)
     if kind == "assessment":
         query = select(CandidateAssessment).where(CandidateAssessment.interview_id == interview.id)
     else:
         query = select(InterviewAnalysis).where(InterviewAnalysis.interview_id == interview.id, InterviewAnalysis.kind == kind)
     row = db.scalar(query)
     reserved = db.scalar(select(ReviewItem.id).join(ReviewBatch).where(ReviewItem.interview_id == interview.id,
-        ReviewBatch.kind == kind, ReviewItem.status.in_(["queued", "running"]), ReviewBatch.status.in_(["queued", "running"])))
+        ReviewBatch.kind.in_([kind, "interview"] if kind != "assessment" else [kind]),
+        ReviewItem.status.in_(["queued", "running"]), ReviewBatch.status.in_(["queued", "running"]))) if not ignore_reservation else None
     if reserved or (kind != "assessment" and row and row.status in ACTIVE):
-        return {"status": "processing", "source_hash": None, "message": "Background work is in progress"}
+        return {"status": "processing", "source_hash": None, "progress": row.progress if row and kind != "assessment" else 0,
+            "message": "Background work is in progress"}
     try:
-        source_hash = build_assessment(db, interview)[0] if kind == "assessment" else fingerprint(snapshot(db, interview, kind))
+        source_hash = review_source(db, interview, kind)
     except HTTPException as exc:
         return {"status": "attention", "source_hash": None, "message": exc.detail}
     if row and row.source_hash == source_hash and (kind == "assessment" or row.status == "succeeded") and row.result:
@@ -45,4 +81,4 @@ def batch_read(db, batch):
             status = "failed" if counts["failed"] else "succeeded"
     return {"id": batch.id, "kind": batch.kind, "status": status, "created_at": batch.created_at,
             "counts": counts, "total": len(items), "items": [{"interview_id": row.interview_id, "status": row.status,
-                "error_message": row.error_message} for row in items]}
+                "error_message": row.error_message, "steps": row.steps} for row in items]}

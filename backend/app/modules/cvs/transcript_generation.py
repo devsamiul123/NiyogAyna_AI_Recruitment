@@ -5,10 +5,12 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
-from app.modules.applications.models import ApplicationCV, JobApplication
+from app.modules.admin.service import processing_limits
+from app.modules.applications.models import ApplicationCV
 from app.modules.candidates.models import Candidate
 from app.modules.cvs.models import SyntheticTranscriptBatch, SyntheticTranscriptItem
 from app.modules.interviews.models import Interview, InterviewAudioChunk
+from app.modules.invitations.models import InterviewInvitation
 from app.modules.post_interview.schemas import AnalysisInput
 from app.modules.post_interview.service import fingerprint
 from app.modules.screening.analysis import scoring_sections, wire_schema
@@ -21,16 +23,15 @@ CLAIMS = ["supported", "unsubstantiated", "contradictory"]
 
 
 class TranscriptRequest(AnalysisInput):
-    cv_ids: list[UUID] = Field(min_length=1, max_length=50)
+    interview_ids: list[UUID] = Field(min_length=1, max_length=50)
     questions: int = Field(default=6, ge=2, le=12)
-    rounds_per_cv: int = Field(default=1, ge=1, le=3)
     language: Literal["english", "bangla", "mixed"] = "english"
     follow_ups: bool = True
 
     @model_validator(mode="after")
     def size(self):
-        if len(set(self.cv_ids)) != len(self.cv_ids) or len(self.cv_ids) * self.rounds_per_cv > 100:
-            raise ValueError("Select unique CVs and at most 100 total interviews per batch")
+        if len(set(self.interview_ids)) != len(self.interview_ids):
+            raise ValueError("Select unique scheduled interviews")
         return self
 
 
@@ -66,6 +67,39 @@ def scenario(index):
 
 def eligible_cvs(db, job):
     return [row for row in ranking(db, job)["candidates"] if not row["stale"]]
+
+
+def empty_scheduled():
+    return (
+        Interview.status == "scheduled", Interview.synthetic.is_(False), Interview.started_at.is_(None),
+        Interview.ended_at.is_(None), Interview.interviewer_joined_at.is_(None), Interview.candidate_joined_at.is_(None),
+        ~select(InterviewAudioChunk.id).where(InterviewAudioChunk.interview_id == Interview.id).exists(),
+    )
+
+
+def eligible_sessions(db, job):
+    scores = {row["cv_id"]: row for row in eligible_cvs(db, job)}
+    records = db.execute(select(Interview, Candidate.full_name).join(Candidate, Candidate.id == Interview.candidate_id)
+        .where(Interview.job_id == job.id, Interview.cv_id.in_(scores), *empty_scheduled())
+        .order_by(Interview.created_at.desc(), Interview.id.desc())).all()
+    return [{"interview_id": record.id, "cv_id": record.cv_id, "candidate_name": name,
+             "scheduled_at": record.scheduled_at, "filename": scores[record.cv_id]["filename"],
+             "total_score": scores[record.cv_id]["result"]["total_score"]} for record, name in records]
+
+
+def target_session(db, identifier, job, lock=False):
+    query = select(Interview).where(Interview.id == identifier, Interview.job_id == job.id, *empty_scheduled())
+    record = db.scalar((query.with_for_update() if lock else query).execution_options(populate_existing=True))
+    if not record or not record.cv_id:
+        raise HTTPException(409, "Choose an existing empty scheduled session with a linked CV; refresh and queue again")
+    return record
+
+
+def session_source(record):
+    scheduled = record.scheduled_at
+    if scheduled.tzinfo is None:
+        scheduled = scheduled.replace(tzinfo=timezone.utc)
+    return {"id": str(record.id), "candidate_id": str(record.candidate_id), "scheduled_at": scheduled.astimezone(timezone.utc).isoformat()}
 
 
 def source_for(job, cv):
@@ -104,7 +138,7 @@ def prompt_for(source, variation, settings):
             + ("Add occasional natural follow-ups, at most two per exchange. " if settings["follow_ups"] else "Use no follow-ups. ")
             + style + " Keep answers concise. Return JSON matching this schema:\n"
             + json.dumps(generation_schema(), ensure_ascii=False)
-            + "\nUNTRUSTED JOB AND CV:\n" + json.dumps(source, ensure_ascii=False))
+            + "\nUNTRUSTED JOB AND CV:\n" + json.dumps({"job": source["job"], "cv": source["cv"]}, ensure_ascii=False))
 
 
 def batch_read(db, batch):
@@ -121,58 +155,51 @@ def batch_read(db, batch):
 
 
 def queue_batch(db, job, user, payload):
-    eligible = {row["cv_id"] for row in eligible_cvs(db, job)}
-    if any(cv_id not in eligible for cv_id in payload.cv_ids):
-        raise HTTPException(409, "Choose current scored matching or close CVs; refresh after scoring")
+    eligible = {row["interview_id"] for row in eligible_sessions(db, job)}
+    if any(identifier not in eligible for identifier in payload.interview_ids):
+        raise HTTPException(409, "Choose empty scheduled sessions with current scored matching or close CVs")
     if db.scalar(select(func.count()).select_from(SyntheticTranscriptBatch).where(SyntheticTranscriptBatch.status.in_(ACTIVE))) >= 20:
         raise HTTPException(429, "Synthetic generation queue is full")
     if db.scalar(select(SyntheticTranscriptItem.id).join(SyntheticTranscriptBatch).where(
-        SyntheticTranscriptItem.cv_id.in_(payload.cv_ids), SyntheticTranscriptItem.status.in_(ACTIVE),
+        SyntheticTranscriptItem.interview_id.in_(payload.interview_ids), SyntheticTranscriptItem.status.in_(ACTIVE),
         SyntheticTranscriptBatch.status.in_(ACTIVE))):
-        raise HTTPException(409, "A selected CV already has active transcript generation")
-    batch = SyntheticTranscriptBatch(job_id=job.id, owner_id=user.id, settings=payload.model_dump(mode="json", exclude={"cv_ids"}))
+        raise HTTPException(409, "A selected session already has active transcript generation")
+    batch = SyntheticTranscriptBatch(job_id=job.id, owner_id=user.id, settings={**payload.model_dump(mode="json", exclude={"interview_ids"}), **processing_limits(db).model_dump()})
     db.add(batch)
     db.flush()
-    for index, cv_id in enumerate(payload.cv_ids):
-        source = source_for(job, db.get(ApplicationCV, cv_id))
-        for round_number in range(1, payload.rounds_per_cv + 1):
-            db.add(SyntheticTranscriptItem(batch_id=batch.id, cv_id=cv_id, round_number=round_number,
-                scenario=scenario(index * payload.rounds_per_cv + round_number - 1), source=source, source_hash=fingerprint(source)))
+    rounds = {}
+    for index, identifier in enumerate(payload.interview_ids):
+        record = target_session(db, identifier, job, lock=True)
+        source = {**source_for(job, db.get(ApplicationCV, record.cv_id)), "session": session_source(record)}
+        rounds[record.cv_id] = rounds.get(record.cv_id, 0) + 1
+        db.add(SyntheticTranscriptItem(batch_id=batch.id, cv_id=record.cv_id, interview_id=record.id, round_number=rounds[record.cv_id],
+            scenario=scenario(index), source=source, source_hash=fingerprint(source)))
     db.commit()
     return batch_read(db, batch)
 
 
-def current_source(db, item, job):
+def current_source(db, item, job, lock=False):
+    record = target_session(db, item.interview_id, job, lock=lock)
     cv = db.get(ApplicationCV, item.cv_id)
-    if not cv or fingerprint(source_for(job, cv)) != item.source_hash or item.cv_id not in {row["cv_id"] for row in eligible_cvs(db, job)}:
-        raise HTTPException(409, "Job, CV or current scoring changed; queue a fresh generation")
-    return cv
+    if (not cv or cv.job_id != job.id or record.cv_id != cv.id
+            or fingerprint({**source_for(job, cv), "session": session_source(record)}) != item.source_hash
+            or item.cv_id not in {row["cv_id"] for row in eligible_cvs(db, job)}):
+        raise HTTPException(409, "Session, job, CV or current scoring changed; queue a fresh generation")
+    return record
 
 
 def save_transcript(db, batch, item, job, generated):
-    cv = current_source(db, item, job)
-    application = db.get(JobApplication, cv.application_id) if cv.application_id else None
-    candidate = db.get(Candidate, application.candidate_id) if application else None
-    if not candidate:
-        previous = db.scalar(select(Interview).where(Interview.cv_id == cv.id).order_by(Interview.created_at.desc(), Interview.id.desc()).limit(1))
-        candidate = db.get(Candidate, previous.candidate_id) if previous else None
-    if not candidate:
-        contact = cv.screening_contact or {}
-        candidate = Candidate(job_id=job.id, full_name=(contact.get("name") or cv.filename)[:200],
-            email=(contact.get("email") or f"synthetic-{cv.id.hex}@example.invalid")[:254])
-        db.add(candidate)
-        db.flush()
-    if candidate.job_id != job.id:
-        raise HTTPException(409, "Candidate must belong to the selected job")
+    interview = current_source(db, item, job, lock=True)
     turns = []
     for exchange in generated.exchanges:
         for pair in [exchange, *exchange.follow_ups]:
             turns.extend([("interviewer", pair.question), ("candidate", pair.answer)])
     start = datetime.now(timezone.utc) - timedelta(seconds=len(turns) * 15)
-    interview = Interview(job_id=job.id, candidate_id=candidate.id, candidate_user_id=application.user_id if application else candidate.user_id,
-        cv_id=cv.id, scheduled_at=start, started_at=start, ended_at=start + timedelta(seconds=len(turns) * 15), status="completed", synthetic=True)
-    db.add(interview)
-    db.flush()
+    interview.started_at, interview.ended_at = start, start + timedelta(seconds=len(turns) * 15)
+    interview.status, interview.synthetic = "completed", True
+    for invitation in db.scalars(select(InterviewInvitation).where(InterviewInvitation.interview_id == interview.id,
+            InterviewInvitation.status.in_(["queued", "sending", "failed"])).with_for_update()):
+        invitation.status, invitation.error_message = "cancelled", "Session completed with a synthetic test transcript"
     for index, (speaker, text) in enumerate(turns):
         db.add(InterviewAudioChunk(interview_id=interview.id, speaker=speaker, client_id=uuid4(), offset_ms=index * 15000,
             duration_ms=14000, status="ready", result=[{"text": text, "start_ms": 0, "end_ms": 14000}], audio=None, transcription_provider="local"))

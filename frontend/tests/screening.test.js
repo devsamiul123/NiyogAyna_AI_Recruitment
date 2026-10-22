@@ -106,11 +106,10 @@ test("scoring sends only explicitly selected CV identifiers", async () => {
     cv_ids: ["matched", "close"],
     provider: "gemini",
     model: "fast",
-    timeout_seconds: 60,
-    max_attempts: 2,
   });
   assert.deepEqual(body.cv_ids, ["matched", "close"]);
-  assert.equal(body.timeout_seconds, 60);
+  assert.equal(body.timeout_seconds, undefined);
+  assert.equal(body.max_attempts, undefined);
   screen.stop();
 });
 test("changing jobs ignores slow earlier ranking responses", async () => {

@@ -4,12 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { listRecords } from '../../services/api.js'
 import { useAISelection } from '../../composables/useAISelection.js'
 import { usePostInterview } from '../../composables/usePostInterview.js'
-import BulkReviewList from '../../components/BulkReviewList.vue'
+import InterviewAnalysisWorkflow from './InterviewAnalysisWorkflow.vue'
+import InterviewAnalysisSummary from './InterviewAnalysisSummary.vue'
 import DetailsDrawer from '../../components/DetailsDrawer.vue'
-import QAResults from './QAResults.vue'
-import ClaimResults from './ClaimResults.vue'
-import ScoreResults from './ScoreResults.vue'
-import QualityResults from './QualityResults.vue'
 import './post-interview.css'
 
 const route = useRoute(),
@@ -18,25 +15,8 @@ const route = useRoute(),
 const { workspace, loading, error } = analysis
 const jobs = ref([]), jobId = ref('')
 const ai = useAISelection()
-const limits = ref({ timeout_seconds: 120, max_attempts: 3 })
-const settings = computed(() => ({ ...limits.value, ...ai.selection() }))
-const activeKind = ref('qa')
-const kinds = {
-  qa: 'Question and answer analysis',
-  claims: 'CV claim verification',
-  scores: 'Interview scoring',
-  quality: 'Interview quality',
-}
-const current = computed(() => workspace.value?.analyses.find((row) => row.kind === activeKind.value))
-const canProcess = computed(() =>
-  Boolean(
-    ai.ready.value &&
-      settings.value.timeout_seconds >= 5 &&
-      settings.value.timeout_seconds <= 600 &&
-      settings.value.max_attempts >= 1 &&
-      settings.value.max_attempts <= 5,
-  ),
-)
+const settings = computed(() => ai.selection())
+const canProcess = computed(() => ai.ready.value)
 let stopped = false
 watch(
   () => route.params.interviewId,
@@ -80,7 +60,7 @@ onUnmounted(() => {
     <header class="page-header">
       <h1>Interview analysis</h1>
       <p class="muted">
-        Select a job, then process one interview or a selected batch. Open saved results from the list.
+        Analyze completed interviews in one run, track four steps and review each candidate in one compact summary.
       </p>
     </header>
     <section class="panel">
@@ -91,41 +71,8 @@ onUnmounted(() => {
         </select></label
       >
     </section>
-    <nav class="analysis-tabs" aria-label="Analysis features">
-      <button
-        v-for="(label, kind) in kinds"
-        :key="kind"
-        type="button"
-        :aria-pressed="activeKind === kind"
-        :class="{ selected: activeKind === kind }"
-        @click="activeKind = kind"
-      >
-        {{ label }}
-      </button>
-    </nav>
-    <section v-if="jobId" class="panel analysis-controls">
-      <h2>Processing settings</h2>
-      <div class="analysis-settings">
-        <label
-          >Seconds per attempt<input
-            v-model.number="limits.timeout_seconds"
-            type="number"
-            min="5"
-            max="600" /></label
-        ><label
-          >Total attempts<input v-model.number="limits.max_attempts" type="number" min="1" max="5"
-        /></label>
-      </div>
-      <p v-if="!canProcess" class="muted">Choose an available text model in the sidebar and valid processing limits.</p>
-    </section>
-    <BulkReviewList
-      :job-id="jobId"
-      :kind="activeKind"
-      :settings="settings"
-      :can-process="canProcess"
-      @view="view"
-      @updated="refreshDetails"
-    />
+    <p v-if="jobId && !canProcess" class="muted">Choose an available text model in the sidebar.</p>
+    <InterviewAnalysisWorkflow :job-id="jobId" :settings="settings" :can-process="canProcess" @view="view" @updated="refreshDetails" />
     <DetailsDrawer
       :open="Boolean(route.params.interviewId)"
       title="Interview analysis details"
@@ -137,7 +84,7 @@ onUnmounted(() => {
         ><header class="analysis-heading">
           <div>
             <h2>{{ workspace.candidate_name }}</h2>
-            <p>{{ workspace.job_title }} · {{ kinds[activeKind] }}</p>
+            <p>{{ workspace.job_title }} · All interview findings</p>
           </div>
           <RouterLink class="button secondary" :to="'/interviews/' + workspace.interview_id"
             >Open saved room</RouterLink
@@ -147,37 +94,7 @@ onUnmounted(() => {
         <p v-if="workspace.review_required" class="notice">
           This older transcript has mixed speakers. Correct them in the saved interview room.
         </p>
-        <div v-if="current" class="panel">
-          <strong>{{ current.status }} · {{ current.progress }}%</strong
-          ><progress :value="current.progress" max="100" aria-label="Analysis progress"></progress>
-          <p v-if="current.error_message" class="notice error">{{ current.error_message }}</p>
-          <p v-if="current.stale" class="notice">
-            Sources changed. Select this interview under Needs attention to update its results.
-          </p>
-        </div>
-        <p v-else class="muted">
-          No saved {{ kinds[activeKind].toLowerCase() }} yet. Select this interview above to process it.
-        </p>
-        <QAResults
-          v-if="activeKind === 'qa' && current?.result && current.source"
-          :result="current.result"
-          :source="current.source"
-        />
-        <ClaimResults
-          v-if="activeKind === 'claims' && current?.result && current.source"
-          :result="current.result"
-          :source="current.source"
-        />
-        <ScoreResults
-          v-if="activeKind === 'scores' && current?.result && current.source"
-          :result="current.result"
-          :source="current.source"
-        />
-        <QualityResults
-          v-if="activeKind === 'quality' && current?.result && current.source"
-          :result="current.result"
-          :source="current.source"
-        />
+        <InterviewAnalysisSummary :workspace="workspace" />
       </div>
     </DetailsDrawer>
   </div>

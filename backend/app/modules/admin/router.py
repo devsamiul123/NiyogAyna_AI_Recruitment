@@ -6,8 +6,20 @@ from app.modules.auth.accounts import AccountExistsError, create_account
 from app.modules.auth.dependencies import CurrentUser, Database, require_admin
 from app.modules.auth.models import User
 from app.modules.auth.schemas import StaffCreate, UserRead
+from app.modules.admin.schemas import ProcessingUpdate
+from app.modules.admin.service import processing_read, save_processing
 
 router = APIRouter(prefix="/api/v1/admin", tags=["Admin"], dependencies=[Depends(require_admin)])
+
+@router.get("/processing-limits")
+def read_processing_limits(db: Database):
+    return processing_read(db)
+
+
+@router.put("/processing-limits")
+def update_processing_limits(payload: ProcessingUpdate, db: Database):
+    return save_processing(db, payload)
+
 
 @router.get("/users", response_model=list[UserRead])
 def list_users(db: Database, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100)):

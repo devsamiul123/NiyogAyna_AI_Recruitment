@@ -6,10 +6,15 @@ from app.modules.ai.router import ProviderClient
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.assessments.service import owned_read_job
 from app.modules.cvs.models import SyntheticTranscriptBatch, SyntheticTranscriptItem
-from app.modules.cvs.transcript_generation import ACTIVE, TranscriptRequest, batch_read, queue_batch
+from app.modules.cvs.transcript_generation import ACTIVE, TranscriptRequest, batch_read, eligible_sessions, queue_batch
 from app.modules.jobs.service import owned_job
 
 router = APIRouter(prefix="/cvs", tags=["Synthetic interviews"])
+
+
+@router.get("/jobs/{job_id}/dummy-transcript-sessions")
+def sessions(job_id: UUID, user: CurrentUser, db: Database):
+    return eligible_sessions(db, owned_read_job(db, job_id, user))
 
 
 @router.get("/jobs/{job_id}/dummy-transcripts")

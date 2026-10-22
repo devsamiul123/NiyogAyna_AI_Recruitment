@@ -3,6 +3,7 @@ from uuid import UUID
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select, update
+from app.modules.admin.service import processing_limits
 from app.core.config import get_settings
 from app.core.logging import log_event
 from app.integrations.ai import ProviderError, Providers, configuration, get_providers, provider_options
@@ -41,7 +42,7 @@ def create_job(payload: AIJobCreate, user: CurrentUser, db: Database):
         raise HTTPException(503, exc.message) from None
     if db.scalar(select(func.count()).select_from(AIJob).where(AIJob.status.in_(ACTIVE))) >= settings.ai_max_pending_jobs:
         raise HTTPException(429, "AI queue is full; try again later")
-    job = AIJob(owner_id=user.id, **payload.model_dump(), max_attempts=settings.ai_max_attempts)
+    job = AIJob(owner_id=user.id, **payload.model_dump(), **processing_limits(db).model_dump())
     db.add(job)
     db.flush()
     record_update(db, job, "Waiting for the AI worker")
@@ -87,6 +88,6 @@ def retry(job_id: UUID, user: CurrentUser, db: Database):
     if changed.rowcount != 1:
         raise HTTPException(409, "AI job is already being retried")
     record_update(db, job, "Retry requested", status="queued", stage="queued", progress=0, attempts=0,
-                  result=None, output_chars=0, error_code=None, error_message=None, next_retry_at=None, max_attempts=get_settings().ai_max_attempts)
+                  result=None, output_chars=0, error_code=None, error_message=None, next_retry_at=None, **processing_limits(db).model_dump())
     db.refresh(job)
     return job

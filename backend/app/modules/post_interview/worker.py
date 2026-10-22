@@ -105,7 +105,7 @@ class AnalysisContext:
     async def fail(self, error):
         messages = {
             "invalid_evidence": "The AI response could not be grounded in the transcript; retry or choose another model",
-            "timeout": "Analysis timed out; retry or increase the time limit",
+            "timeout": "Analysis timed out; choose another model or ask an admin to adjust processing limits",
             "provider_cooldown": "The provider requested a longer cooldown; retry this analysis later",
             "rate_limit": "Provider rate limit or quota reached; wait before retrying or check your provider account",
             "provider_auth": "Provider credentials or model access were rejected; check the configured API key and permissions",

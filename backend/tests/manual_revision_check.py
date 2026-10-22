@@ -14,7 +14,7 @@ class SyntheticProvider:
     async def models(self, provider, refresh=False):
         return [{"id": "synthetic-a", "label": "Synthetic A"}, {"id": "synthetic-b", "label": "Synthetic B"}]
 
-    async def stream_text(self, provider, model, prompt, schema=None, max_tokens=4096):
+    async def stream_text(self, provider, model, prompt, schema=None, max_tokens=4096, timeout_seconds=None):
         from app.integrations.ai import ProviderError
         assert schema is None
         if "FORCE_SYNTHETIC_FAILURE" in prompt:

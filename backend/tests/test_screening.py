@@ -165,7 +165,6 @@ def score_payload(search_id, ids, **extra):
         "cv_ids": [str(id) for id in ids],
         "provider": "ollama",
         "model": "test-model",
-        "max_attempts": 1,
         **extra,
     }
 
@@ -329,7 +328,8 @@ def test_cancel_search_and_score_batch_preserve_completed_data(client, db, scori
     assert client.get(prefix + "/ranking").json()["scored_total"] == 1
 
 
-def test_scoring_failure_budget_recovery_and_private_errors(client, db, scoring_provider):
+def test_scoring_failure_budget_recovery_and_private_errors(client, db, scoring_provider, processing_policy):
+    processing_policy(max_attempts=2)
     from app.integrations.ai import ProviderError
 
     job_id, ids = setup_job(client, db)
@@ -345,7 +345,7 @@ def test_scoring_failure_budget_recovery_and_private_errors(client, db, scoring_
             yield ""
 
     batch = client.post(
-        prefix + "/score", json=score_payload(workspace["search"]["id"], ids[:1], max_attempts=2)
+        prefix + "/score", json=score_payload(workspace["search"]["id"], ids[:1])
     ).json()
     provider = Failing()
     processor = worker(db, provider)
@@ -353,7 +353,7 @@ def test_scoring_failure_budget_recovery_and_private_errors(client, db, scoring_
     row = client.get(prefix + "/batches").json()[0]
     assert row["status"] == "failed" and row["items"][0]["attempts"] == 2
     assert provider.calls == 2 and "PRIVATE" not in row["items"][0]["error_message"]
-    retry = client.post(prefix + "/score", json=score_payload(workspace["search"]["id"], ids[:1], max_attempts=2))
+    retry = client.post(prefix + "/score", json=score_payload(workspace["search"]["id"], ids[:1]))
     assert retry.status_code == 202
     state = processor.claim_score()
     processor.score_progress(state, "scoring", True)

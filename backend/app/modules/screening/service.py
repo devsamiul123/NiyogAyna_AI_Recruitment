@@ -4,6 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import defer
+from app.modules.admin.service import processing_limits
 from app.core.config import get_settings
 from app.modules.applications.models import ApplicationCV
 from app.modules.jobs.schemas import ScoreWeights
@@ -271,8 +272,7 @@ def queue_scoring(db, job, payload):
         job_snapshot={"title": job.title, "description": job.description},
         provider=payload.provider,
         model=payload.model,
-        timeout_seconds=payload.timeout_seconds,
-        max_attempts=payload.max_attempts,
+        **processing_limits(db).model_dump(),
     )
     db.add(batch)
     db.flush()

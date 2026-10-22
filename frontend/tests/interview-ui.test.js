@@ -14,7 +14,7 @@ async function compile(path) {
     const name = match[1]
     let target
     if (name === 'vue-router') target = 'data:text/javascript,' + encodeURIComponent('export const useRoute = () => ({ params: { sessionId: "room" } })')
-    else if (name.includes('/composables/') && !name.includes('useInvitations')) {
+    else if (name.includes('/composables/') && !name.includes('useInvitations') && !name.includes('useAISelection')) {
       const functionName = /use\w+/.exec(name)[0]
       target = 'data:text/javascript,' + encodeURIComponent(`export const ${functionName} = () => globalThis.interviewTestMocks.${functionName}`)
     } else if (name.endsWith('.vue')) {
@@ -70,6 +70,7 @@ test('one scheduling form creates a session without email or a manual CV choice'
   const original = globalThis.fetch
   const calls = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/dummy-transcript')) return new Response('[]')
     if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     calls.push({ url, options })
     const value = url.includes('/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
@@ -83,6 +84,7 @@ test('one scheduling form creates a session without email or a manual CV choice'
     await flush()
     await change(ui.find(el => el.props.id === 'session-job'), 'job')
     await flush()
+    assert(ui.find(el => el.props.id === 'synthetic-interviews'))
     ui.find(el => el.props['aria-label'] === 'Send invitation email').props['onUpdate:modelValue'](false)
     await flush()
     await ui.find(el => el.type === 'button' && content(el).trim() === 'Select first 50').props.onClick()
@@ -151,6 +153,7 @@ test('bulk scheduling shares the selected job, candidate list and staggered star
   globalThis.interviewTestMocks = { useAuth: { user: ref({ role: 'interviewer' }) } }
   const original = globalThis.fetch, actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/dummy-transcript')) return new Response('[]')
     if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') { actions.push({ url, body: JSON.parse(options.body) }); return new Response('[]') }
     const value = url.includes('/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
@@ -172,7 +175,7 @@ test('bulk scheduling shares the selected job, candidate list and staggered star
     date.value = '2030-01-01T10:00'
     for (const fn of date.listeners.input || []) await fn({ target: date })
     await flush()
-    const interval = ui.find(el => el.props.type === 'number')
+    const interval = ui.find(el => el.props.type === 'number' && el.props.max === '240')
     interval.props['onUpdate:modelValue'](45)
     await flush()
     assert(content(ui.root).includes('2 interviews to schedule'))
@@ -191,6 +194,7 @@ test('schedule and email share one job/time form and refresh saved rooms plus li
   const candidate = { id: 'score', cv_id: 'cv', filename: 'alex.pdf', contact: { name: 'Alex', email: 'alex@example.com' } }
   const session = { id: 'room', job_id: 'job', candidate_id: 'candidate', candidate_name: 'Alex', job_title: 'Engineer', scheduled_at: '2030-01-01T10:00:00Z', status: 'scheduled', candidate_account_linked: true }
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/dummy-transcript')) return new Response('[]')
     if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') { actions.push({ url, body: JSON.parse(options.body) }); saved = true; return new Response('[]') }
     const value = url.includes('/invitations/') ? { configured: true, invitations: saved ? [{ id: 'invitation', interview_id: 'room', candidate_name: 'Alex', recipient: 'alex@example.com', scheduled_at: session.scheduled_at, meeting_url: 'http://localhost:8080/candidate/interviews', status: 'queued', attempts: 0, job_version: 1 }] : [], total: saved ? 1 : 0, reserved_cv_ids: saved ? ['cv'] : [] }
@@ -250,6 +254,7 @@ test('session list follows its job, searches candidate names, and confirms delet
     { id: 'other', job_id: 'other-job', candidate_name: 'Alex', job_title: 'Designer', status: 'scheduled', scheduled_at: '2030-01-02T10:00:00Z' },
   ]
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/dummy-transcript')) return new Response('[]')
     if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 }); calls.push({ url, method: options.method }); return new Response(null, { status: 204 }) }
   const ui = mount(SessionList, { sessions, jobId: 'job', role: 'interviewer', onDeleted: () => { deleted++ } })
   let guest

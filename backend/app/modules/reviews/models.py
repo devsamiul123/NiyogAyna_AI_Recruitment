@@ -22,3 +22,4 @@ class ReviewItem(Record, Base):
     status: Mapped[str] = mapped_column(String(20), default="queued")
     run_id: Mapped[UUID | None] = mapped_column()
     error_message: Mapped[str | None] = mapped_column(String(300))
+    steps: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")

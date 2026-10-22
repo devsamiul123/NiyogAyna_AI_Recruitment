@@ -47,7 +47,7 @@ class Worker:
                     "owner_id": job.owner_id, **generation_input(db, job), "job_id": str(job.id), "provider": job.provider, "model": job.model,
                     "prompt": job.input_description if job.workflow == "job_revision" else job.prompt,
                     "revision_prompt": job.prompt if job.workflow == "job_revision" else None,
-                    "attempts": job.attempts, "max_attempts": job.max_attempts}
+                    "attempts": job.attempts, "max_attempts": job.max_attempts, "timeout_seconds": job.timeout_seconds}
 
     def update(self, job_id, message, **changes):
         with self.sessions() as db:

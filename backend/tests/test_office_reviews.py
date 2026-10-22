@@ -118,7 +118,7 @@ def test_bulk_queue_survives_logout_excludes_saved_and_cascades(client, db, anal
     endpoint = f"/api/v1/reviews/jobs/{interview.job_id}/qa"
     listed = client.get(endpoint).json()
     assert listed["entries"][0]["selectable"]
-    payload = {"interview_ids": [str(interview.id)], "settings": {"provider": "ollama", "model": "text-model", "max_attempts": 1}}
+    payload = {"interview_ids": [str(interview.id)], "settings": {"provider": "ollama", "model": "text-model"}}
     response = client.post(endpoint, json=payload)
     assert response.status_code == 202, response.text
     assert client.post(endpoint, json=payload).status_code == 409

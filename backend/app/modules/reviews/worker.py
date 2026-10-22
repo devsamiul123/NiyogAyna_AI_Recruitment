@@ -2,6 +2,8 @@ import asyncio
 from fastapi import HTTPException
 from sqlalchemy import select
 from app.core.logging import log_event
+from app.modules.admin.schemas import ProcessingLimits
+from app.modules.admin.service import processing_limits
 from app.modules.assessments.service import build_assessment, save_assessment
 from app.modules.interviews.models import Interview
 from app.modules.jobs.models import Job
@@ -9,6 +11,7 @@ from app.modules.post_interview.models import InterviewAnalysis
 from app.modules.post_interview.schemas import AnalysisInput
 from app.modules.post_interview.service import ACTIVE, fingerprint, queue_analysis, snapshot
 from app.modules.reviews.models import ReviewBatch, ReviewItem
+from app.modules.reviews.interview_workflow import advance_interview
 
 
 class ReviewWorker:
@@ -26,6 +29,17 @@ class ReviewWorker:
                     continue
                 items = db.scalars(select(ReviewItem).where(ReviewItem.batch_id == batch.id).order_by(ReviewItem.created_at, ReviewItem.id).with_for_update()).all()
                 for item in items:
+                    if batch.kind == "interview" and item.status in {"queued", "running"}:
+                        try:
+                            interview = db.scalar(select(Interview).where(Interview.id == item.interview_id).with_for_update())
+                            if not job or job.owner_id != batch.owner_id or not interview:
+                                raise HTTPException(409, "Job or interview access changed")
+                            advance_interview(db, batch, item, interview)
+                        except HTTPException as error:
+                            if error.status_code == 429:
+                                break
+                            item.status, item.error_message = "failed", str(error.detail)[:300]
+                        break
                     if item.status == "running":
                         row = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.interview_id == item.interview_id, InterviewAnalysis.kind == batch.kind))
                         if not row or row.run_id != item.run_id:
@@ -50,7 +64,10 @@ class ReviewWorker:
                             save_assessment(db, interview, item.source_hash, commit=False)
                             item.status = "succeeded"
                         else:
-                            queue_analysis(db, interview, batch.kind, AnalysisInput(**batch.settings), commit=False)
+                            limits = ProcessingLimits(**{key: batch.settings.get(key, value)
+                                for key, value in processing_limits(db).model_dump().items()})
+                            queue_analysis(db, interview, batch.kind, AnalysisInput(provider=batch.settings["provider"],
+                                model=batch.settings["model"]), commit=False, limits=limits, review_batch_id=batch.id)
                             row = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.interview_id == interview.id, InterviewAnalysis.kind == batch.kind))
                             item.run_id, item.status = row.run_id, "running"
                     except HTTPException as exc:

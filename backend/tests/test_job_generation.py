@@ -157,7 +157,7 @@ def test_stream_activity_and_execution_messages(client, db):
     target_id = create(client).json()["id"]
     raw = output(chunk)
     class Provider(FakeProviders):
-        async def stream_text(self, provider, model, prompt, schema=None):
+        async def stream_text(self, provider, model, prompt, schema=None, timeout_seconds=None):
             assert schema is None
             yield raw[:100]
             await asyncio.sleep(0.8)

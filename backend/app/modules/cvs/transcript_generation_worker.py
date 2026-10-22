@@ -150,12 +150,12 @@ class TranscriptGenerationWorker:
                         "provider_billing": "Provider credits are required",
                         "rate_limit": "Provider rate limit reached; retry later",
                         "model_unavailable": "Selected model is unavailable; choose another text model",
-                        "timeout": "Generation timed out; increase the time limit or choose another model",
+                        "timeout": "Generation timed out; choose another model or ask an admin to adjust processing limits",
                     }.get(error.code, "AI provider could not generate the transcript; check its settings")
                     retry = error.retryable and error.retry_after <= 30
                     delay = max(2, min(30, error.retry_after))
                 except TimeoutError:
-                    message, delay = "Generation timed out; increase the time limit or choose another model", 2
+                    message, delay = "Generation timed out; choose another model or ask an admin to adjust processing limits", 2
                 except HTTPException as error:
                     message, delay, retry = str(error.detail)[:300], 0, False
                 except ValueError:

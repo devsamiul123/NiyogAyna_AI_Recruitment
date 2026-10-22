@@ -150,8 +150,7 @@ def upload(job_id: UUID, files: Annotated[list[UploadFile], File()], user: Curre
 @router.post("/jobs/{job_id}/extract", status_code=202)
 def extract(job_id: UUID, payload: ExtractionRequest, user: CurrentUser, db: Database):
     job = owned_job(db, job_id, user.id)
-    return queue_extraction(db, job, cv_ids=payload.cv_ids, retry_failed=payload.retry_failed,
-                            timeout_seconds=payload.timeout_seconds, max_attempts=payload.max_attempts)
+    return queue_extraction(db, job, cv_ids=payload.cv_ids, retry_failed=payload.retry_failed)
 
 
 @router.post("/jobs/{job_id}/analyze", status_code=202)
@@ -167,7 +166,7 @@ async def analyze(job_id: UUID, payload: ExtractionRequest, user: CurrentUser, d
         raise HTTPException(503, "Model discovery failed; refresh models or check provider configuration") from None
     job = owned_job(db, job_id, user.id)
     return queue_extraction(db, job, payload.provider, payload.model, payload.cv_ids, payload.retry_failed,
-                            operation="analysis", timeout_seconds=payload.timeout_seconds, max_attempts=payload.max_attempts)
+                            operation="analysis")
 
 
 def own_batch(db, job_id, batch_id, user_id):
@@ -213,9 +212,3 @@ def synthetic_download(job_id: UUID, set_id: UUID, user: CurrentUser, db: Databa
     owned_job(db, job_id, user.id)
     return Response(download_set(db, job_id, set_id), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="synthetic-cvs-{set_id}.zip"'})
-
-
-@router.get("/jobs/{job_id}/dummy-scored")
-def dummy_candidates(job_id: UUID, user: CurrentUser, db: Database):
-    from app.modules.cvs.transcript_generation import eligible_cvs
-    return eligible_cvs(db, owned_job(db, job_id, user.id))

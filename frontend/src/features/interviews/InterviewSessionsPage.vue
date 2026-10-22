@@ -5,6 +5,7 @@ import { useAuth } from '../../composables/useAuth.js'
 import { request } from '../../services/api.js'
 import InterviewPlanner from './InterviewPlanner.vue'
 import InterviewSessionList from './InterviewSessionList.vue'
+import SyntheticTranscripts from './SyntheticTranscripts.vue'
 const route = useRoute()
 const { user } = useAuth()
 const sessions = ref([])
@@ -109,6 +110,7 @@ onUnmounted(() => { stopped = true; planVersion++; sessionVersion++ })
     </header>
     <p v-if="error" class="notice error" role="alert">{{ error }} <button class="secondary" @click="scheduled">Refresh</button></p>
     <p v-if="loading || planLoading" role="status">Loading interview workspace...</p>
+    <SyntheticTranscripts v-if="interviewer && job" :key="job.id" :job-id="String(job.id)" :revision="sessions.map(row => [row.id, row.status, row.cv_id, row.scheduled_at, row.interviewer_joined_at, row.candidate_joined_at].join(':')).join(',')" @updated="deleted" />
     <InterviewPlanner
       v-if="interviewer && job" :key="job.id" ref="planner"
       :job-id="job.id" :job-title="job.title" :candidates="ranked" :manual-candidates="candidates"

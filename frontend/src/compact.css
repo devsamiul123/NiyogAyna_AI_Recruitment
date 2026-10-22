@@ -111,7 +111,7 @@
 }
 .cv-processing-steps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-rows: auto auto auto auto auto;
   gap: 10px 18px;
   padding-top: 18px;
@@ -520,3 +520,8 @@
 .session-delete-confirm h3 {
   margin: 0 0 6px;
 }
+
+.collection-view-tabs { display: flex; gap: 8px; margin: 0 0 18px; }
+.collection-view-tabs button { background: #fff; color: #526176; border: 1px solid #dce2eb; }
+.collection-view-tabs button[aria-pressed="true"] { background: #eaf0fa; color: #2456a6; border-color: #b9ccec; }
+@media (min-width: 900px) and (max-width: 1250px) { .cv-processing-steps { gap: 10px; }.cv-processing-step + .cv-processing-step { padding-left: 10px; }.cv-processing-step h2 { font-size: 14px; } }

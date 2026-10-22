@@ -1,6 +1,6 @@
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 import pytest
@@ -87,7 +87,18 @@ def test_variations_cover_all_27_combinations():
 
 
 def generation_payload(values, **extra):
-    return {"cv_ids": [str(values["cv"].id)], "provider": "ollama", "model": "text-model", "questions": 2, "max_attempts": 1, **extra}
+    return {"interview_ids": [str(values["sessions"][0].id)], "provider": "ollama", "model": "text-model", "questions": 2, **extra}
+
+
+@pytest.fixture
+def transcript_sources(assessment_sources, db, processing_policy):
+    processing_policy(max_attempts=1)
+    values = assessment_sources
+    values["sessions"] = [Interview(job_id=values["job"].id, candidate_id=values["interview"].candidate_id,
+        cv_id=values["cv"].id, scheduled_at=datetime.now(timezone.utc) + timedelta(days=index + 1)) for index in range(3)]
+    db.add_all(values["sessions"])
+    db.commit()
+    return values
 
 
 def output():
@@ -105,10 +116,12 @@ def processor(db, provider):
     return TranscriptGenerationWorker(sessionmaker(bind=db.get_bind(), expire_on_commit=False), provider, sleep=immediate)
 
 
-def test_llm_generation_is_queued_bulk_survives_logout_and_marks_synthetic(client, db, assessment_sources, analysis_provider):
-    values = assessment_sources
+def test_llm_generation_fills_existing_sessions_survives_logout_and_marks_synthetic(client, db, transcript_sources, analysis_provider):
+    values = transcript_sources
     before = db.scalar(select(func.count()).select_from(Interview))
-    response = client.post(endpoint(values), json=generation_payload(values, rounds_per_cv=3))
+    identifiers = [str(row.id) for row in values["sessions"]]
+    scheduled = {row.id: row.scheduled_at for row in values["sessions"]}
+    response = client.post(endpoint(values), json=generation_payload(values, interview_ids=identifiers))
     assert response.status_code == 202, response.text
     assert response.json()["total"] == 3
     assert len({json.dumps(item["scenario"], sort_keys=True) for item in response.json()["items"]}) == 3
@@ -123,6 +136,9 @@ def test_llm_generation_is_queued_bulk_survives_logout_and_marks_synthetic(clien
     assert batch.status == "succeeded"
     generated = db.scalars(select(Interview).where(Interview.synthetic.is_(True))).all()
     assert len(generated) == 3
+    assert {str(row.id) for row in generated} == set(identifiers)
+    assert db.scalar(select(func.count()).select_from(Interview)) == before
+    assert all(row.scheduled_at == scheduled[row.id] for row in generated)
     assert all(row.status == "completed" and row.cv_id == values["cv"].id and row.candidate_joined_at is None for row in generated)
     for interview in generated:
         turns = db.scalars(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == interview.id)).all()
@@ -130,6 +146,8 @@ def test_llm_generation_is_queued_bulk_survives_logout_and_marks_synthetic(clien
         assert all(row.audio is None for row in turns)
     login(client)
     assert client.get(endpoint(values)).json()[0]["counts"]["succeeded"] == 3
+    assert client.get(endpoint(values).replace("dummy-transcripts", "dummy-transcript-sessions")).json() == []
+    assert client.post(endpoint(values), json=generation_payload(values)).status_code == 409
     directory = client.get("/api/v1/candidates/directory").json()["candidates"]
     assert directory[0]["appointed"] == 1 and directory[0]["participated"] == 0
     assert client.delete("/api/v1/interview-sessions/" + str(generated[0].id)).status_code == 204
@@ -139,8 +157,8 @@ def test_llm_generation_is_queued_bulk_survives_logout_and_marks_synthetic(clien
     assert client.get(endpoint(values)).status_code == 403
 
 
-def test_generation_cancellation_closes_provider_and_prevents_late_save(client, db, assessment_sources, analysis_provider):
-    values = assessment_sources
+def test_generation_cancellation_closes_provider_and_prevents_late_save(client, db, transcript_sources, analysis_provider):
+    values = transcript_sources
     response = client.post(endpoint(values), json=generation_payload(values))
     assert response.status_code == 202
     analysis_provider.output = output()
@@ -155,10 +173,11 @@ def test_generation_cancellation_closes_provider_and_prevents_late_save(client, 
     assert analysis_provider.closed
     assert not db.scalar(select(Interview.id).where(Interview.synthetic.is_(True)))
     assert db.scalar(select(SyntheticTranscriptItem)).status == "cancelled"
+    assert db.get(Interview, values["sessions"][0].id).status == "scheduled"
 
 
-def test_generation_rejects_changed_cv_and_releases_failed_selection(client, db, assessment_sources, analysis_provider):
-    values = assessment_sources
+def test_generation_rejects_changed_cv_and_releases_failed_selection(client, db, transcript_sources, analysis_provider):
+    values = transcript_sources
     response = client.post(endpoint(values), json=generation_payload(values))
     assert response.status_code == 202
     values["cv"].sections = [{"location": "page 1", "text": "Different CV content."}]
@@ -170,22 +189,24 @@ def test_generation_rejects_changed_cv_and_releases_failed_selection(client, db,
     assert not db.scalar(select(Interview.id).where(Interview.synthetic.is_(True)))
 
 
-def test_generation_bounded_retries_and_invalid_selection(client, db, assessment_sources, analysis_provider):
-    values = assessment_sources
-    assert client.post(endpoint(values), json=generation_payload(values, cv_ids=[str(uuid4())])).status_code == 409
-    assert client.post(endpoint(values), json=generation_payload(values, cv_ids=[str(values["cv"].id)] * 2)).status_code == 422
-    response = client.post(endpoint(values), json=generation_payload(values, max_attempts=2))
+def test_generation_bounded_retries_and_invalid_selection(client, db, transcript_sources, analysis_provider, processing_policy):
+    processing_policy(max_attempts=2)
+    values = transcript_sources
+    assert client.post(endpoint(values), json=generation_payload(values, interview_ids=[str(uuid4())])).status_code == 409
+    assert client.post(endpoint(values), json=generation_payload(values, interview_ids=[str(values["sessions"][0].id)] * 2)).status_code == 422
+    response = client.post(endpoint(values), json=generation_payload(values))
     assert response.status_code == 202
     analysis_provider.output = {}
     asyncio.run(processor(db, analysis_provider).run_one())
     db.expire_all()
     row = db.scalar(select(SyntheticTranscriptItem))
-    assert row.status == "failed" and row.attempts == 2 and row.interview_id is None
+    assert row.status == "failed" and row.attempts == 2 and row.interview_id == values["sessions"][0].id
 
 
-def test_generation_recovers_without_duplicate_saved_round(client, db, assessment_sources, analysis_provider):
-    values = assessment_sources
-    assert client.post(endpoint(values), json=generation_payload(values, max_attempts=2)).status_code == 202
+def test_generation_recovers_without_duplicate_saved_round(client, db, transcript_sources, analysis_provider, processing_policy):
+    processing_policy(max_attempts=2)
+    values = transcript_sources
+    assert client.post(endpoint(values), json=generation_payload(values)).status_code == 202
     worker = processor(db, analysis_provider)
     state = worker.claim()
     worker.change(state["id"], attempts=1)
@@ -197,8 +218,8 @@ def test_generation_recovers_without_duplicate_saved_round(client, db, assessmen
     assert db.scalar(select(func.count()).select_from(Interview).where(Interview.synthetic.is_(True))) == 1
 
 
-def test_generation_stops_after_ownership_change_and_validates_text_model(client, db, assessment_sources, analysis_provider):
-    values = assessment_sources
+def test_generation_stops_after_ownership_change_and_validates_text_model(client, db, transcript_sources, analysis_provider):
+    values = transcript_sources
     assert client.post(endpoint(values), json=generation_payload(values, model="whisper-not-a-text-model")).status_code == 422
     assert client.post(endpoint(values), json=generation_payload(values)).status_code == 202
     values["job"].owner_id = None
@@ -210,6 +231,91 @@ def test_generation_stops_after_ownership_change_and_validates_text_model(client
     asyncio.run(processor(db, analysis_provider).run_one())
     db.expire_all()
     assert db.scalar(select(SyntheticTranscriptItem)).status == "failed"
+
+
+@pytest.mark.parametrize("activity", ["joined", "started", "transcript", "rescheduled", "deleted"])
+def test_generation_rechecks_session_before_saving_without_overwriting_activity(client, db, transcript_sources, analysis_provider, activity):
+    values = transcript_sources
+    target = values["sessions"][0]
+    response = client.post(endpoint(values), json=generation_payload(values))
+    assert response.status_code == 202, response.text
+    analysis_provider.output = output()
+
+    async def execute():
+        analysis_provider.started, analysis_provider.finish = asyncio.Event(), asyncio.Event()
+        task = asyncio.create_task(processor(db, analysis_provider).run_one())
+        await asyncio.wait_for(analysis_provider.started.wait(), 5)
+        if activity == "joined":
+            target.candidate_joined_at = datetime.now(timezone.utc)
+        elif activity == "started":
+            target.started_at, target.status = datetime.now(timezone.utc), "in_progress"
+        elif activity == "transcript":
+            db.add(InterviewAudioChunk(interview_id=target.id, speaker="interviewer", client_id=uuid4(), offset_ms=0,
+                duration_ms=1000, status="ready", result=[{"text": "Existing real words", "start_ms": 0, "end_ms": 1000}]))
+        elif activity == "rescheduled":
+            target.scheduled_at += timedelta(hours=1)
+        else:
+            db.delete(target)
+        db.commit()
+        analysis_provider.finish.set()
+        await asyncio.wait_for(task, 5)
+
+    asyncio.run(execute())
+    db.expire_all()
+    item = db.get(SyntheticTranscriptItem, UUID(response.json()["items"][0]["id"]))
+    assert item.status == "failed"
+    assert not db.scalar(select(Interview.id).where(Interview.synthetic.is_(True)))
+    chunks = db.scalars(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == target.id)).all()
+    assert len(chunks) == (1 if activity == "transcript" else 0)
+    if activity == "transcript":
+        assert chunks[0].result[0]["text"] == "Existing real words"
+
+
+def test_generation_lists_only_empty_current_owned_sessions_and_reserves_by_session(client, db, transcript_sources, analysis_provider):
+    values = transcript_sources
+    path = endpoint(values).replace("dummy-transcripts", "dummy-transcript-sessions")
+    rows = client.get(path).json()
+    assert {row["interview_id"] for row in rows} == {str(row.id) for row in values["sessions"]}
+    assert client.post(endpoint(values), json=generation_payload(values)).status_code == 202
+    assert client.post(endpoint(values), json=generation_payload(values)).status_code == 409
+    assert client.post(endpoint(values), json=generation_payload(values, interview_ids=[str(values["sessions"][1].id)])).status_code == 202
+    assert client.post(endpoint(values), json=generation_payload(values, interview_ids=[str(values["interview"].id)])).status_code == 409
+    assert client.get(path.replace(str(values["job"].id), str(uuid4()))).status_code == 404
+    login(client, "candidate")
+    assert client.get(path).status_code == 403
+
+
+@pytest.mark.parametrize("status", ["queued", "sending", "failed", "sent"])
+def test_generation_completes_session_and_cancels_unsent_invitation(client, db, transcript_sources, analysis_provider, status):
+    from app.modules.invitations.models import InterviewInvitation
+    values = transcript_sources
+    target = values["sessions"][0]
+    invitation = InterviewInvitation(job_id=values["job"].id, cv_id=values["cv"].id, score_id=values["item"].id,
+        interview_id=target.id, job_version=values["job"].current_version, cv_revision=values["cv"].screening_revision,
+        recipient="fictional@example.com", candidate_name="Fictional", job_title=values["job"].title,
+        scheduled_at=target.scheduled_at, meeting_url="http://localhost:8080/candidate/interviews", message="", status=status)
+    db.add(invitation)
+    db.commit()
+    assert client.post(endpoint(values), json=generation_payload(values)).status_code == 202
+    analysis_provider.output = output()
+    assert asyncio.run(processor(db, analysis_provider).run_one())
+    db.expire_all()
+    assert db.get(InterviewInvitation, invitation.id).status == ("sent" if status == "sent" else "cancelled")
+    assert db.get(Interview, target.id).synthetic
+
+
+def test_legacy_pending_generation_does_not_create_a_new_session(client, db, transcript_sources, analysis_provider):
+    values = transcript_sources
+    before = db.scalar(select(func.count()).select_from(Interview))
+    response = client.post(endpoint(values), json=generation_payload(values))
+    item = db.get(SyntheticTranscriptItem, UUID(response.json()["items"][0]["id"]))
+    item.interview_id = None
+    db.commit()
+    analysis_provider.output = output()
+    assert asyncio.run(processor(db, analysis_provider).run_one())
+    db.expire_all()
+    assert db.get(SyntheticTranscriptItem, item.id).status == "failed"
+    assert db.scalar(select(func.count()).select_from(Interview)) == before
 
 
 def test_retired_admin_link_endpoints_are_removed(admin_client, db):

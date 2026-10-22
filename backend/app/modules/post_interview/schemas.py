@@ -22,8 +22,6 @@ class AnalysisInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     provider: Provider
     model: str = Field(min_length=1, max_length=200)
-    timeout_seconds: int = Field(default=120, ge=5, le=600)
-    max_attempts: int = Field(default=3, ge=1, le=5)
 
 
 class Evidence(StrictModel):

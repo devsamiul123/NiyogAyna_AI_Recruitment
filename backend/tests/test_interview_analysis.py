@@ -76,7 +76,7 @@ def review(client, path):
 
 
 def queue(client, path, kind="qa"):
-    response = client.post(path + "/" + kind, json={"provider": "ollama", "model": "text-model", "max_attempts": 1})
+    response = client.post(path + "/" + kind, json={"provider": "ollama", "model": "text-model"})
     assert response.status_code == 202, response.text
     return UUID(response.json()["id"])
 
