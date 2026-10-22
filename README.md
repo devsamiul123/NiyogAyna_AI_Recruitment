@@ -2,7 +2,9 @@
 
 An AI-assisted recruitment workspace for creating jobs, collecting CVs, screening candidates, conducting interviews and reviewing interview evidence.
 
-Built with **Vue 3, FastAPI, LangGraph and PostgreSQL/pgvector**. Docker Compose runs the application, API, background worker and database. Jobs continue processing when you navigate away or sign out.
+Built with **Vue 3, FastAPI, LangGraph and PostgreSQL/pgvector**. Docker Compose runs the application, API, background worker and database. Submitted background jobs continue processing when you navigate away or sign out.
+
+[Installation](#install-from-a-blank-computer) | [Recruitment workflow](#use-the-recruitment-workflow) | [Updates and storage](#start-stop-and-update) | [Troubleshooting](#troubleshooting) | [Project layout](#development-and-project-layout)
 
 ## Install from a blank computer
 
@@ -76,7 +78,7 @@ Open:
 - **API documentation:** [http://localhost:8000/docs](http://localhost:8000/docs)
 - **API readiness:** [http://localhost:8000/health/ready](http://localhost:8000/health/ready)
 
-The database is private to the Docker network; no separate host PostgreSQL installation or database port is required.
+No separate host PostgreSQL installation is needed. Compose also exposes the database to this computer only at `127.0.0.1:5433` for tools such as DBeaver; other containers use `db:5432`. The API is host-only on port 8000, while the frontend exposes port 8080 and proxies API/signaling requests.
 
 ### 5. Create accounts
 
@@ -94,6 +96,17 @@ Replace the example email/name with your own. The command asks for a password tw
 4. Candidates use public registration, then sign in to **Open jobs** at `/candidate/jobs` and apply. To test both roles simultaneously, use separate browser profiles or a private window; ordinary tabs share a login cookie.
 
 ### 6. Enable AI and semantic matching
+
+Configure the services required by the work you plan to run:
+
+| Capability | What it needs |
+| --- | --- |
+| Start the UI, create accounts and collect CVs | Docker; no AI keys required |
+| Generate/refine job descriptions or analyze interview text | One configured text AI provider and an available model |
+| Run the full Applied Jobs pipeline | Approved JD, saved score weights, a text AI model and the Ollama embedding model below |
+| Transcribe calls | Prepared local speech model or Groq transcription configuration in step 7 |
+| Send interview emails | SMTP configuration; scheduling without email does not require it |
+| Import Google Drive CVs | Optional server-side Google OAuth credentials |
 
 **Text AI:** configure a provider in `.env`, then expand **AI Provider** in the interviewer sidebar navigation to choose a provider and model. The compact controls are collapsed by default to leave more room for navigation. It defaults to Gemini and `gemini-3.5-flash-lite`, remembers each interviewer's choice on this browser, and applies to new job generation/revisions, CV analysis/scoring, interview analysis and synthetic interviews. An unconfigured provider or unavailable model must be resolved in the selector before starting AI work; existing queued requests keep their saved model. Supported settings are:
 
@@ -176,7 +189,20 @@ CV uploads accept PDF/DOCX up to **10 MB each**, or **50 files / 100 MB** per bu
 
 Uploading does not automatically start CV text/AI/semantic processing. Later uploads wait for a new explicit request. Queues persist across navigation/logout; failed items can retry singly or in batches, and unfinished items/batches can be cancelled. Saved results remain available. Semantic matching requires extracted text and an approved JD; scoring also requires saved job weights. See [screening setup](docs/development.md#semantic-search-and-scoring) for details.
 
-**Applied Jobs** combines collection and ranking in one workspace. **Start processing** snapshots the current CVs and selected model; later uploads wait for the next run. Each stage finishes across the entire snapshot before successful CVs proceed. AI failures do not enter matching, and only matching/close CVs enter scoring. Current saved steps are reused; failures can resume in another run. The compact horizontal stepper shows processed/pass-forward counts and cancellation; history remains collapsed. Original per-file actions remain available when no workflow is active. Switch between **CV collection** and **Ranked candidates**, or open one CV overview for text, summaries, match evidence, scores and contacts.
+### Process and rank CVs
+
+Applied Jobs opens the first available job directly; use the top dropdown to switch. Save score weights and approve the current job description, then choose **Start processing**:
+
+1. **Extract text:** read all selected-run PDF/DOCX files, using OCR for image text.
+2. **Analyze with AI:** summarize the CVs whose text extraction succeeded.
+3. **Semantic matching:** compare successfully analyzed CVs with the approved job description.
+4. **Scoring & ranking:** score only current matching/close CVs and save their contact details and evidence.
+
+The run snapshots the current CVs, sidebar model and admin limits. Each stage finishes across the entire snapshot before successful files move forward. Later uploads wait for the next run. The compact horizontal stepper shows processed/pass-forward counts, with cancellation and collapsed history.
+
+Current saved steps are reused. If an item exhausts its attempts, other successful files continue. Correct the cause and start another run to retry remaining work. Admins can adjust deadlines and attempts for future submissions; existing runs keep their saved settings. Per-file actions remain available when no workflow is active.
+
+Switch between **CV collection** and **Ranked candidates**, or open a CV's unified overview for extracted text, AI summaries, match evidence, scores and personal information. AI scores support human review; they do not make hiring decisions.
 
 ### Schedule and send invitations
 
@@ -196,7 +222,7 @@ Use `ssl` with port `465` if required by your mail provider. The hostname must n
 
 In **Interviews**, choose a job and keep **Send invitation email** on to select current scored matching/close candidates. Review/edit recipient emails, set the first appointment and spacing, check the meeting link and confirm. Sessions and queued invitations are saved atomically; delivery runs in the background. Turn email off to schedule other applicants without SMTP.
 
-The default link is `http://localhost:8080/candidate/interviews`. For another device, change it to the reachable host address. **Sent** means SMTP acceptance, not inbox delivery. Failed mail supports bounded retries; uncertain delivery needs mail-server review. Cancelling/retrying email preserves its session. Confirmed **Delete** removes session-owned transcript/audio, reviews, analyses and linked invitations while retaining the candidate, CV, application and other rounds.
+The default meeting link uses `APPLICATION_BASE_URL` plus `/candidate/interviews` (`http://localhost:8080/candidate/interviews` for the initial same-PC setup). For other devices, configure a reachable host origin before sending invitations; the LAN instructions below explain how. **Sent** means SMTP acceptance, not inbox delivery. Failed mail supports bounded retries; uncertain delivery needs mail-server review. Cancelling/retrying email preserves its session. Confirmed **Delete** removes session-owned transcript/audio, reviews, analyses and linked invitations while retaining the candidate, CV, application and other rounds.
 
 Optional Blogger/Bluesky publishing needs platform credentials and a reachable `APPLICATION_BASE_URL`; see [platform configuration](docs/development.md#platform-configuration).
 
@@ -224,7 +250,7 @@ Private Drive folders require OAuth authorization; a plain Google API key is ins
    docker compose up -d --build --wait backend worker frontend
    ```
 
-8. Open **Applied Jobs → select a job**. Beside **Collect CVs**, paste a Drive folder link or ID into **Import from Google Drive**, then click **Check and import new CVs**. The folder is saved for that job. Imports continue in the background after navigation/logout. Results show imported, duplicate and rejected files; use **Extract text**, AI analysis and semantic matching as usual.
+8. Open **Applied Jobs → select a job**. Beside **Collect CVs**, paste a Drive folder link or ID into **Import from Google Drive**, then click **Check and import new CVs**. The folder is saved for that job. Imports continue in the background after navigation/logout. Results show imported, duplicate and rejected files. Imports only collect CVs: approve the job and choose **Start processing** to run the four-stage CV workflow. Files imported during an active run wait for the next run.
 
 For Google Forms, add a **File upload** question accepting PDF/DOCX and enable **Google Forms API** in the same Cloud project. In **Job details → Publishing**, paste the form’s **edit link** (`https://docs.google.com/forms/d/<form-id>/edit`) into the Google Form field. Upload questions are detected automatically; choose the CV question if there is more than one, then **Save application links**. The server verifies folder access, stores the CV folder privately and saves the candidate-facing responder link for the post. **Applied Jobs → Import from Google Drive** then uses that connection without showing or requiring the folder path. The existing OAuth credentials and `drive.readonly` scope can read form structure as documented by [Google’s forms.get API](https://developers.google.com/workspace/forms/api/reference/rest/v1/forms/get); no additional secret or Forms API key is needed.
 
@@ -265,18 +291,39 @@ Optional face enrollment needs candidate consent. Local browser models send only
 
 ### Review completed interviews
 
-**Interview analysis** requires a completed session, saved captions and available speaker labels. New captures label both tracks automatically; older mixed turns need correction in the saved room. Analysis offers:
+**Analysis & reports** requires a completed session, saved captions and available speaker labels. New captures label both tracks automatically; older mixed turns need correction in the saved room. Analysis offers:
 
 - **Question and answer analysis:** grouped exchanges/follow-ups, relevance, accuracy, completeness, clarity and unexplored JD requirements.
 - **CV claim verification:** linked CV evidence with supported, contradiction, unsupported and undiscussed findings; missing discussion is not negative evidence.
 - **Interview scoring:** six nullable evidence-backed dimensions; the equal-weight overall score appears only when all dimensions are assessable.
 - **Interview quality:** question value, coverage, approximate word share/time estimates and grounded next-interview improvements.
+- **Assessment & report:** combines current CV scores and interview findings into a saved assessment with printable/downloadable reporting. This deterministic step makes no additional LLM call.
 
 The first job is selected automatically; use the job dropdown to switch. Choose a text model in the sidebar and use **Analyze ready interviews** for the next 100 eligible completed rounds, or tick specific rounds. One durable run performs Q&A, CV claims, scoring, quality and assessment/report generation in sequence. Current saved steps are reused. Statistics, five step counters and collapsed history update automatically; search and status filters organize the list. Failed or blocked analyses do not stop other steps, and reports are saved only when their current CV and Q&A prerequisites exist. Fix missing evidence and resume unfinished steps; current fully processed rounds are excluded.
 
-**View summary** presents all four outcomes together, with compact scores and counts plus expandable findings/evidence. Q&A accepts missing fields and reports uncertain or no-interview conversations without inventing scores. Runs continue while you leave or sign out. Citations open saved source turns; source changes mark affected results outdated. Strict citation/speaker validation rejects ungrounded output, and cancelled output cannot overwrite a newer run. These results require human review and do not make hiring decisions. Live AI judgment quality and browser visual interaction remain unverified.
+**View summary** presents all five outcomes together, with compact scores and counts plus expandable findings/evidence. Q&A accepts missing fields and reports uncertain or no-interview conversations without inventing scores. Runs continue while you leave or sign out. Citations open saved source turns; source changes mark affected results outdated. Strict citation/speaker validation rejects ungrounded output, and cancelled output cannot overwrite a newer run. These results require human review and do not make hiring decisions. Live AI judgment quality and browser visual interaction remain unverified.
 
-Failure messages stay collapsed under **Details** or **View issues**. **View** opens findings in a right-side drawer (70% desktop width, full width on small screens); close it with Close, Escape or the backdrop. In **Your sessions**, choose a job and tick sessions or select all in the current status/search view, then **Delete selected**. Confirmation permanently removes their transcripts, analysis, assessments and linked invitations while retaining candidates, CVs and the job.
+Failure messages stay collapsed under **Details** or **View issues**. **View summary** opens findings in a right-side drawer (70% desktop width, full width on small screens); close it with Close, Escape or the backdrop. In **Your sessions**, choose a job and tick sessions or select all in the current status/search view, then **Delete selected**. Confirmation permanently removes their transcripts, analysis, assessments and linked invitations while retaining candidates, CVs and the job.
+
+### Compare candidates and export reports
+
+In **Analysis & reports**, the fifth step saves a per-round assessment and printable report. Assessments require current CV semantic matching/scoring and Q&A analysis; current optional claim checks, interview scores and quality are included. Compare all saved candidates or selected candidates below the shared workflow. Component scores stay separate, missing evidence remains explicit and changed sources mark reports outdated. Open the candidate summary for report preview, HTML download and browser Print/Save as PDF.
+
+**Compare all candidates** uses the latest saved round for each candidate in the job. Alternatively, expand **Choose rounds** to select any number of different candidates and pick another saved round. Every selected assessment must be current. The comparison shows one candidate per row with full evidence available through Inspect assessment. Dummy and real rounds can be combined and remain clearly marked; no automatic winner is selected.
+
+**View summary** and **Inspect assessment** open assessment/report details in the same right-side drawer as interview analysis. Saved findings and printable report/download controls appear inside it; Close, Escape or the backdrop returns to the list.
+
+### Optional read-only MCP access
+
+For compatible AI clients, an optional **read-only local MCP server** exposes saved evidence, rankings and comparisons through the existing interviewer-authorized APIs. It uses a separately authenticated, expiring session in a private Docker volume; tools cannot send mail, change records or run SQL. See [MCP setup and client configuration](docs/development.md#read-only-recruitment-mcp). Do not store session tokens in client JSON or Git.
+
+Once the backend is running, authenticate a separate interviewer session from the project directory:
+
+~~~bash
+docker compose exec backend python -m app.integrations.recruitment_mcp --login
+~~~
+
+Then configure a compatible stdio MCP client using the example in the linked guide. This session is separate from browser login; renew it after expiry. The server lets the client read existing recruitment results through authenticated tools.
 
 ### Generate test data
 
@@ -286,27 +333,49 @@ In **Interviews**, choose a job and expand **Generate synthetic interview transc
 
 ## Start, stop and update
 
-In **Analysis & reports**, the fifth step saves a per-round assessment and printable report. Assessments require current CV semantic matching/scoring and Q&A analysis; current optional claim checks, interview scores and quality are included. Compare all saved candidates or selected candidates below the shared workflow. Component scores stay separate, missing evidence remains explicit and changed sources mark reports outdated. Open the candidate summary for report preview, HTML download and browser Print/Save as PDF.
-
-**Compare all candidates** uses the latest saved round for each candidate in the job. Alternatively, expand **Choose rounds** to select any number of different candidates and pick another saved round. Every selected assessment must be current. The comparison shows one candidate per row with full evidence available through Inspect assessment. Dummy and real rounds can be combined and remain clearly marked; no automatic winner is selected.
-
-**View** and **Inspect assessment** open assessment/report details in the same right-side drawer as interview analysis. Saved findings and printable report/download controls appear inside it; Close, Escape or the backdrop returns to the list.
-
-For compatible AI clients, an optional **read-only local MCP server** exposes saved evidence, rankings and comparisons through the existing interviewer-authorized APIs. It uses a separately authenticated, expiring session in a private Docker volume; tools cannot send mail, change records or run SQL. See [MCP setup and client configuration](docs/development.md#read-only-recruitment-mcp). Do not store session tokens in client JSON or Git.
-
 | Action | Command from the project directory |
 | --- | --- |
 | Start existing images | `docker compose up -d --wait` |
-| Rebuild after code updates | `docker compose up --build -d --wait` |
+| Rebuild after code or migration updates | `docker compose up -d --build --wait backend worker frontend` |
+| Rebuild only frontend/CSS changes | `docker compose up -d --build --wait frontend` |
 | Reload backend/worker environment | `docker compose up -d --no-deps --force-recreate backend worker` |
 | Check services | `docker compose ps` |
 | Inspect recent logs | `docker compose logs --tail=100 backend worker` |
 | Check migration revision | `docker compose exec backend alembic current` |
 | Stop without deleting data | `docker compose down` |
 
-Drain active interviews and processing before updating/restarting. `--force-recreate` uses existing images; it does not rebuild changed code. The API and worker share `niyogayna-backend`, so no separate worker image is expected.
+For an existing checkout, finish active calls and processing, keep your existing `.env`, and back up the persistent data before updating. Review new settings in `.env.example`; do not overwrite your private `.env` with the example. Rebuild after pulling code so the API can apply pending Alembic migrations and the worker/frontend load matching versions. `--force-recreate` uses existing images; it does not rebuild changed code. The API and worker share `niyogayna-backend`, so no separate worker image is expected.
 
-Persistent volumes hold PostgreSQL records/vectors, original company/CV files, logs, speech weights and the face-reference encryption key. Original CVs are private files; extracted text, profiles, vectors and analysis results are database records. Back up the database, private files and identity key together before moving an installation. **Do not use `docker compose down -v` unless you intend to delete the stored data.** Changing `.env`'s database password alone does not change a password already initialized in a PostgreSQL volume.
+Persistent data is stored in Docker named volumes:
+
+| Volume | Contents |
+| --- | --- |
+| `postgres_data` | Accounts, jobs, CV text/profiles, vectors, queues, transcripts and saved assessments |
+| `candidate_cvs` | Original uploaded/generated CV files |
+| `company_documents` | Original company documents |
+| `interview_identity` | Face-reference encryption key and related private storage |
+| `speech_models` | Downloaded local transcription weights |
+| `mcp_sessions` | Private independently authenticated MCP session files |
+| `app_logs` | Application/worker logs |
+
+Compose prefixes these names with the project name, normally `niyogayna_`. Keep the same project name and volume configuration when recreating containers. Rebuilding or recreating containers reuses the existing volumes; it does not copy the database into an image.
+
+Original CVs are private files; extracted text, profiles, vectors and analysis results are database records. Back up the database, private files and identity key together before moving an installation. **Do not use `docker compose down -v` unless you intend to delete the stored data.** Changing `.env`'s database password alone does not change a password already initialized in a PostgreSQL volume.
+
+### Connect DBeaver to PostgreSQL
+
+Use **PostgreSQL** as the driver and these local settings:
+
+| Setting | Value |
+| --- | --- |
+| Host | `127.0.0.1` |
+| Port | `5433` |
+| Database | Your `POSTGRES_DB` (default `niyogayna`) |
+| Username | Your `POSTGRES_USER` (default `niyogayna`) |
+| Password | Your existing database password from `.env` |
+| JDBC URL | `jdbc:postgresql://127.0.0.1:5433/niyogayna` for the default database |
+
+Enter username/password in DBeaver's authentication fields, choose **Test Connection**, then **Finish**. Expand **Database Navigator > connection > Databases > niyogayna > Schemas > public > Tables**; some navigator layouts omit the Databases level. The localhost binding does not expose PostgreSQL to other devices.
 
 ## Troubleshooting
 
@@ -316,7 +385,9 @@ Persistent volumes hold PostgreSQL records/vectors, original company/CV files, l
 | First build is slow or a download times out | Retry the same build. BuildKit caches and bounded download retries reuse dependencies. Use `docker compose --progress plain build backend` for readable output; avoid clearing caches during retries. |
 | Port 8080/8000 is occupied | Change `FRONTEND_PORT`/`BACKEND_PORT` in `.env`, recreate affected services and update URLs. |
 | API is unhealthy / a page returns 500 | Inspect backend logs and `/health/ready`; check migration revision and database health. Do not delete volumes to troubleshoot. |
-| Jobs remain queued | Check the worker is running and inspect its logs. Navigation/logout does not stop processing. |
+| Jobs remain queued | Check the worker is running and inspect its logs. CV stages wait for all files in the current stage; later uploads wait for the next run. Navigation/logout does not stop processing. |
+| Start processing is disabled | Check for new/failed CVs, an available sidebar model, approved JD/weights and unfinished existing batches. Completed work is reused rather than submitted again. |
+| Assessment/report needs attention | Complete current CV matching/scoring and Q&A prerequisites, then resume the shared analysis run. Missing evidence is not invented. |
 | No text models / Ollama unreachable | Configure a provider key or install a local text model; run the container-to-Ollama check in step 6, then recreate the API/worker after config changes. |
 | Semantic matching fails | Confirm Ollama is reachable, `nomic-embed-text` is installed, CV text is extracted and the current JD is approved. |
 | Analysis times out or rejects evidence | Review saved speaker labels and provider/model settings; choose a compatible/faster text model or ask an admin to adjust Processing limits. Long CPU inference and provider quotas can still delay completion. |
@@ -330,7 +401,11 @@ Docker is the recommended installation path. For local development, use Python 3
 
 | Folder | Purpose |
 | --- | --- |
-| `backend/app/modules/` | Authentication, jobs, CVs, screening, interviews, invitations and post-interview APIs/data/services. |
+| `backend/app/modules/` | Feature-owned authentication, jobs, CVs, screening, interviews, invitations, analysis and assessment code. |
+| `backend/app/modules/cvs/workflow_*.py` | Durable job-wide CV stage coordinator and its API, guards and worker. |
+| `backend/app/modules/reviews/interview_workflow.py` | Orchestrates the five interview analysis/report steps. |
+| `backend/app/modules/assessments/` | Saved assessments, comparison and HTML reports. |
+| `backend/app/integrations/` | AI, mail, publishing, Google Drive and the optional MCP adapter. |
 | `backend/app/worker.py` | Starts the background processing loops. |
 | `backend/app/modules/*/workflow.py` | LangGraph steps belonging to that feature. |
 | `backend/migrations/` | Alembic database schema upgrades. |
