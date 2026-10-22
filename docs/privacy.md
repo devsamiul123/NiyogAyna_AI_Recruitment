@@ -1,0 +1,15 @@
+# Recruitment data handling
+
+Use fictional data from Dummy Job Apply and the synthetic interview generator for demonstrations and tests. Do not upload another person's CV, voice or identity sample without permission. Generated examples are labelled synthetic; they are not evidence about real applicants.
+
+Interviewers can use **Candidates > Delete data** to erase a candidate's records for the selected job, or all their own jobs when no job filter is selected. Confirmation is required. The server checks ownership for every selected record and deletes applications, linked CV records, embeddings, matching/scoring results, interview rounds, transcripts, identity matches, analyses and reports. Shared CVs must be unlinked before erasure. Other interviewers' records and the candidate's login account remain. Administrators can separately delete an account.
+
+CV files are private files outside the web root. Their removal is queued in the same database transaction as record deletion; the application cleanup worker retries file removal after failures or restarts. Files remain until that worker runs. Backups, downloaded reports, screenshots, email already sent and external provider copies require separate removal.
+
+Successful or failed transcription immediately clears uploaded audio. Unprocessed server audio expires after `INTERVIEW_AUDIO_RETENTION_MINUTES` (default 30); the transcript worker enforces expiry when running and preserves saved text. Interrupted OCR images are removed from private `.temporary/cv-ocr-*` directories after one hour by the cleanup worker. Browser upload queues remove audio after successful upload and prune older-than-30-minute or undated entries when read. Closed browsers and stopped workers cannot run cleanup; reopen the application or resume the worker, or clear browser site data. No video recording is stored.
+
+Only structured operational metadata belongs in logs. Request bodies, transcripts, CV text, query strings, passwords and provider responses must not be logged. Operational field values are bounded and redacted. Data/media directories, database dumps, private keys, credentials and `.env` are ignored by Git; ignore rules do not remove files from existing history. Review staged changes before sharing them.
+
+External text providers receive the job and relevant evidence needed for the requested operation. Groq transcription receives audio; local Whisper processes it on the worker. Embeddings go to the configured Ollama service. Google Drive imports use configured read access. Publishing sends approved job text and links to the selected platform; SMTP sends invitations to the chosen candidate address. Provider retention policies and deployments are outside this application's deletion control. Use local providers or synthetic data where external transfers are unsuitable.
+
+Scores support human review. Contact information is kept separately from scoring input and protected-trait lines are filtered where detected; filtering and model instructions cannot guarantee fairness or remove every indirect identifier. Never treat a score as an automatic hiring decision.

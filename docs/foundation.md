@@ -301,3 +301,11 @@ Admin > Processing limits owns seconds per attempt (5-600) and total attempts (1
 CV text/AI, scoring, single/bulk interview analysis, synthetic transcripts and AI/JD generation/retry snapshot the server policy at submission. Workers retain saved limits across admin edits and restarts; bulk reviews pass their saved limits to analysis creation. AI/JD streams use their saved deadline. Speech, embeddings, SMTP, publication and company-document infrastructure limits remain separate. The new policy is not applied to existing stored batch settings or completed results.
 
 Verification: 206 distinct backend cases passed across regression/focused runs, including policy permissions, integer bounds, optimistic updates, per-queue snapshots and migration/ORM compatibility. All 146 frontend tests, the final production build and Python compilation passed. Live providers, browser visual layout, PostgreSQL concurrency and deployment remain unverified for this maintenance change.
+
+## Candidate privacy (2026-10-22)
+
+Candidate directory rows expose only the requesting interviewer's record IDs. DELETE /api/v1/candidates validates 1-100 unique UUIDs and locks owned jobs/candidates before deleting linked applications, CV records and interview rounds; database cascades remove derived results. Shared CV references block deletion. A same-transaction CVFileCleanup entry makes private-file removal retryable. Login accounts and other owners' records remain. Active signaling connections are closed after commit.
+
+Raw server audio is erased on transcription completion/failure and expires after INTERVIEW_AUDIO_RETENTION_MINUTES (default 30) when the transcript worker runs. Browser queues timestamp new audio and prune old/undated chunks on reads. OCR uses private owned scratch directories; the cleanup worker removes interrupted directories older than one hour. Stopped processes and closed browsers cannot enforce wall-clock cleanup. See docs/privacy.md for deletion/export/provider limits. Structured logs redact unsafe operational field values and suppress access-query logging.
+
+Module 6 now has privacy, security/reliability, verification and documentation features numbered 6.1-6.4. Future corrections and the original required innovation are deferred to Module 8, without implementation.

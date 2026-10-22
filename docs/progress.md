@@ -529,3 +529,15 @@ Verification: all 150 frontend tests, the production frontend build and Git whit
 Migration 0032 adds owner/job-scoped durable CV workflow runs with source and settings snapshots. The coordinator dispatches existing queue work and saves child IDs atomically, enforces stage barriers across sub-batches of up to 100, preserves admin limits after changes, supports cancellation at every stage and rechecks job/content/ownership before advancing. Source changes stop remaining work; successful saved results remain. Progress polling avoids loading full CV text/profiles. Interview/assessment reservations prevent conflicting saves; full runs persist across navigation, logout and fresh coordinator instances.
 
 Verification: all 99 affected backend checks passed, including CV phases/failures, screening, processing limits, combined reviews/assessments and migration/ORM parity. All 10 focused CV lifecycle checks passed again after reducing polling reads. Coverage includes a 105-CV stage barrier, partial failure exclusion/retry, saved-score reuse, later-upload isolation, logout/restart behavior, per-stage cancellation, changed sources, role/ownership boundaries and snapshotted limits. All 155 frontend tests and the final production build passed, including first-job selection, five interview stages, merged report controls, comparison, single-click CV submission, no polling resubmission and late-response protection. Python compilation and changed/new-file whitespace checks passed. The existing bundle-size warning remains. Browser visual layout, real provider output, PostgreSQL concurrency and Docker deployment remain unverified; rebuild backend, worker and frontend to load migration 0032 and the coordinator. No commit or Redmine output was requested.
+
+## Module 6 delivery (2026-10-22)
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 6.1.1 | Implemented; local checks passed | Existing labelled synthetic CV/interview generators reused; new deletion and retention fixtures contain only fictional data. |
+| 6.1.2 | Implemented; local checks passed | Candidate directory confirmation and scoped DELETE remove linked results and queue private-file cleanup. Ownership/role, atomic selection, shared-CV rejection, account preservation and cleanup passed. |
+| 6.1.3 | Implemented; local checks passed | Audio expiry preserves saved text and rejects late results; interrupted OCR cleanup preserves recent/unrelated directories. Browser retention test covers old and undated audio across sessions. |
+| 6.1.4 | Implemented; local checks passed | Structured operational-field redaction, access-log suppression, expanded private-media ignore rules and data handling guidance added. Existing history/external provider copies are outside automatic deletion. |
+| 8.1, 8.2 | Deferred by user | Corrections and innovation moved out of Module 6; no implementation or completion claimed. |
+
+Verification: all 62 scoped backend checks, 31 focused frontend checks and the production frontend build passed. The build retains its existing bundle-size warning. PostgreSQL concurrency, deployed file cleanup and browser visual layout remain unverified.

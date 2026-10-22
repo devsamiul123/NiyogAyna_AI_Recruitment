@@ -279,34 +279,24 @@
           ]
         },
         {
-          "feature": "6.3 Innovation feature [Required] (F11)",
+          "feature": "6.3 End-to-end verification",
           "tasks": [
             "tasks[4]{name,hours}:",
-            "6.3.1 Define one original feature with input and output (C1, C2),0.5",
-            "6.3.2 Build its API and workflow link (C5, C6),1.5",
-            "6.3.3 Build its screen and live result (C5, C8),1.5",
-            "6.3.4 Write 300–500-word rationale (C3, P2.4),0.5"
+            "6.3.1 Process 20 CVs and record runtime (N1),1.5",
+            "6.3.2 Run call with CV work in background (N5),0.5",
+            "6.3.3 Check failures, roles, deletion and restart,1.5",
+            "6.3.4 Verify clean one-command Docker startup (D2, D6),0.5"
           ]
         },
         {
-          "feature": "6.4 End-to-end verification",
-          "tasks": [
-            "tasks[4]{name,hours}:",
-            "6.4.1 Process 20 CVs and record runtime (N1),1.5",
-            "6.4.2 Run call with CV work in background (N5),0.5",
-            "6.4.3 Check failures, roles, deletion and restart,1.5",
-            "6.4.4 Verify clean one-command Docker startup (D2, D6),0.5"
-          ]
-        },
-        {
-          "feature": "6.5 Documentation and submission",
+          "feature": "6.4 Documentation and submission",
           "tasks": [
             "tasks[5]{name,hours}:",
-            "6.5.1 Finish README with setup, usage and limits (G2, P2.3),1.5",
-            "6.5.2 Save final architecture under docs (P2.6),0.5",
-            "6.5.3 Update planned versus actual WBS (P2.5),0.5",
-            "6.5.4 Add privacy note and demo slides (P2.7, P2.9),0.5",
-            "6.5.5 Tag release and present system (G8, P2.8),0.5"
+            "6.4.1 Finish README with setup, usage and limits (G2, P2.3),1.5",
+            "6.4.2 Save final architecture under docs (P2.6),0.5",
+            "6.4.3 Update planned versus actual WBS (P2.5),0.5",
+            "6.4.4 Add privacy note and demo slides (P2.7, P2.9),0.5",
+            "6.4.5 Tag release and present system (G8, P2.8),0.5"
           ]
         }
       ]
@@ -340,6 +330,29 @@
             "7.2.6 Publication API and retry risks,1",
             "7.2.7 Application context and CV access risks,1",
             "7.2.8 Diagram rendering and access risks,1"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "8 Project Corrections & Innovation",
+      "features": [
+        {
+          "feature": "8.1 Project corrections and improvements",
+          "tasks": [
+            "tasks[2]{name,hours}:",
+            "8.1.1 Define requested corrections and acceptance criteria,0.5",
+            "8.1.2 Implement approved corrections and verify regressions,2"
+          ]
+        },
+        {
+          "feature": "8.2 Innovation feature [Required] (F11)",
+          "tasks": [
+            "tasks[4]{name,hours}:",
+            "8.2.1 Define one original feature with input and output (C1, C2),0.5",
+            "8.2.2 Build its API and workflow link (C5, C6),1.5",
+            "8.2.3 Build its screen and live result (C5, C8),1.5",
+            "8.2.4 Write 300–500-word rationale (C3, P2.4),0.5"
           ]
         }
       ]
