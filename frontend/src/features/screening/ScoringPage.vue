@@ -3,20 +3,21 @@ import './screening.css'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useScreening } from '../../composables/useScreening.js'
+import { useAISelection } from '../../composables/useAISelection.js'
 import { useCVWorkspace } from '../../composables/useCVWorkspace.js'
 import CandidateScoreDetails from './CandidateScoreDetails.vue'
-import DummyTranscripts from './DummyTranscripts.vue'
+const props = defineProps({ jobId: String, embedded: Boolean, locked: Boolean })
+const emit = defineEmits(['view-cv'])
 const route = useRoute()
+const jobId = computed(() => props.jobId || route.params.jobId)
 const router = useRouter()
 const screen = useScreening('scoring')
 const catalog = useCVWorkspace()
 const { data, ranks, batches, shortlist, loading, busy, error, connectionError, notice, detail, detailLoading } = screen
-const { jobs, providers, models, modelsLoading, modelError } = catalog
-const provider = ref('ollama')
-const model = ref('')
+const { jobs } = catalog
+const ai = useAISelection()
+const { ready: aiReady } = ai
 const selected = ref([])
-const timeout = ref(120)
-const attempts = ref(3)
 const query = ref('')
 const emailOnly = ref(false)
 const cohort = ref('')
@@ -42,34 +43,23 @@ const stages = {
 }
 const active = computed(() => batches.value.filter((batch) => ['queued', 'running'].includes(batch.status)))
 const available = computed(() => shortlist.value.candidates || [])
-const settingsValid = computed(
-  () =>
-    Number.isInteger(timeout.value) &&
-    timeout.value >= 5 &&
-    timeout.value <= 600 &&
-    Number.isInteger(attempts.value) &&
-    attempts.value >= 1 &&
-    attempts.value <= 5
-)
 const blocked = computed(
   () => new Set((data.value?.eligible_ids || []).filter((id) => !data.value?.scorable_ids?.includes(id)))
 )
 const scoringReady = computed(
   () =>
+    !props.locked &&
     !busy.value &&
-    !modelsLoading.value &&
-    !!model.value &&
-    settingsValid.value &&
+    ai.ready.value &&
     data.value?.job.approved &&
     data.value?.search &&
     !data.value.search.stale
 )
 const canScore = computed(
   () =>
+    !props.locked &&
     !busy.value &&
-    !modelsLoading.value &&
-    model.value &&
-    settingsValid.value &&
+    ai.ready.value &&
     selected.value.length &&
     selected.value.every((id) => !blocked.value.has(id)) &&
     data.value?.job.approved &&
@@ -94,18 +84,13 @@ const cohorts = computed(() =>
 const topScore = computed(() => ranks.value.candidates[0]?.result.total_score)
 let stopped = false
 let searchTimer
-async function chooseProvider() {
-  model.value = ''
-  await catalog.chooseProvider(provider.value)
-  if (!stopped) model.value = models.value[0]?.id || ''
-}
 async function selectJob() {
   selected.value =
     typeof route.query.cvs === 'string' ? [...new Set(route.query.cvs.split(',').filter(Boolean))].slice(0, 100) : []
   query.value = cohort.value = ''
   emailOnly.value = false
   offset.value = shortlistOffset.value = 0
-  await screen.load(route.params.jobId)
+  await screen.load(jobId.value)
   if (route.query.search && data.value?.search?.id !== route.query.search) {
     selected.value = []
     notice.value = 'Semantic results changed. Review the current matches before scoring.'
@@ -125,10 +110,7 @@ async function scoreSelected(ids = selected.value) {
   const batch = await screen.score({
     search_id: data.value.search.id,
     cv_ids: ids,
-    provider: provider.value,
-    model: model.value,
-    timeout_seconds: timeout.value,
-    max_attempts: attempts.value
+    ...ai.selection()
   })
   if (batch) {
     selected.value = []
@@ -147,14 +129,11 @@ function failedEligible(batch) {
 }
 async function retryFailed(batch) {
   const ids = failedEligible(batch)
-  if (!ids.length || !data.value?.search || data.value.search.stale || !settingsValid.value) return
+  if (!ai.ready.value || !ids.length || !data.value?.search || data.value.search.stale) return
   await screen.score({
     search_id: data.value.search.id,
     cv_ids: ids,
-    provider: provider.value,
-    model: model.value,
-    timeout_seconds: timeout.value,
-    max_attempts: attempts.value
+    ...ai.selection()
   })
 }
 function filterRanks() {
@@ -196,7 +175,7 @@ async function saveContact(cvId, values) {
 watch(blocked, (ids) => {
   selected.value = selected.value.filter((id) => !ids.has(id))
 })
-watch(() => route.params.jobId, selectJob)
+watch(jobId, selectJob)
 watch(
   () => data.value?.search?.stale,
   (stale) => {
@@ -210,13 +189,10 @@ watch(
   }
 )
 onMounted(async () => {
-  await catalog.load()
+  if (!props.embedded) await catalog.load()
   if (stopped) return
-  provider.value =
-    providers.value.find((item) => item.configured && item.local)?.id ||
-    providers.value.find((item) => item.configured)?.id ||
-    'ollama'
-  await Promise.all([selectJob(), chooseProvider()])
+
+  await selectJob()
 })
 onUnmounted(() => {
   stopped = true
@@ -227,18 +203,18 @@ onUnmounted(() => {
 </script>
 <template>
   <div class="scr-workspace scr-scoring-page">
-    <header class="page-header scr-page-header">
+    <header v-if="!embedded" class="page-header scr-page-header">
       <div>
         <p class="eyebrow">PRE-INTERVIEW / SCORING &amp; RANKING</p>
         <h1>{{ data?.job.title || 'Scoring & ranking' }}</h1>
         <p class="muted">Turn selected matches into a clear, evidence-based candidate ranking.</p>
       </div>
       <div class="scr-job-selector">
-        <RouterLink v-if="route.params.jobId" :to="{ path: '/interviews', query: { job: route.params.jobId } }" class="button secondary">Schedule interviews</RouterLink>
+        <RouterLink v-if="jobId" :to="{ path: '/interviews', query: { job: jobId } }" class="button secondary">Schedule interviews</RouterLink>
         <label for="scoring-job">Job collection</label>
         <select
           id="scoring-job"
-          :value="route.params.jobId || ''"
+          :value="jobId || ''"
           @change="router.push('/scoring/' + $event.target.value)"
         >
           <option value="">Choose a job</option>
@@ -247,9 +223,9 @@ onUnmounted(() => {
           </option>
         </select>
         <RouterLink
-          v-if="route.params.jobId"
+          v-if="jobId"
           :to="{
-            path: '/cv-library/' + route.params.jobId
+            path: '/cv-library/' + jobId
           }"
         >
           ← Back to Applied Jobs
@@ -263,7 +239,7 @@ onUnmounted(() => {
     </p>
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <p v-if="loading" class="muted">Loading candidate scores…</p>
-    <section v-if="!route.params.jobId" class="panel scr-empty">
+    <section v-if="!jobId" class="panel scr-empty">
       <h2>Choose a job to start</h2>
       <p>Select a collection above, or run Semantic matching in Applied Jobs.</p>
       <RouterLink class="button secondary" to="/cv-library">Open Applied Jobs →</RouterLink>
@@ -273,7 +249,7 @@ onUnmounted(() => {
         Approve the latest job and save weights before scoring.
         <RouterLink :to="'/jobs/' + data.job.id + '/weights'">Review weights →</RouterLink>
       </p>
-      <div class="scr-stats">
+      <div v-if="!embedded" class="scr-stats">
         <div>
           <span>Ranked candidates</span>
           <strong>{{ ranks.scored_total }}</strong>
@@ -363,7 +339,7 @@ onUnmounted(() => {
                 </div>
                 <div class="scr-candidate-info">
                   <div class="scr-candidate-title">
-                    <button class="scr-candidate-name" @click="screen.openDetail(candidate.id)">
+                    <button class="scr-candidate-name" @click="embedded ? emit('view-cv', candidate.cv_id) : screen.openDetail(candidate.id)">
                       {{ candidate.contact.name || 'Name not found · ' + candidate.filename }}
                     </button>
                     <span class="scr-badge" :class="'scr-' + candidate.match.label">
@@ -407,7 +383,7 @@ onUnmounted(() => {
                   <button
                     class="secondary"
                     :aria-label="'Review ' + (candidate.contact.name || candidate.filename)"
-                    @click="screen.openDetail(candidate.id)"
+                    @click="embedded ? emit('view-cv', candidate.cv_id) : screen.openDetail(candidate.id)"
                   >
                     Review →
                   </button>
@@ -527,44 +503,6 @@ onUnmounted(() => {
                   <p class="scr-caption">{{ selected.length }} selected · unmatched CVs stay excluded</p>
                 </div>
               </div>
-              <div class="compact-fields">
-                <div>
-                  <label for="scoring-provider">Scoring provider</label>
-                  <select id="scoring-provider" v-model="provider" :disabled="busy" @change="chooseProvider">
-                    <option v-for="item in providers" :key="item.id" :value="item.id" :disabled="!item.configured">
-                      {{ item.label }}
-                    </option>
-                  </select>
-                </div>
-                <div>
-                  <label for="scoring-model">Scoring model</label>
-                  <select id="scoring-model" v-model="model" :disabled="busy || modelsLoading">
-                    <option value="">
-                      {{ modelsLoading ? 'Loading models…' : 'Choose a model' }}
-                    </option>
-                    <option v-for="item in models" :key="item.id" :value="item.id">
-                      {{ item.name || item.label || item.id }}
-                    </option>
-                  </select>
-                </div>
-                <div>
-                  <label for="score-timeout">Seconds per CV attempt</label>
-                  <input id="score-timeout" v-model.number="timeout" type="number" min="5" max="600" />
-                </div>
-                <div>
-                  <label for="score-attempts">Total attempts</label>
-                  <input id="score-attempts" v-model.number="attempts" type="number" min="1" max="5" />
-                </div>
-              </div>
-              <p v-if="modelError" class="notice error">{{ modelError }}</p>
-              <p class="scr-caption">
-                {{
-                  providers.find((item) => item.id === provider)?.local
-                    ? 'Evidence stays with your local model.'
-                    : 'Selected CV evidence is sent to this provider.'
-                }}
-              </p>
-              <p v-if="!settingsValid" class="notice error">Use 5–600 seconds and 1–5 whole-number attempts.</p>
               <button class="scr-primary-action" :disabled="!canScore" @click="scoreSelected()">
                 {{ busy ? 'Please wait…' : 'Score ' + selected.length + ' selected CVs' }}
               </button>
@@ -573,10 +511,6 @@ onUnmounted(() => {
               </p>
             </div>
           </section>
-          <DummyTranscripts
-            v-if="ranks.scored_total && !ranks.cohort?.stale"
-            :job-id="String(data.job.id)" :revision="ranks.candidates.map(candidate => candidate.id).join(',')"
-          />
         </main>
         <aside>
           <section class="panel scr-scoring-queue">
@@ -620,7 +554,7 @@ onUnmounted(() => {
               </details>
               <button
                 class="secondary"
-                :disabled="busy || !model || !settingsValid || data.search?.stale || !failedEligible(batch).length"
+                :disabled="busy || !aiReady || data.search?.stale || !failedEligible(batch).length"
                 @click="retryFailed(batch)"
               >
                 Retry failed eligible CVs
@@ -634,7 +568,7 @@ onUnmounted(() => {
     <CandidateScoreDetails
       v-if="detail"
       :candidate="detail"
-      :job-id="String(route.params.jobId)"
+      :job-id="String(jobId)"
       :busy="contactBusy"
       :error="error"
       @close="screen.closeDetail"

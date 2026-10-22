@@ -11,14 +11,13 @@ from test_auth import login
 from test_foundation import make_job
 
 
-def test_cancelled_invitation_can_be_rescheduled_without_duplicate_record(client, db, ranked):
+def test_cancelled_invitation_can_be_requeued_for_same_appointment_without_duplicate_record(client, db, ranked):
     job_id, ids, rows = ranked
     path = f"/api/v1/invitations/jobs/{job_id}"
     initial = client.post(path, json=payload(rows[:1])).json()[0]
     assert client.post(path + "/" + initial["id"] + "/cancel").status_code == 200
     assert str(ids[0]) not in client.get(path).json()["reserved_cv_ids"]
-    new_time = (datetime.now(timezone.utc) + timedelta(days=14)).isoformat()
-    rescheduled = client.post(path, json=payload(rows[:1], scheduled_at=new_time))
+    rescheduled = client.post(path, json=payload(rows[:1], scheduled_at=initial["scheduled_at"]))
     assert rescheduled.status_code == 202
     assert rescheduled.json()[0]["id"] == initial["id"]
     assert db.scalar(select(func.count()).select_from(InterviewInvitation)) == 1
@@ -37,9 +36,10 @@ def test_shared_demo_email_sends_per_cv_and_mixed_job_selection_is_atomic(client
     assert client.post(f"/api/v1/invitations/jobs/{other['id']}", json=payload(rows)).status_code == 409
     assert client.post(path, json=payload([rows[0], rows[0]])).status_code == 422
     assert db.scalar(select(func.count()).select_from(InterviewInvitation)) == 0
-    response = client.post(path, json=payload(rows))
+    request = payload(rows)
+    response = client.post(path, json=request)
     assert response.status_code == 202
-    assert client.post(path, json=payload(rows)).status_code == 409
+    assert client.post(path, json=request).status_code == 409
     mailer = FakeMailer()
     asyncio.run(drain(processor(db, mailer)))
     assert len(mailer.sent) == 2

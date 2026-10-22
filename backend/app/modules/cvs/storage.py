@@ -5,12 +5,11 @@ from uuid import uuid4
 from fastapi import HTTPException
 from app.modules.applications.service import cv_path
 from app.modules.documents.extract import DocumentError, validate_docx
-from app.modules.documents.storage import MAX_FILE_BYTES
+from app.core.files import DOCUMENT_TYPES as TYPES, MAX_FILE_BYTES
 
 MAX_BATCH_FILES = 50
 MAX_BATCH_BYTES = 100 * 1024 * 1024
 MAX_JOB_FILES = 1000
-TYPES = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
 
 
 def store_cv(file):

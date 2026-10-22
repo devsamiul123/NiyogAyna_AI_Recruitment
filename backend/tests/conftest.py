@@ -58,6 +58,20 @@ def db(anonymous_client):
     yield next(generator)
     generator.close()
 
+
+@pytest.fixture
+def processing_policy(db):
+    from app.modules.admin.models import ProcessingSettings
+
+    def configure(timeout_seconds=120, max_attempts=3):
+        record = db.get(ProcessingSettings, 1)
+        if not record:
+            record = ProcessingSettings(id=1, version=1)
+            db.add(record)
+        record.timeout_seconds, record.max_attempts = timeout_seconds, max_attempts
+        db.commit()
+    return configure
+
 @pytest.fixture
 def admin_client(anonymous_client, db):
     db.add(User(email="admin@example.com", full_name="Sample Admin", role="admin", password_hash=hash_password("sample-password-123")))

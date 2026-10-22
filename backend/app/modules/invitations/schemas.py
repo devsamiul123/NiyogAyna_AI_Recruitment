@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from app.core.links import interview_link
 
 
 def future_time(value):
@@ -19,7 +20,8 @@ class InvitationRequest(BaseModel):
     score_ids: list[UUID] = Field(min_length=1, max_length=50)
     scheduled_at: datetime
     interval_minutes: int = Field(default=30, ge=5, le=240)
-    meeting_url: str = Field(default="http://localhost:8080/candidate/interviews", min_length=1, max_length=2000)
+    calendar_version: int | None = Field(default=None, ge=0)
+    meeting_url: str = Field(default_factory=interview_link, min_length=1, max_length=2000)
     message: str = Field(default="", max_length=2000)
     contacts_reviewed: bool = Field(strict=True)
 

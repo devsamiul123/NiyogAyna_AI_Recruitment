@@ -18,3 +18,4 @@ pgvector==0.5.1
 
 faster-whisper==1.2.1
 cryptography==50.0.2
+mcp==2.3.0

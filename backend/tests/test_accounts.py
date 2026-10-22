@@ -25,7 +25,9 @@ def attach_application(client, db, account):
     candidate = db.get(Candidate, UUID(record["id"]))
     candidate.user_id = account.id
     db.commit()
-    interview = client.post("/api/v1/interviews", json={"job_id": job["id"], "candidate_id": record["id"], "scheduled_at": "2026-10-10T10:00:00Z"}).json()
+    response = client.post("/api/v1/interviews", json={"job_id": job["id"], "candidate_id": record["id"], "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()})
+    assert response.status_code == 201, response.text
+    interview = response.json()
     return job, record, interview
 
 def test_standalone_worker_executes_without_api_import(client):
@@ -33,7 +35,7 @@ def test_standalone_worker_executes_without_api_import(client):
     script = """
 import asyncio
 from app.db.session import SessionLocal, engine
-from app.workflows.worker import Worker
+from app.modules.ai.worker import Worker
 
 class Provider:
     async def generate(self, provider, model, prompt):
@@ -140,29 +142,9 @@ def test_admin_deletes_interviewer_and_related_content(admin_client, db):
     me = admin_client.get("/api/v1/auth/me").json()
     assert admin_client.delete(f"/api/v1/admin/users/{me['id']}").status_code == 409
 
-def test_admin_links_legacy_records_with_role_checks(admin_client, db):
-    interviewer = db.scalar(select(User).where(User.role == "interviewer"))
-    candidate = candidate_user(db)
-    job = Job(title="Legacy", description="Legacy description")
-    db.add(job)
-    db.commit()
-    record = Candidate(job_id=job.id, full_name="Legacy Candidate", email="legacy@example.com")
-    db.add(record)
-    db.commit()
-    assert admin_client.patch(f"/api/v1/admin/jobs/{job.id}/owner", json={"owner_id": str(candidate.id)}).status_code == 422
-    assert admin_client.patch(f"/api/v1/admin/jobs/{job.id}/owner", json={"owner_id": str(interviewer.id)}).json()["owner_id"] == str(interviewer.id)
-    assert admin_client.patch(f"/api/v1/admin/candidates/{record.id}/account", json={"user_id": str(interviewer.id)}).status_code == 422
-    linked = admin_client.patch(f"/api/v1/admin/candidates/{record.id}/account", json={"user_id": str(candidate.id)})
-    assert linked.status_code == 200 and linked.json()["email"] == candidate.email
-    assert len(admin_client.get("/api/v1/admin/jobs").json()) == 1
-    assert len(admin_client.get("/api/v1/admin/candidates").json()) == 1
-    login(admin_client, "interviewer")
-    assert admin_client.patch(f"/api/v1/jobs/{job.id}", json={"title": "Updated", "description": "Owned now"}).status_code == 200
-    assert admin_client.delete(f"/api/v1/admin/users/{candidate.id}").status_code == 403
-
-def test_candidate_cannot_edit_jobs_or_admin_links(client, db):
+def test_candidate_cannot_edit_jobs_or_admin_accounts(client, db):
     job = make_job(client)
     login(client, "candidate")
     assert client.patch(f"/api/v1/jobs/{job['id']}", json={"title": "No", "description": "No"}).status_code == 403
-    assert client.patch(f"/api/v1/admin/jobs/{job['id']}/owner", json={"owner_id": None}).status_code == 403
+    assert client.patch(f"/api/v1/admin/jobs/{job['id']}/owner", json={"owner_id": None}).status_code == 404
     assert client.delete(f"/api/v1/admin/users/{uuid4()}").status_code == 403

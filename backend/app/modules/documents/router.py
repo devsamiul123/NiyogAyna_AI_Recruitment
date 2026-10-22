@@ -10,10 +10,11 @@ from app.modules.auth.dependencies import CurrentUser, Database, require_admin
 from app.modules.documents.models import COMPANY_SCOPE, CompanyDocument, DocumentChunk
 from app.modules.documents.schemas import DocumentRead, RetrievalRequest, SourceRead
 from app.modules.documents.service import retrieve_sources
-from app.modules.documents.storage import MAX_FILE_BYTES, storage_path
+from app.core.files import DOCUMENT_TYPES, MAX_FILE_BYTES
+from app.modules.documents.storage import storage_path
 
 router = APIRouter(prefix="/api/v1/admin/documents", tags=["Company documents"], dependencies=[Depends(require_admin)])
-TYPES = {"pdf": {"application/pdf"}, "docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}}
+TYPES = {extension: {mime} for extension, mime in DOCUMENT_TYPES.items()}
 
 
 def document_or_404(db, document_id):

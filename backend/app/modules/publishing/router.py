@@ -1,14 +1,20 @@
 from typing import Literal
 from uuid import UUID
+from urllib.parse import urlsplit
+from pydantic import Field
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from app.core.config import get_settings
+from app.core.links import application_origin
 from app.modules.auth.dependencies import CurrentUser, Database, require_interviewer
 from app.modules.jobs.schemas import VersionAction
 from app.modules.jobs.service import owned_job
 from app.modules.publishing.models import JobPosting
 from app.modules.publishing.service import ACTIVE, approved, posting_read, preview
+from app.modules.publishing.forms import get_forms, is_edit_link
+from app.modules.cvs.models import DriveSync
+from app.modules.cvs.drive_service import ACTIVE as DRIVE_ACTIVE
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["Job publishing"], dependencies=[Depends(require_interviewer)])
 Platform = Literal["bluesky", "blogger"]
@@ -22,10 +28,74 @@ class IntakeRequest(VersionAction):
     status: Literal["open", "closed"]
 
 
+class ApplicationLinksRequest(VersionAction):
+    google_form_url: str = Field(default="", max_length=500)
+    application_base_url: str = Field(default="", max_length=200)
+    cv_upload_question_id: str | None = Field(default=None, min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class FormRequest(VersionAction):
+    form_url: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/{job_id}/google-form/discover")
+def discover_form(job_id: UUID, payload: FormRequest, user: CurrentUser, db: Database, forms=Depends(get_forms)):
+    job = owned_job(db, job_id, user.id)
+    if job.current_version != payload.base_version:
+        raise HTTPException(409, "The saved JD changed; reload it before continuing")
+    return forms.inspect(payload.form_url)
+
+
+@router.put("/{job_id}/application-links")
+def save_application_links(job_id: UUID, payload: ApplicationLinksRequest, user: CurrentUser, db: Database, forms=Depends(get_forms)):
+    job = owned_job(db, job_id, user.id)
+    if job.current_version != payload.base_version:
+        raise HTTPException(409, "The saved JD changed; reload it before continuing")
+    form, origin = payload.google_form_url.strip(), payload.application_base_url.strip()
+    sync = db.scalar(select(DriveSync).where(DriveSync.job_id == job_id))
+    connection = None
+    if is_edit_link(form):
+        if sync and sync.status in DRIVE_ACTIVE:
+            raise HTTPException(409, "Wait for the current Drive import to finish before reconnecting its form")
+        connection = forms.inspect(form, payload.cv_upload_question_id, connect=True)
+        form = connection["responder_url"]
+    if form:
+        try:
+            parsed = urlsplit(form)
+        except ValueError:
+            raise HTTPException(422, "Use a valid HTTPS Google Form link") from None
+        valid_path = (parsed.netloc == "forms.gle" and len(parsed.path) > 1 or
+                      parsed.netloc == "docs.google.com" and parsed.path.startswith("/forms/") and len(parsed.path) > 7)
+        if parsed.scheme != "https" or not valid_path or any(ord(char) < 33 or ord(char) == 127 for char in form) or "\\" in form:
+            raise HTTPException(422, "Use an HTTPS Google Form link from forms.gle or docs.google.com/forms/")
+    if origin:
+        try:
+            origin = application_origin(get_settings().model_copy(update={"application_base_url": origin}))
+        except HTTPException as exc:
+            raise HTTPException(422, exc.detail) from None
+    if connection:
+        question = connection["selected"]
+        if not sync:
+            sync = DriveSync(job_id=job_id, folder_id=question["folder_id"])
+            db.add(sync)
+        sync.folder_id, sync.status, sync.result, sync.error_message = question["folder_id"], "idle", None, None
+        sync.form_details = {"form_id": connection["form_id"], "title": connection["title"], "question_id": question["question_id"],
+                             "question_title": question["title"]}
+    elif sync and sync.form_details and form != job.google_form_url:
+        if sync.status in DRIVE_ACTIVE:
+            raise HTTPException(409, "Wait for the current Drive import to finish before changing its form link")
+        sync.form_details, sync.folder_id, sync.status, sync.result, sync.error_message = None, "", "idle", None, None
+    job.google_form_url, job.application_base_url = form or None, origin or None
+    output = preview(job, "blogger")
+    db.commit()
+    return output
+
+
 @router.get("/{job_id}/posting-preview")
 def posting_preview(job_id: UUID, platform: Platform, user: CurrentUser, db: Database):
     job = owned_job(db, job_id, user.id)
-    return preview(job, platform)
+    sync = db.scalar(select(DriveSync).where(DriveSync.job_id == job_id))
+    return {**preview(job, platform), "form_connected": bool(sync and sync.form_details)}
 
 
 @router.get("/{job_id}/postings")
@@ -92,7 +162,7 @@ def publish(job_id: UUID, payload: PublishRequest, user: CurrentUser, db: Databa
     post = JobPosting(job_id=job_id, platform=payload.platform, version=payload.base_version,
                       destination=settings.bluesky_identifier if payload.platform == "bluesky" else settings.blogger_blog_id,
                       service_url=settings.bluesky_service_url if payload.platform == "bluesky" else "https://www.googleapis.com",
-                      application_url=output["application_url"], input_title=job.title, input_body=job.description,
+                      application_url=output["application_url"], google_form_url=job.google_form_url, input_title=job.title, input_body=job.description,
                       max_attempts=settings.ai_max_attempts)
     db.add(post)
     db.commit()

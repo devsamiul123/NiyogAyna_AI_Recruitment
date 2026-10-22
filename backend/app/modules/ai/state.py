@@ -9,6 +9,7 @@ class AIState(TypedDict, total=False):
     result: str | None
     attempts: int
     max_attempts: int
+    timeout_seconds: int
     status: str
     stage: str
     progress: int

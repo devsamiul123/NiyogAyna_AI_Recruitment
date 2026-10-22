@@ -52,6 +52,23 @@ def payload(rows, **extra):
     }
 
 
+def test_invitation_batch_uses_office_slots_for_email_and_sessions(client, db, ranked):
+    from app.modules.scheduling.models import OfficeCalendar
+    from test_office_reviews import policy
+    job_id, _, rows = ranked
+    calendar = db.get(OfficeCalendar, 1)
+    calendar.settings, calendar.version = policy(), 1
+    db.commit()
+    response = client.post(f"/api/v1/invitations/jobs/{job_id}", json=payload(rows,
+        scheduled_at="2030-01-01T10:45:00Z", interval_minutes=30, calendar_version=1))
+    assert response.status_code == 202, response.text
+    for index, invitation in enumerate(response.json()):
+        expected = datetime(2030, 1, 3, 3, index * 30, tzinfo=timezone.utc)
+        assert datetime.fromisoformat(invitation["scheduled_at"]) == expected
+        interview = db.get(Interview, UUID(invitation["interview_id"]))
+        assert interview.scheduled_at.replace(tzinfo=timezone.utc) == expected
+
+
 class FakeMailer:
     def __init__(self, error=None):
         self.sent, self.error = [], error
@@ -60,6 +77,25 @@ class FakeMailer:
         if self.error:
             raise self.error
         self.sent.append(state)
+
+
+@pytest.mark.parametrize("legacy_link", [False, True])
+def test_invitation_defaults_and_legacy_loopback_use_wifi_origin(client, db, ranked, monkeypatch, legacy_link):
+    job_id, _, rows = ranked
+    monkeypatch.setattr(get_settings(), "application_base_url", "http://192.168.1.20:8080")
+    values = payload(rows)
+    if legacy_link:
+        values["meeting_url"] = "http://localhost:8080/candidate/interviews"
+    else:
+        values.pop("meeting_url")
+    path = f"/api/v1/invitations/jobs/{job_id}"
+    assert client.get(path).json()["default_meeting_url"] == "http://192.168.1.20:8080/candidate/interviews"
+    response = client.post(path, json=values)
+    assert response.status_code == 202, response.text
+    mailer = FakeMailer()
+    asyncio.run(drain(processor(db, mailer)))
+    assert len(mailer.sent) == len(rows)
+    assert all(row["meeting_url"] == "http://192.168.1.20:8080/candidate/interviews" for row in mailer.sent)
 
 
 def processor(db, mailer):

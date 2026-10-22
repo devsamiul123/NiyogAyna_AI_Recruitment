@@ -3,7 +3,7 @@ import random
 from datetime import datetime, timedelta, timezone
 from langgraph.graph import END, START, StateGraph
 from app.integrations.ai import ProviderError
-from app.workflows.state import AIState
+from app.modules.ai.state import AIState
 
 def build_graph(providers, report, settings, sleep=asyncio.sleep):
     async def prepare(state: AIState):
@@ -17,8 +17,12 @@ def build_graph(providers, report, settings, sleep=asyncio.sleep):
                    "error_code": None, "error_message": None}
         await report("Waiting for the model response", **changes, next_retry_at=None)
         try:
-            async with asyncio.timeout(settings.ai_timeout_seconds):
-                result = await providers.generate(state["provider"], state["model"], state["prepared_prompt"])
+            async with asyncio.timeout(state.get("timeout_seconds", settings.ai_timeout_seconds)):
+                if hasattr(providers, "stream_text"):
+                    result = "".join([part async for part in providers.stream_text(state["provider"], state["model"],
+                        state["prepared_prompt"], max_tokens=1024, timeout_seconds=state.get("timeout_seconds", settings.ai_timeout_seconds))])
+                else:
+                    result = await providers.generate(state["provider"], state["model"], state["prepared_prompt"])
             return {**changes, "result": result, "retryable": False}
         except TimeoutError:
             return {**changes, "result": None, "error_code": "timeout", "error_message": "Provider response timed out", "retryable": True, "retry_after": 0}

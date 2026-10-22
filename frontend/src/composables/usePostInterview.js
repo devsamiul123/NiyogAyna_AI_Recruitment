@@ -32,6 +32,7 @@ export function usePostInterview(api = request, schedule = setTimeout, cancel = 
     cancel(timer)
     workspace.value = null
     error.value = ''
+    loading.value = false
     if (!id) return
     loading.value = true
     await refresh(current)

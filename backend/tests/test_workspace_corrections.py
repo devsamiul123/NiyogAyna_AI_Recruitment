@@ -85,7 +85,7 @@ def test_directory_groups_explicit_accounts_and_counts_applications_and_particip
     assert client.get("/api/v1/candidates/directory").status_code == 403
 
 
-def test_dummy_accounts_password_hashes_and_reusable_marked_transcripts(client, db, monkeypatch):
+def test_dummy_accounts_password_hashes_and_queued_marked_transcripts(client, db, monkeypatch, analysis_provider):
     job = make_job(client)
     path = "/api/v1/cvs/jobs/" + job["id"]
     response = client.post(path + "/synthetic", json={"count": 1, "create_accounts": True, "sections": ["skills"]})
@@ -100,15 +100,26 @@ def test_dummy_accounts_password_hashes_and_reusable_marked_transcripts(client, 
     cv = db.get(ApplicationCV, UUID(data["files"][0]["id"]))
     assert cv.application_id and credential["password"] not in str(cv.synthetic_details)
     cv.sections = [{"text": "Build Python APIs", "location": "Page 1"}]; db.commit()
-    assert client.post(path + "/dummy-transcripts", json={"cv_ids": [str(cv.id)]}).status_code == 409
-    monkeypatch.setattr("app.modules.cvs.synthetic.dummy_scored", lambda db, job: [{"cv_id": cv.id}])
-    result = client.post(path + "/dummy-transcripts", json={"cv_ids": [str(cv.id)], "questions": 2})
-    assert result.status_code == 201, result.text
-    interview_id = result.json()["interviews"][0]["id"]
+    application = db.get(JobApplication, cv.application_id)
+    session = client.post("/api/v1/interview-sessions", json={"job_id": job["id"], "candidate_id": str(application.candidate_id),
+        "cv_id": str(cv.id), "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()})
+    assert session.status_code == 201, session.text
+    payload = {"interview_ids": [session.json()["id"]], "questions": 2, "provider": "ollama", "model": "text-model"}
+    assert client.post(path + "/dummy-transcripts", json=payload).status_code == 409
+    monkeypatch.setattr("app.modules.cvs.transcript_generation.eligible_cvs", lambda db, job: [{"cv_id": cv.id, "filename": cv.filename, "result": {"total_score": 80}}])
+    result = client.post(path + "/dummy-transcripts", json=payload)
+    assert result.status_code == 202, result.text
+    from app.modules.cvs.transcript_generation_worker import TranscriptGenerationWorker
+    analysis_provider.output = {"exchanges": [{"question": "Explain Python APIs.", "answer": "I use FastAPI."},
+        {"question": "How do you test?", "answer": "I use pytest."}]}
+    asyncio.run(TranscriptGenerationWorker(sessionmaker(bind=db.get_bind()), analysis_provider).run_one())
+    db.expire_all()
+    interview_id = client.get(path + "/dummy-transcripts").json()[0]["items"][0]["interview_id"]
     interview = db.get(Interview, UUID(interview_id))
     assert interview.synthetic and interview.status == "completed" and interview.cv_id == cv.id
     assert len(db.scalars(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == interview.id)).all()) == 4
-    assert client.post(path + "/dummy-transcripts", json={"cv_ids": [str(cv.id)]}).json()["interviews"][0]["existing"]
+    assert interview_id == session.json()["id"]
+    assert client.post(path + "/dummy-transcripts", json=payload).status_code == 409
     assert login(client, email=credential["username"], password=credential["password"]).status_code == 200
     assert client.get("/api/v1/auth/me").json()["email"] == credential["username"]
     login(client, "candidate")
@@ -129,10 +140,11 @@ def test_unique_exact_quote_can_repair_wrong_turn_id_but_fabrication_still_fails
         validate_output("qa", json.dumps(result), source)
 
 
-def test_invalid_grounding_retry_includes_validation_feedback(client, db, analysis_provider):
+def test_invalid_grounding_retry_includes_validation_feedback(client, db, analysis_provider, processing_policy):
+    processing_policy(max_attempts=2)
     path, interview = completed(client, db)
     review(client, path)
-    response = client.post(path + "/qa", json={"provider": "ollama", "model": "text-model", "max_attempts": 2})
+    response = client.post(path + "/qa", json={"provider": "ollama", "model": "text-model"})
     identifier = UUID(response.json()["id"])
     source = db.get(InterviewAnalysis, identifier).source
     valid = qa_result(source)

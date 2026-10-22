@@ -31,7 +31,7 @@ def make_candidate(client, job_id):
 def test_create_read_and_persist(client):
     job = make_job(client)
     candidate = make_candidate(client, job["id"])
-    response = client.post("/api/v1/interviews", json={"job_id": job["id"], "candidate_id": candidate["id"], "scheduled_at": "2026-10-10T10:00:00+06:00"})
+    response = client.post("/api/v1/interviews", json={"job_id": job["id"], "candidate_id": candidate["id"], "scheduled_at": "2030-10-10T10:00:00+06:00"})
     assert response.status_code == 201
     interview = response.json()
     with TestClient(app) as restarted_client:
@@ -59,9 +59,9 @@ def test_interview_rejects_other_job_and_naive_time(client):
     first = make_job(client)
     second = make_job(client, "Backend developer")
     candidate = make_candidate(client, first["id"])
-    payload = {"job_id": second["id"], "candidate_id": candidate["id"], "scheduled_at": "2026-10-10T10:00:00Z"}
+    payload = {"job_id": second["id"], "candidate_id": candidate["id"], "scheduled_at": "2030-10-10T10:00:00Z"}
     assert client.post("/api/v1/interviews", json=payload).status_code == 422
-    payload.update(job_id=first["id"], scheduled_at="2026-10-10T10:00:00")
+    payload.update(job_id=first["id"], scheduled_at="2030-10-10T10:00:00")
     assert client.post("/api/v1/interviews", json=payload).status_code == 422
 
 

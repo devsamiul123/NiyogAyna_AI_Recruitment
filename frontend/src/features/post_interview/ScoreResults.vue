@@ -48,8 +48,7 @@ const dimensions = {
         max="100"
         :aria-label="label + ' score'"
       ></progress>
-      <p>{{ result[key].reason }}</p>
-      <EvidenceLinks :evidence="result[key].evidence" :turns="source.turns" />
+      <details><summary>Reason and evidence</summary><p>{{ result[key].reason }}</p><EvidenceLinks :evidence="result[key].evidence" :turns="source.turns" /></details>
     </article>
   </div>
 </template>

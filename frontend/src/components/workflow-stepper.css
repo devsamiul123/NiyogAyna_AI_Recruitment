@@ -1,0 +1,64 @@
+.horizontal-stepper-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 6px 0 10px;
+}
+.horizontal-stepper {
+  display: grid;
+  grid-template-columns: repeat(var(--step-count, 4), minmax(0, 1fr));
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.horizontal-step {
+  position: relative;
+  min-width: 0;
+  text-align: center;
+}
+.step-track {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 52px;
+}
+.step-track::before, .step-track::after {
+  position: absolute;
+  top: 24px;
+  height: 3px;
+  background: #e2e8f0;
+  content: '';
+}
+.step-track::before { left: 0; right: 50%; }
+.step-track::after { left: 50%; right: 0; }
+.horizontal-step:first-child .step-track::before,
+.horizontal-step:last-child .step-track::after { display: none; }
+.horizontal-step.is-complete .step-track::after,
+.horizontal-step.is-complete + .horizontal-step .step-track::before { background: #10b981; }
+.step-marker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #e9eef5;
+  box-shadow: 0 0 0 1px #dce3ed;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 700;
+}
+.step-marker svg { width: 21px; height: 21px; }
+.is-complete .step-marker { background: #10b981; box-shadow: 0 0 0 1px #10b981; color: #fff; }
+.is-current .step-marker { background: #2563eb; box-shadow: 0 0 0 2px #bfdbfe; color: #fff; }
+.is-attention .step-marker { background: #fff7ed; box-shadow: 0 0 0 1px #f59e0b; color: #b45309; }
+.step-status { display: block; margin-top: 6px; color: #64748b; font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.is-complete .step-status { color: #047857; }
+.is-current .step-status { color: #1d4ed8; }
+.is-attention .step-status { color: #b45309; }
+.step-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .step-marker { transition: background .2s, box-shadow .2s; }
+}

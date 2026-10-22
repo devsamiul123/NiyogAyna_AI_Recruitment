@@ -31,7 +31,7 @@ def workspace(interview_id: UUID, user: CurrentUser, db: Database):
     cv = db.get(ApplicationCV, interview.cv_id) if interview.cv_id else None
     error, turns = None, []
     try:
-        turns = transcript_source(db, interview)
+        turns = transcript_source(db, interview, allow_empty=True)
     except HTTPException as exc:
         error = exc.detail
     review = db.scalar(select(TranscriptReview).where(TranscriptReview.interview_id == interview.id))
@@ -65,6 +65,10 @@ async def start_analysis(interview_id: UUID, kind: str, payload: AnalysisInput, 
     except ProviderError:
         raise HTTPException(503, "Model discovery failed; check the provider settings") from None
     interview = owned_interview(db, interview_id, user, True)
+    from app.modules.reviews.models import ReviewBatch, ReviewItem
+    if db.scalar(select(ReviewItem.id).join(ReviewBatch).where(ReviewItem.interview_id == interview.id,
+        ReviewBatch.kind == kind, ReviewBatch.status.in_(["queued", "running"]), ReviewItem.status.in_(["queued", "running"]))):
+        raise HTTPException(409, "This interview is already reserved in a background review batch")
     return queue_analysis(db, interview, kind, payload)
 
 

@@ -43,11 +43,11 @@ test('extraction uses a single durable submission and polling never resubmits it
   const clock = timers()
   const cv = useCVWorkspace(fixture(async (path, options) => { calls.push({ path, options }); return { sequence: 2, total: 3 } }), clock.schedule, clock.cancel)
   await cv.selectJob(jobId)
-  await cv.process('text', { timeout_seconds: 120, max_attempts: 3 })
+  await cv.process('text', {})
   await clock.tick()
   await clock.tick()
   assert.equal(calls.length, 1)
-  assert.deepEqual(JSON.parse(calls[0].options.body), { timeout_seconds: 120, max_attempts: 3, retry_failed: false })
+  assert.deepEqual(JSON.parse(calls[0].options.body), { retry_failed: false })
   assert.ok(cv.notice.value.includes('sign out'))
   cv.stop()
 })
@@ -72,17 +72,6 @@ test('switching jobs ignores a slow earlier workspace response', async () => {
   release(value(jobId))
   await first
   assert.equal(cv.workspace.value.job.id, other)
-  cv.stop()
-})
-
-test('model discovery ignores an older provider response', async () => {
-  let release
-  const cv = useCVWorkspace(async path => path.includes('provider=ollama') ? new Promise(resolve => { release = resolve }) : [{ id: 'new-model' }], () => 1, () => {})
-  const old = cv.chooseProvider('ollama')
-  await cv.chooseProvider('gemini')
-  release([{ id: 'old-model' }])
-  await old
-  assert.equal(cv.models.value[0].id, 'new-model')
   cv.stop()
 })
 
@@ -120,7 +109,7 @@ test('all failed CVs queue together and cancellation uses the selected batch ite
   const calls = []
   const cv = useCVWorkspace(fixture(async (path, options) => { calls.push({path, options}); return { sequence: 4, total: 2 } }), () => 1, () => {})
   await cv.selectJob(jobId)
-  await cv.process('analysis', {provider: 'gemini', model: 'fast', timeout_seconds: 60, max_attempts: 2}, ['failed-1', 'failed-2'], true)
+  await cv.process('analysis', {provider: 'gemini', model: 'fast'}, ['failed-1', 'failed-2'], true)
   assert.ok(calls[0].path.endsWith('/analyze'))
   assert.deepEqual(JSON.parse(calls[0].options.body).cv_ids, ['failed-1', 'failed-2'])
   await cv.cancelBatch('batch-id', 'item-id')

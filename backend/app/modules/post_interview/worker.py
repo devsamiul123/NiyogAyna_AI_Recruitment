@@ -10,7 +10,7 @@ from app.modules.post_interview.analysis import output_schema, prompt_for, valid
 from app.modules.post_interview.models import InterviewAnalysis
 from app.modules.post_interview.service import ACTIVE, fingerprint, snapshot
 from app.modules.screening.analysis import completion
-from app.workflows.interview_analysis import build_analysis_graph
+from app.modules.post_interview.workflow import build_analysis_graph
 
 
 class AnalysisStopped(Exception):
@@ -105,7 +105,7 @@ class AnalysisContext:
     async def fail(self, error):
         messages = {
             "invalid_evidence": "The AI response could not be grounded in the transcript; retry or choose another model",
-            "timeout": "Analysis timed out; retry or increase the time limit",
+            "timeout": "Analysis timed out; choose another model or ask an admin to adjust processing limits",
             "provider_cooldown": "The provider requested a longer cooldown; retry this analysis later",
             "rate_limit": "Provider rate limit or quota reached; wait before retrying or check your provider account",
             "provider_auth": "Provider credentials or model access were rejected; check the configured API key and permissions",
@@ -153,6 +153,9 @@ class AnalysisWorker:
             return False
         context = AnalysisContext(self.sessions, self.providers, state)
         try:
+            if state["kind"] == "qa" and not state["source"]["turns"]:
+                await context.save(validate_output("qa", "{}", state["source"]))
+                return True
             with tracing_context(enabled=False):
                 await build_analysis_graph(context).ainvoke({"attempt": state["attempts"], "max_attempts": state["max_attempts"]})
         except AnalysisStopped:

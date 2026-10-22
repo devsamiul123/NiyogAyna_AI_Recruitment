@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     blogger_client_id: str = ""
     blogger_client_secret: SecretStr = SecretStr("")
     blogger_refresh_token: SecretStr = SecretStr("")
+    google_drive_client_id: str = ""
+    google_drive_client_secret: SecretStr = SecretStr("")
+    google_drive_refresh_token: SecretStr = SecretStr("")
     smtp_host: str = ""
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_security: str = Field(default="starttls", pattern=r"^(starttls|ssl)$")

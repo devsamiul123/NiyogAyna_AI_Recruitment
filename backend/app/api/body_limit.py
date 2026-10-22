@@ -1,6 +1,6 @@
 from tempfile import SpooledTemporaryFile
 from starlette.responses import JSONResponse
-from app.modules.documents.storage import MAX_FILE_BYTES
+from app.core.files import MAX_FILE_BYTES
 
 
 class DocumentBodyLimit:

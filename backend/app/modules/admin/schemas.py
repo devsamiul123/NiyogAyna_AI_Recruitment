@@ -1,10 +1,11 @@
-from uuid import UUID
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-class JobOwnerUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    owner_id: UUID | None
 
-class CandidateAccountUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    user_id: UUID | None
+class ProcessingLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    timeout_seconds: int = Field(ge=5, le=600)
+    max_attempts: int = Field(ge=1, le=5)
+
+
+class ProcessingUpdate(ProcessingLimits):
+    version: int = Field(ge=0)

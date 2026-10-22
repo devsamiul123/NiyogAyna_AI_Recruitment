@@ -4,7 +4,8 @@ from test_cvs import Profiles, profiles, queue_batch, upload, worker, drain
 from test_foundation import make_job
 
 
-def test_model_deadline_respects_configured_attempt_count(client, db, profiles):
+def test_model_deadline_respects_configured_attempt_count(client, db, profiles, processing_policy):
+    processing_policy(timeout_seconds=45, max_attempts=2)
     class Slow(Profiles):
         calls = 0
         async def stream_text(self, *args, **kwargs):
@@ -15,7 +16,7 @@ def test_model_deadline_respects_configured_attempt_count(client, db, profiles):
     cv_id = upload(client, job["id"]).json()["results"][0]["cv_id"]
     queue_batch(client, job["id"])
     asyncio.run(drain(worker(db, profiles)))
-    queue_batch(client, job["id"], operation="analysis", max_attempts=2, timeout_seconds=45)
+    queue_batch(client, job["id"], operation="analysis")
     provider = Slow()
     asyncio.run(worker(db, provider).run_one())
     detail = client.get(f"/api/v1/cvs/jobs/{job['id']}/files/{cv_id}").json()

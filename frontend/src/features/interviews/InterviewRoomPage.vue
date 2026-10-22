@@ -15,6 +15,7 @@ const { localStream, remoteStream, state, error: callError, muted, cameraOff, co
 const {
   turns,
   pending,
+  discarded,
   unsent,
   errors: transcriptErrors,
   error: transcriptError,
@@ -41,7 +42,7 @@ const elapsed = computed(() => {
 })
 const subtitle = computed(() => {
   const latest = turns.value[0]
-  if (!latest || !session.value?.started_at || session.value.status !== 'in_progress') return null
+  if (session.value?.role !== 'interviewer' || !latest || !session.value?.started_at || session.value.status !== 'in_progress') return null
   const end = new Date(session.value.started_at).getTime() + latest.end_ms
   return clock.value - end <= 15000 ? latest : null
 })
@@ -256,7 +257,7 @@ onUnmounted(() => {
               session.transcription_provider === 'groq' ? ' by Groq (cloud)' : ' on this server'
             }}.</label
           >
-          <span role="status" class="caption-state"
+          <span v-if="session.role === 'interviewer'" role="status" class="caption-state"
             >{{ transcriptStatus
             }}<template v-if="pending || unsent"> · {{ pending }} processing · {{ unsent }} unsent</template></span
           >
@@ -271,7 +272,7 @@ onUnmounted(() => {
         <div class="room-tabs" aria-label="Interview details">
           <button :class="{ selected: sideTab === 'profile' }" @click="sideTab = 'profile'">
             {{ session.role === 'interviewer' ? 'Candidate' : 'Identity' }}</button
-          ><button :class="{ selected: sideTab === 'transcript' }" @click="sideTab = 'transcript'">
+          ><button v-if="session.role === 'interviewer'" :class="{ selected: sideTab === 'transcript' }" @click="sideTab = 'transcript'">
             Transcript <span v-if="turns.length">{{ turns.length }}</span>
           </button>
         </div>
@@ -281,8 +282,8 @@ onUnmounted(() => {
             Link a candidate account before both participants can join.
           </p>
         </div>
-        <section v-show="sideTab === 'transcript'" class="room-side-content transcript-content">
-          <p v-if="!turns.length" class="muted">Captions appear here as you speak.</p>
+        <section v-if="session.role === 'interviewer'" v-show="sideTab === 'transcript'" class="room-side-content transcript-content">
+          <p v-if="discarded" class="notice">{{ discarded }} audio chunks were automatically discarded after recognition failed. The saved transcript has gaps.</p><p v-if="!turns.length" class="muted">Captions appear here as you speak.</p>
           <ol class="room-turns">
             <li v-for="turn in turns" :key="turn.id">
               <div>

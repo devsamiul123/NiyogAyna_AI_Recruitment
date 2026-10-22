@@ -10,6 +10,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    ports:
+      - '127.0.0.1:5433:5432'
     networks:
       - app
     healthcheck:
@@ -34,6 +36,8 @@ services:
       WEBRTC_ICE_SERVERS: ${WEBRTC_ICE_SERVERS:-[]}
       SESSION_HOURS: ${SESSION_HOURS:-8}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      NIYOGAYNA_MCP_API_URL: ${NIYOGAYNA_MCP_API_URL:-http://127.0.0.1:8000}
+      NIYOGAYNA_MCP_SESSION_FILE: ${NIYOGAYNA_MCP_SESSION_FILE:-/app/data/mcp_sessions/interviewer.token}
       POSTGRES_DB: ${POSTGRES_DB:-niyogayna}
       POSTGRES_USER: ${POSTGRES_USER:-niyogayna}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -64,6 +68,9 @@ services:
       BLOGGER_CLIENT_ID: ${BLOGGER_CLIENT_ID:-}
       BLOGGER_CLIENT_SECRET: ${BLOGGER_CLIENT_SECRET:-}
       BLOGGER_REFRESH_TOKEN: ${BLOGGER_REFRESH_TOKEN:-}
+      GOOGLE_DRIVE_CLIENT_ID: ${GOOGLE_DRIVE_CLIENT_ID:-}
+      GOOGLE_DRIVE_CLIENT_SECRET: ${GOOGLE_DRIVE_CLIENT_SECRET:-}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${GOOGLE_DRIVE_REFRESH_TOKEN:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
@@ -80,6 +87,7 @@ services:
       - candidate_cvs:/app/data/cvs
       - interview_identity:/app/data/interview_identity
       - speech_models:/app/data/speech_models
+      - mcp_sessions:/app/data/mcp_sessions
     ports:
       - '127.0.0.1:${BACKEND_PORT:-8000}:8000'
     depends_on:
@@ -97,7 +105,7 @@ services:
   worker:
     image: niyogayna-backend
     pull_policy: never
-    command: [python, -m, app.workflows.worker]
+    command: [python, -m, app.worker]
     environment: *backend_environment
     extra_hosts:
       - 'host.docker.internal:host-gateway'
@@ -138,3 +146,4 @@ volumes:
   candidate_cvs:
   speech_models:
   interview_identity:
+  mcp_sessions:

@@ -11,15 +11,9 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.router import router
+from app.api.body_limit import DocumentBodyLimit
 from app.db.session import engine, get_db
-from app.modules.auth.router import router as auth_router
-from app.modules.admin.router import router as admin_router
-from app.modules.admin.diagrams import router as diagrams_router
 from app.core.logging import log_event, setup_logging
-from app.modules.documents.router import router as documents_router
-from app.modules.documents.body_limit import DocumentBodyLimit
-from app.modules.publishing.router import router as publishing_router
-from app.modules.applications.router import router as applications_router, public_router as application_links_router
 
 
 @asynccontextmanager
@@ -32,22 +26,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="NiyogAyna API", version="0.1.0", lifespan=lifespan)
-from app.modules.interviews.sessions import router as sessions_router
-app.include_router(sessions_router)
-from app.modules.interviews.signaling import router as signaling_router
-app.include_router(signaling_router)
-from app.modules.interviews.transcripts import router as transcript_router
-app.include_router(transcript_router)
-from app.modules.interviews.identity import router as identity_router
-app.include_router(identity_router)
 app.include_router(router)
-app.include_router(auth_router)
-app.include_router(admin_router)
-app.include_router(diagrams_router)
-app.include_router(documents_router)
-app.include_router(publishing_router)
-app.include_router(applications_router)
-app.include_router(application_links_router)
 app.add_middleware(DocumentBodyLimit)
 
 @app.middleware("http")

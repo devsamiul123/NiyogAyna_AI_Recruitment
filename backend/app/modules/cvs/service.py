@@ -2,7 +2,9 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy import delete, func, select
 from app.modules.applications.models import ApplicationCV, CVFileCleanup
+from app.modules.admin.service import processing_limits
 from app.modules.cvs.models import CVExtractionBatch, CVExtractionItem
+from app.modules.cvs.workflow_guard import ensure_workflow_available
 
 ACTIVE = {"queued", "running"}
 MAX_EXTRACTION_FILES = 100
@@ -14,7 +16,9 @@ def sync_status(cv, operation, status, stage=None, progress=0, error=None):
     cv.stage, cv.progress, cv.error_message = stage or status, progress, error
 
 
-def queue_extraction(db, job, provider="", model="", cv_ids=None, retry_failed=False, operation="text", timeout_seconds=120, max_attempts=3):
+def queue_extraction(db, job, provider="", model="", cv_ids=None, retry_failed=False, operation="text", *, commit=True, limits=None, workflow_id=None):
+    ensure_workflow_available(db, job.id, workflow_id)
+    limits = limits or processing_limits(db)
     if db.scalar(select(func.count()).select_from(CVExtractionBatch).where(CVExtractionBatch.job_id == job.id, CVExtractionBatch.status.in_(ACTIVE))) >= 10:
         raise HTTPException(429, "This job already has 10 active batches; wait for one to finish")
     if db.scalar(select(func.count()).select_from(CVExtractionBatch).where(CVExtractionBatch.status.in_(ACTIVE))) >= 50:
@@ -31,14 +35,17 @@ def queue_extraction(db, job, provider="", model="", cv_ids=None, retry_failed=F
         raise HTTPException(409, "No eligible unqueued CVs are available for this step")
     sequence = (db.scalar(select(func.max(CVExtractionBatch.sequence)).where(CVExtractionBatch.job_id == job.id)) or 0) + 1
     batch = CVExtractionBatch(job_id=job.id, sequence=sequence, job_version=job.current_version, provider=provider or "", model=model or "",
-                              operation=operation, timeout_seconds=timeout_seconds, max_attempts=max_attempts)
+                              operation=operation, **limits.model_dump())
     db.add(batch)
     db.flush()
     for cv in cvs:
         sync_status(cv, operation, "queued")
         db.add(CVExtractionItem(batch_id=batch.id, cv_id=cv.id))
-    db.commit()
-    db.refresh(batch)
+    if commit:
+        db.commit()
+        db.refresh(batch)
+    else:
+        db.flush()
     return batch_read(db, batch)
 
 
@@ -69,7 +76,7 @@ def finish_batch(db, batch):
     return True
 
 
-def cancel_batch(db, batch, item_id=None):
+def cancel_batch(db, batch, item_id=None, *, commit=True):
     if batch.status not in ACTIVE:
         raise HTTPException(409, "This batch has already finished")
     query = select(CVExtractionItem).where(CVExtractionItem.batch_id == batch.id, CVExtractionItem.status.in_(ACTIVE))
@@ -87,7 +94,8 @@ def cancel_batch(db, batch, item_id=None):
         batch.status, batch.completed_at = "cancelled", datetime.now(timezone.utc)
     db.flush()
     finish_batch(db, batch)
-    db.commit()
+    if commit:
+        db.commit()
     return batch_read(db, batch)
 
 

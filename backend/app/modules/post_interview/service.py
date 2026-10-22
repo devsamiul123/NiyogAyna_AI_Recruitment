@@ -4,6 +4,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import defer
+from app.modules.admin.service import processing_limits
 from app.modules.interviews.models import InterviewAudioChunk
 from app.modules.interviews.sessions import session_for
 from app.modules.jobs.models import Job
@@ -26,16 +27,16 @@ def owned_interview(db, interview_id, user, lock=False):
     return record
 
 
-def transcript_source(db, interview):
+def transcript_source(db, interview, allow_empty=False):
     chunks = db.scalars(select(InterviewAudioChunk).options(defer(InterviewAudioChunk.audio)).where(
         InterviewAudioChunk.interview_id == interview.id).order_by(InterviewAudioChunk.offset_ms, InterviewAudioChunk.id)).all()
     if any(chunk.status in {"queued", "running", "failed"} for chunk in chunks):
-        raise HTTPException(409, "Finish saving captions and retry or discard failed audio before analysis")
+        raise HTTPException(409, "Wait for captions to finish saving; recognition failures are automatically discarded")
     turns = [{"id": f"{chunk.id}:{index}", "source_id": f"{chunk.id}:{index}", "speaker": turn.get("speaker", chunk.speaker),
               "text": turn["text"], "start_ms": chunk.offset_ms + turn["start_ms"], "end_ms": chunk.offset_ms + turn["end_ms"]}
              for chunk in chunks if chunk.status == "ready" for index, turn in enumerate(chunk.result or [])]
     turns.sort(key=lambda row: (row["start_ms"], row["id"]))
-    if not turns:
+    if not turns and not allow_empty:
         raise HTTPException(409, "A saved transcript is required")
     if len(turns) > 1500 or sum(len(row["text"]) for row in turns) > 100000:
         raise HTTPException(422, "Transcript exceeds analysis limits; no text was silently truncated")
@@ -60,15 +61,21 @@ def snapshot(db, interview, kind="qa"):
     if interview.status != "completed":
         raise HTTPException(409, "Complete the interview before analysis")
     job = db.get(Job, interview.job_id)
-    raw = transcript_source(db, interview)
+    raw = transcript_source(db, interview, allow_empty=kind == "qa")
     turns = reviewed_turns(db, interview, raw)
-    if kind in {"qa", "quality"} and not any(row["speaker"] == "interviewer" for row in turns):
+    if kind == "quality" and not any(row["speaker"] == "interviewer" for row in turns):
         raise HTTPException(409, "Interviewer questions are required for this analysis")
     if kind == "scores" and not any(row["speaker"] == "candidate" for row in turns):
         raise HTTPException(409, "Candidate statements are required for interview scoring")
     source = {"job": {"id": str(job.id), "version": job.current_version, "title": job.title,
                     "description": job.description, "requirements": job.requirements or ""},
             "turns": turns, "transcript_hash": fingerprint(raw)}
+    gaps = db.execute(select(InterviewAudioChunk.id, InterviewAudioChunk.speaker, InterviewAudioChunk.offset_ms,
+        InterviewAudioChunk.duration_ms).where(InterviewAudioChunk.interview_id == interview.id, InterviewAudioChunk.status == "discarded")
+        .order_by(InterviewAudioChunk.offset_ms, InterviewAudioChunk.id)).all()
+    if gaps:
+        source["capture_gaps"] = [{"id": str(row.id), "speaker": row.speaker, "start_ms": row.offset_ms,
+                                   "duration_ms": row.duration_ms} for row in gaps]
     if kind == "claims":
         cv = db.get(ApplicationCV, interview.cv_id) if interview.cv_id else None
         if not cv or cv.job_id != job.id or not cv.sections:
@@ -125,9 +132,17 @@ def analysis_read(db, row, interview):
             "finished_at": row.finished_at, "source": row.source if row.result else None}
 
 
-def queue_analysis(db, interview, kind, payload):
+def queue_analysis(db, interview, kind, payload, commit=True, limits=None, review_batch_id=None):
     if kind not in KINDS:
         raise HTTPException(404, "Analysis feature not found")
+    from app.modules.reviews.models import ReviewBatch, ReviewItem
+    reservation = select(ReviewItem.id).join(ReviewBatch).where(ReviewItem.interview_id == interview.id,
+        ReviewBatch.kind.in_([kind, "interview"]), ReviewBatch.status.in_(["queued", "running"]),
+        ReviewItem.status.in_(["queued", "running"]))
+    if review_batch_id:
+        reservation = reservation.where(ReviewBatch.id != review_batch_id)
+    if db.scalar(reservation.limit(1)):
+        raise HTTPException(409, "This interview is already reserved by an analysis workflow")
     source = snapshot(db, interview, kind)
     from app.modules.post_interview.analysis import prompt_for
     try:
@@ -137,18 +152,24 @@ def queue_analysis(db, interview, kind, payload):
     row = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.interview_id == interview.id, InterviewAnalysis.kind == kind))
     if row and row.status in ACTIVE:
         raise HTTPException(409, "This analysis is already queued or running")
+    if row and row.status == "succeeded" and row.result and row.source_hash == fingerprint(source):
+        raise HTTPException(409, "This interview already has current analysis; open its saved results")
     from sqlalchemy import func
     from app.core.config import get_settings
     if db.scalar(select(func.count()).select_from(InterviewAnalysis).where(InterviewAnalysis.status.in_(ACTIVE))) >= get_settings().ai_max_pending_jobs:
         raise HTTPException(429, "Analysis queue is full; try again later")
+    limits = limits or processing_limits(db)
     if not row:
         row = InterviewAnalysis(interview_id=interview.id, kind=kind)
         db.add(row)
     row.provider, row.model = payload.provider, payload.model
     row.run_id = uuid4()
     row.status, row.stage, row.progress, row.attempts = "queued", "queued", 0, 0
-    row.max_attempts, row.timeout_seconds = payload.max_attempts, payload.timeout_seconds
+    row.max_attempts, row.timeout_seconds = limits.max_attempts, limits.timeout_seconds
     row.source, row.source_hash = source, fingerprint(source)
     row.result, row.error_message, row.started_at, row.finished_at = None, None, None, None
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
     return analysis_read(db, row, interview)

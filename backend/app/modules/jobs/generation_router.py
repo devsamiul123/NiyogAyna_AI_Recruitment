@@ -3,6 +3,7 @@ from typing import Annotated
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
+from app.modules.admin.service import processing_limits
 from app.core.config import get_settings
 from app.integrations.ai import ProviderError, Providers, get_providers
 from app.modules.ai.models import AIJob, AIJobEvent
@@ -67,7 +68,7 @@ async def create_draft(payload: JobGenerate, user: CurrentUser, db: Database, cl
     db.add(target)
     db.flush()
     request = AIJob(owner_id=user.id, workflow="job_description", target_job_id=target.id,
-                    provider=payload.provider, model=payload.model, prompt=payload.requirements, max_attempts=settings.ai_max_attempts,
+                    provider=payload.provider, model=payload.model, prompt=payload.requirements, **processing_limits(db).model_dump(),
                     created_at=datetime.now(timezone.utc))
     db.add(request)
     db.flush()
@@ -100,7 +101,7 @@ async def revise(job_id: UUID, payload: JobRevise, user: CurrentUser, db: Databa
     ensure_saved_version(db, target)
     request = AIJob(owner_id=user.id, workflow="job_revision", target_job_id=target.id, base_version=target.current_version,
                     input_title=target.title, input_description=target.description, prompt=payload.prompt,
-                    provider=payload.provider, model=payload.model, max_attempts=settings.ai_max_attempts,
+                    provider=payload.provider, model=payload.model, **processing_limits(db).model_dump(),
                     created_at=datetime.now(timezone.utc))
     db.add(request)
     db.flush()

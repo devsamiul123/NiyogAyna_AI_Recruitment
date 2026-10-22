@@ -6,17 +6,19 @@ import JobDetail from './JobDetail.vue'
 import JobEditor from './JobEditor.vue'
 import JobWeights from './JobWeights.vue'
 import { request } from '../../services/api'
+import { useAISelection } from '../../composables/useAISelection.js'
 import { useJobWorkspace } from '../../composables/useJobWorkspace'
 import { statusLabel, activeStatuses } from '../ai/status'
 
 const route = useRoute()
 const router = useRouter()
-const { providers, models, documents, jobs, selected, events, eventsHasMore, historyLoading, workerStatus, loading, detailLoading, modelsLoading, saving, error, modelError, connectionError, chooseProvider, selectJob, load, submit, retryJob, refreshSelected, loadOlderHistory, loadOlderEvents, stop } = useJobWorkspace()
-const form = reactive({ title: '', requirements: '', provider: '', model: '', document_ids: [] })
+const ai = useAISelection()
+const { ready: aiReady } = ai
+const { documents, jobs, selected, events, eventsHasMore, historyLoading, workerStatus, loading, detailLoading, saving, error, connectionError, selectJob, load, submit, retryJob, refreshSelected, loadOlderHistory, loadOlderEvents, stop } = useJobWorkspace()
+const form = reactive({ title: '', requirements: '', document_ids: [] })
 const detailId = computed(() => route.params.jobId || '')
 const view = computed(() => route.meta.jobView || (detailId.value ? 'detail' : 'list'))
 const backTo = computed(() => ['edit', 'weights'].includes(view.value) ? '/jobs/' + detailId.value : '/jobs')
-const selectedProvider = computed(() => providers.value.find(provider => provider.id === form.provider))
 const deleteTarget = ref(null)
 const deleting = ref(false)
 const deleteError = ref('')
@@ -28,24 +30,17 @@ watch(deleteTarget, async target => {
   if (target) deleteCancel.value?.focus?.()
   else deletionTrigger?.focus?.()
 })
-watch(() => form.provider, async provider => {
-  form.model = ''
-  if (provider) await chooseProvider(provider)
-})
-watch(models, items => {
-  if (!items.some(item => item.id === form.model)) form.model = items[0]?.id || ''
-})
 watch(detailId, id => selectJob(id))
 watch(view, () => { deleteTarget.value = null; deleteError.value = '' })
 
 async function initialize() {
   await load()
-  if (!form.provider) form.provider = providers.value.find(provider => provider.configured)?.id || ''
   if (detailId.value) await selectJob(detailId.value)
 }
 
 async function create() {
-  const job = await submit({ ...form, document_ids: form.document_ids.length ? [...form.document_ids] : null })
+  if (!ai.ready.value) return
+  const job = await submit({ ...form, ...ai.selection(), document_ids: form.document_ids.length ? [...form.document_ids] : null })
   if (job) {
     form.title = ''
     form.requirements = ''
@@ -123,30 +118,8 @@ onUnmounted(stop)
         </select>
         <p class="muted field-help">Leave unselected to search all ready company documents.</p>
         <p v-if="!documents.length" class="notice">Ask an administrator to upload and process company documents before creating a draft.</p>
-        <div class="jd-model-grid">
-          <div>
-            <label for="job-provider">Provider</label>
-            <select id="job-provider" v-model="form.provider" required>
-              <option disabled value="">Choose provider</option>
-              <option v-for="provider in providers" :key="provider.id" :value="provider.id" :disabled="!provider.configured">{{ provider.label }}{{ provider.configured ? '' : ' — Not configured' }}</option>
-            </select>
-          </div>
-          <div>
-            <div class="model-heading">
-              <label for="job-model">Model</label>
-              <button type="button" class="text-button" :disabled="!form.provider || modelsLoading" @click="chooseProvider(form.provider, true)">Refresh</button>
-            </div>
-            <select id="job-model" v-model="form.model" required :disabled="modelsLoading || !models.length">
-              <option disabled value="">{{ modelsLoading ? 'Loading models…' : 'Choose model' }}</option>
-              <option v-for="model in models" :key="model.id" :value="model.id">{{ model.label }}</option>
-            </select>
-          </div>
-        </div>
-        <p v-if="modelError" class="notice error" role="alert">{{ modelError }}</p>
-        <p v-else-if="form.provider && !modelsLoading && !models.length" class="muted">No eligible models. Check configuration and refresh.</p>
-        <p v-if="selectedProvider && !selectedProvider.local" class="muted field-help">The selected provider receives your role information and retrieved company excerpts.</p>
         <div class="actions">
-          <button :disabled="!form.title.trim() || !form.requirements.trim() || !form.model || modelsLoading || !documents.length">{{ saving ? 'Starting generation…' : 'Generate job description' }}</button>
+          <button :disabled="!form.title.trim() || !form.requirements.trim() || !aiReady || !documents.length">{{ saving ? 'Starting generation…' : 'Generate job description' }}</button>
           <RouterLink to="/jobs" class="button secondary">Cancel</RouterLink>
         </div>
       </fieldset>
@@ -192,7 +165,7 @@ onUnmounted(stop)
     <template v-else-if="selected">
       <JobEditor v-if="view === 'edit'" :key="selected.id + '-edit'" :job="selected" @saved="saved" @cancel="router.push('/jobs/' + selected.id)" />
       <JobWeights v-else-if="view === 'weights'" :key="selected.id + '-weights'" :job="selected" @updated="refreshSelected" />
-      <JobDetail v-else :key="selected.id" :job="selected" :events="events" :providers="providers" :busy="saving" :history-loading="historyLoading" :events-has-more="eventsHasMore" :workspace-error="error" @retry="retryJob" @updated="refreshSelected" @older-history="loadOlderHistory" @older-events="loadOlderEvents" />
+      <JobDetail v-else :key="selected.id" :job="selected" :events="events" :busy="saving" :history-loading="historyLoading" :events-has-more="eventsHasMore" :workspace-error="error" @retry="retryJob" @updated="refreshSelected" @older-history="loadOlderHistory" @older-events="loadOlderEvents" />
     </template>
   </template>
 </template>

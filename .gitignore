@@ -257,3 +257,4 @@ AGENTS.md
 frontend/.npm-cache/
 
 .qa/
+*.token

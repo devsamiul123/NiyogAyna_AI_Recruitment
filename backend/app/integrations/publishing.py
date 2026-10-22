@@ -131,18 +131,24 @@ class PostingPlatforms:
             if not post.input_title:
                 raise PublishingError("Original post not found; closed or changed jobs cannot be reposted", uncertain=True)
             link = post.application_url
+            form = post.google_form_url
+            links = link + ("\n" + form if form else "")
             title = " ".join(post.input_title.split())
-            available = 300 - len(link) - 2
+            available = 300 - len(links) - 2
             if available < 1:
                 raise PublishingError("Application link exceeds the Bluesky limit")
             title = title if len(title) <= available else title[:available - 1].rstrip() + "…"
-            text = title + "\n\n" + link
+            text = title + "\n\n" + links
             start = len((title + "\n\n").encode("utf-8"))
             stamp = post.created_at.replace(tzinfo=timezone.utc) if post.created_at.tzinfo is None else post.created_at
             record = {"$type": "app.bsky.feed.post", "text": text, "createdAt": stamp.isoformat(), "facets": [
-                {"index": {"byteStart": start, "byteEnd": len(text.encode("utf-8"))},
+                {"index": {"byteStart": start, "byteEnd": start + len(link.encode("utf-8"))},
                  "features": [{"$type": "app.bsky.richtext.facet#link", "uri": link}]},
             ]}
+            if form:
+                form_start = start + len(link.encode("utf-8")) + 1
+                record["facets"].append({"index": {"byteStart": form_start, "byteEnd": len(text.encode("utf-8"))},
+                                         "features": [{"$type": "app.bsky.richtext.facet#link", "uri": form}]})
             await mark_sent()
             result = await self.request("POST", base + "com.atproto.repo.putRecord", write=True, headers=headers, json={**params, "record": record})
             if not result or not result.get("uri"):
@@ -158,7 +164,7 @@ class PostingPlatforms:
         result = await self.request("POST", "https://www.googleapis.com/blogger/v3/blogs/" + post.destination + "/posts",
                                     write=True, headers=headers, params={"isDraft": "false"}, json={
                                         "kind": "blogger#post", "title": post.input_title,
-                                        "content": blogger_content(post.input_body, post.application_url),
+                                        "content": blogger_content(post.input_body, post.application_url, post.google_form_url),
                                         "labels": ["niyogayna-" + key],
                                     })
         if not result or not result.get("id"):

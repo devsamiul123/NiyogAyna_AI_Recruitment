@@ -24,6 +24,8 @@ class Job(Record, Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     jd_details: Mapped[dict | None] = mapped_column(JSON)
     intake_status: Mapped[str] = mapped_column(String(20), default="draft", server_default="draft")
+    google_form_url: Mapped[str | None] = mapped_column(String(500))
+    application_base_url: Mapped[str | None] = mapped_column(String(200))
 
 
 class JobVersion(Record, Base):

@@ -39,7 +39,7 @@ def test_text_completes_without_calling_a_model_then_analysis_is_explicit(client
 def test_retry_all_failed_excludes_new_and_successful_files(client, db, profiles):
     job = make_job(client)
     upload(client, job["id"], [("files", ("bad1.pdf", b"%PDF-broken1", "application/pdf")), ("files", ("bad2.pdf", b"%PDF-broken2", "application/pdf")), ("files", ("good.pdf", pdf(), "application/pdf"))])
-    queue_batch(client, job["id"], max_attempts=1)
+    queue_batch(client, job["id"])
     asyncio.run(drain(worker(db, profiles)))
     upload(client, job["id"], [("files", ("new.pdf", pdf("New late CV"), "application/pdf"))])
     retry = queue_batch(client, job["id"], retry_failed=True)

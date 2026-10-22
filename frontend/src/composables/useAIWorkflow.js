@@ -3,37 +3,17 @@ import { request } from '../services/api.js'
 import { activeStatuses } from '../features/ai/status.js'
 
 export function useAIWorkflow(api = request, schedule = setTimeout, unschedule = clearTimeout) {
-  const providers = ref([])
-  const models = ref([])
   const jobs = ref([])
   const selected = ref(null)
   const events = ref([])
   const loading = ref(true)
-  const modelsLoading = ref(false)
   const saving = ref(false)
   const error = ref('')
-  const modelError = ref('')
   const connectionError = ref('')
   const workerStatus = ref(null)
   let timer = null
   let stopped = false
-  let modelRequest = 0
   let selectionRequest = 0
-
-  async function chooseProvider(provider, refresh = false) {
-    const version = ++modelRequest
-    modelsLoading.value = true
-    models.value = []
-    modelError.value = ''
-    try {
-      const result = await api(`/ai/models?provider=${encodeURIComponent(provider)}&refresh=${refresh}`)
-      if (!stopped && version === modelRequest) models.value = result
-    } catch (exception) {
-      if (!stopped && version === modelRequest) modelError.value = exception.message || 'Could not load models'
-    } finally {
-      if (version === modelRequest) modelsLoading.value = false
-    }
-  }
 
   async function selectJob(job) {
     const version = ++selectionRequest
@@ -85,7 +65,6 @@ export function useAIWorkflow(api = request, schedule = setTimeout, unschedule =
     loading.value = true
     error.value = ''
     try {
-      providers.value = await api('/ai/providers')
       workerStatus.value = await api('/ai/worker-status')
       await refreshJobs()
       connectionError.value = ''
@@ -133,11 +112,10 @@ export function useAIWorkflow(api = request, schedule = setTimeout, unschedule =
 
   function stop() {
     stopped = true
-    modelRequest++
     selectionRequest++
     if (timer !== null) unschedule(timer)
     timer = null
   }
 
-  return { providers, models, jobs, selected, events, workerStatus, loading, modelsLoading, saving, error, modelError, connectionError, load, chooseProvider, selectJob, submit, retryJob, stop }
+  return { jobs, selected, events, workerStatus, loading, saving, error, connectionError, load, selectJob, submit, retryJob, stop }
 }

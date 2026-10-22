@@ -13,7 +13,7 @@ from app.main import app
 from app.modules.ai.models import AIJob
 from app.modules.auth.models import User
 from app.modules.auth.security import hash_password
-from app.workflows.worker import Worker
+from app.modules.ai.worker import Worker
 from test_auth import login
 
 class FakeProviders:

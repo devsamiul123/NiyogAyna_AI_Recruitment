@@ -7,7 +7,7 @@ from app.integrations.ai import ProviderError
 from app.core.logging import log_event
 from app.modules.jobs.generation import EvidenceError
 from app.modules.jobs.document_output import DocumentOutputError, compose_document_prompt, compose_information_prompt, parse_document, parse_information
-from app.workflows.state import AIState
+from app.modules.ai.state import AIState
 
 
 class JobDescriptionState(AIState, total=False):
@@ -42,11 +42,11 @@ def build_job_graph(providers, report, context, settings, sleep=asyncio.sleep):
                      output_chars=0, error_code=None, error_message=None, next_retry_at=None)
         prompt = compose_document_prompt(state["title"], state["prompt"], state["sources"], state.get("revision_prompt"), state.get("feedback")) if state.get("feedback") else state["prepared_prompt"]
         try:
-            async with asyncio.timeout(settings.ai_timeout_seconds):
+            async with asyncio.timeout(state.get("timeout_seconds", settings.ai_timeout_seconds)):
                 if hasattr(providers, "stream_text"):
                     output, last_report = [], monotonic()
                     count = 0
-                    async for delta in providers.stream_text(state["provider"], state["model"], prompt):
+                    async for delta in providers.stream_text(state["provider"], state["model"], prompt, timeout_seconds=state.get("timeout_seconds", settings.ai_timeout_seconds)):
                         output.append(delta)
                         count += len(delta)
                         if monotonic() - last_report >= 0.75:
@@ -77,10 +77,10 @@ def build_job_graph(providers, report, context, settings, sleep=asyncio.sleep):
                                             state["sources"], state.get("revision_prompt"))
         document = dict(state["document"])
         try:
-            async with asyncio.timeout(settings.ai_timeout_seconds):
+            async with asyncio.timeout(state.get("timeout_seconds", settings.ai_timeout_seconds)):
                 if hasattr(providers, "stream_text"):
                     parts = []
-                    async for delta in providers.stream_text(state["provider"], state["model"], prompt, max_tokens=768):
+                    async for delta in providers.stream_text(state["provider"], state["model"], prompt, max_tokens=768, timeout_seconds=state.get("timeout_seconds", settings.ai_timeout_seconds)):
                         parts.append(delta)
                     raw = "".join(parts)
                 else:

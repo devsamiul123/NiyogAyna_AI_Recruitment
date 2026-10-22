@@ -8,6 +8,7 @@ export function useInterviewTranscript(options = {}) {
   const queue = options.queue || audioQueue(rtc.indexedDB)
   const turns = ref([])
   const pending = ref(0)
+  const discarded = ref(0)
   const unsent = ref(0)
   const errors = ref([])
   const error = ref('')
@@ -27,7 +28,7 @@ export function useInterviewTranscript(options = {}) {
   const schedule = options.schedule || setTimeout
   const cancel = options.cancel || clearTimeout
   function uploadPending() {
-    if (uploadClosed || stopped) return Promise.resolve()
+    if (uploadClosed || stopped || role !== 'interviewer') return Promise.resolve()
     if (uploadTask) return uploadTask
     uploadTask = uploadStored().finally(() => {
       uploadTask = null
@@ -66,7 +67,7 @@ export function useInterviewTranscript(options = {}) {
     }
   }
   async function refresh() {
-    if (stopped || !id) return
+    if (stopped || !id || role !== 'interviewer') return
     const current = version
     try {
       const all = []
@@ -79,6 +80,7 @@ export function useInterviewTranscript(options = {}) {
       }
       turns.value = all
       pending.value = value.pending
+      discarded.value = value.discarded || 0
       errors.value = value.errors
       if (!uploadClosed) uploadPending()
     } catch (exception) {
@@ -104,6 +106,9 @@ export function useInterviewTranscript(options = {}) {
     sessionStatus = session.status || 'scheduled'
     uploadClosed = false
     turns.value = []
+    pending.value = 0
+    discarded.value = 0
+    unsent.value = 0
     errors.value = []
     error.value = ''
     const current = version
@@ -282,6 +287,7 @@ export function useInterviewTranscript(options = {}) {
   return {
     turns,
     pending,
+    discarded,
     unsent,
     errors,
     error,

@@ -22,8 +22,6 @@ class AnalysisInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     provider: Provider
     model: str = Field(min_length=1, max_length=200)
-    timeout_seconds: int = Field(default=120, ge=5, le=600)
-    max_attempts: int = Field(default=3, ge=1, le=5)
 
 
 class Evidence(StrictModel):
@@ -58,10 +56,45 @@ class Coverage(StrictModel):
     evidence: list[Evidence] = Field(max_length=10)
 
 
+class QAEvidence(StrictModel):
+    turn_id: str | None = Field(default=None, max_length=100)
+    quote: str | None = Field(default=None, max_length=2000)
+
+
+class QARating(StrictModel):
+    score: int | None = Field(default=None, ge=0, le=100)
+    reason: str | None = Field(default=None, max_length=1500)
+    evidence: list[QAEvidence] | None = Field(default=None, max_length=10)
+
+
+class QAExchange(StrictModel):
+    question: str | None = Field(default=None, max_length=2000)
+    question_evidence: list[QAEvidence] | None = Field(default=None, max_length=10)
+    answer: str | None = Field(default=None, max_length=3000)
+    answer_evidence: list[QAEvidence] | None = Field(default=None, max_length=15)
+
+
+class QAPair(QAExchange):
+    follow_ups: list[QAExchange] | None = Field(default=None, max_length=10)
+    relevance: QARating | None = None
+    accuracy: QARating | None = None
+    completeness: QARating | None = None
+    clarity: QARating | None = None
+
+
+class QACoverage(StrictModel):
+    requirement: str | None = Field(default=None, max_length=1500)
+    status: Literal["explored", "unexplored"] | None = None
+    evidence: list[QAEvidence] | None = Field(default=None, max_length=10)
+
+
 class QAOutput(StrictModel):
-    summary: str = Field(min_length=1, max_length=2000)
-    pairs: list[QuestionAnswer] = Field(min_length=1, max_length=50)
-    coverage: list[Coverage] = Field(min_length=1, max_length=50)
+    summary: str | None = Field(default=None, max_length=2000)
+    conversation_status: Literal["interview", "no_interview", "uncertain"] | None = None
+    conversation_reason: str | None = Field(default=None, max_length=1500)
+    conversation_evidence: list[QAEvidence] | None = Field(default=None, max_length=10)
+    pairs: list[QAPair] | None = Field(default=None, max_length=50)
+    coverage: list[QACoverage] | None = Field(default=None, max_length=50)
 
 
 class CVEvidence(StrictModel):

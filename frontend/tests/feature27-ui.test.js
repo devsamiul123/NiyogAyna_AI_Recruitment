@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { useAISelection } from '../src/composables/useAISelection.js'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { compileScript, parse } from '@vue/compiler-sfc'
@@ -14,6 +15,7 @@ async function compileComponent(path) {
   for (const match of [...code.matchAll(/from ['"]([^'"]+)['"]/g)]) {
     const target = match[1] === './mermaid.js'
       ? 'data:text/javascript;base64,' + Buffer.from('export const renderMermaid = (...args) => globalThis.renderTestMermaid(...args)').toString('base64')
+      : match[1].endsWith('.vue') ? 'data:text/javascript,' + encodeURIComponent('export default { render() { return null } }')
       : match[1].startsWith('.') ? new URL(match[1], url).href : import.meta.resolve(match[1])
     code = code.replace(match[0], 'from ' + JSON.stringify(target))
   }
@@ -23,7 +25,14 @@ const InvitationPanel = await compileComponent('interviews/InterviewPlanner.vue'
 const DiagramsPage = await compileComponent('admin/DiagramsPage.vue')
 const SyntheticCVPage = await compileComponent('cvs/SyntheticCVPage.vue')
 const CandidatesPage = await compileComponent('candidates/CandidatesPage.vue')
-const DummyTranscripts = await compileComponent('screening/DummyTranscripts.vue')
+const SyntheticTranscripts = await compileComponent('interviews/SyntheticTranscripts.vue')
+const OfficeCalendar = await compileComponent('admin/OfficeCalendarPage.vue')
+const AISelector = await compileComponent('../components/AISelector.vue')
+const ProcessingLimits = await compileComponent('admin/ProcessingLimitsPage.vue')
+const InterviewWorkflow = await compileComponent('post_interview/InterviewAnalysisWorkflow.vue')
+const InterviewSummary = await compileComponent('post_interview/InterviewAnalysisSummary.vue')
+const CVOverview = await compileComponent('cvs/CVOverview.vue')
+const WorkflowProgress = await compileComponent('../components/WorkflowProgress.vue')
 function node(type, text = '') {
   const element = { type, text, props: {}, children: [], parent: null, value: '', listeners: {},
     tagName: type.toUpperCase(), getRootNode: () => globalThis.document,
@@ -61,10 +70,173 @@ async function dispatch(el, name, value) {
   await flush()
 }
 const candidate = { id: 'score', cv_id: 'cv', contact: { name: 'Alex', email: 'alex@example.com' }, filename: 'alex.pdf' }
+
+test('one interview action queues all missing steps and prevents duplicate clicks', async () => {
+  const original = globalThis.fetch, writes = []
+  let queued = false, release
+  globalThis.fetch = async (url, options) => {
+    if (options.method === 'POST') {
+      writes.push({ url, body: JSON.parse(options.body) })
+      await new Promise(resolve => { release = resolve })
+      queued = true
+      return new Response('{}')
+    }
+    if (url.endsWith('/history')) return new Response('[]')
+    return new Response(JSON.stringify({ entries: [], total: 0, interview_total: 2,
+      ready: queued ? 0 : 1, counts: { analyzed: 1, processing: queued ? 1 : 0 }, step_counts: { qa: 1, claims: 1, scores: 1, quality: 1 } }))
+  }
+  const ui = mount(InterviewWorkflow, { jobId: 'job', settings: { provider: 'gemini', model: 'test' }, canProcess: true })
+  try {
+    await flush()
+    assert.match(content(ui.root), /Fully analyzed1/)
+    const button = ui.button('Analyze ready interviews (1)')
+    const pending = button.props.onClick()
+    await flush()
+    assert.equal(button.props.disabled, true)
+    await button.props.onClick()
+    assert.equal(writes.length, 1)
+    release()
+    await pending
+    await flush()
+    assert.deepEqual(writes, [{ url: '/api/v1/reviews/jobs/job/interview', body: { settings: { provider: 'gemini', model: 'test' } } }])
+    assert.equal(ui.button('Analyze ready interviews (1)'), undefined)
+  } finally { ui.stop(); globalThis.fetch = original }
+})
+
+test('workflow stepper exposes four counters and identifies the active stage', () => {
+  const ui = mount(WorkflowProgress, { steps: [
+    { id: 'qa', label: 'Questions', done: 3, total: 3 }, { id: 'claims', label: 'CV claims', done: 2, total: 3, running: true },
+    { id: 'scores', label: 'Scoring', done: 1, total: 3 }, { id: 'quality', label: 'Quality', done: 0, total: 3 },
+  ] })
+  try {
+    assert.equal(descendants(ui.root).filter(el => el.type === 'progress').length, 4)
+    assert.match(content(ui.root), /2 \/ 3 completed/)
+    assert.match(content(ui.find(el => el.props['aria-current'] === 'step')), /CV claims/)
+  } finally { ui.stop() }
+})
+
+test('interview summary presents all four outcomes together and keeps absent scores unassessed', () => {
+  const ui = mount(InterviewSummary, { workspace: { analyses: [
+    { kind: 'qa', status: 'succeeded', result: { summary: 'Questions reviewed', pairs: [{}], coverage: [{ status: 'explored' }] } },
+    { kind: 'claims', status: 'succeeded', result: { summary: 'CV reviewed', claims: [{ status: 'supported' }] } },
+    { kind: 'scores', status: 'succeeded', result: { summary: 'Skills reviewed', overall_score: null } },
+    { kind: 'quality', status: 'failed', error_message: 'Not enough interview evidence' },
+  ] } })
+  try {
+    for (const label of ['Question and answer analysis', 'CV claim verification', 'Interview scoring', 'Interview quality']) assert.ok(content(ui.root).includes(label))
+    assert.match(content(ui.root), /Not assessed/)
+    assert.match(content(ui.root), /Not enough interview evidence/)
+    assert.match(content(ui.root), /1 supported/)
+  } finally { ui.stop() }
+})
+
+test('CV overview combines extraction, match, score and personal information without scaling percentages twice', () => {
+  const ui = mount(CVOverview, { jobId: 'job', cv: { id: 'cv', filename: 'alex.pdf', text_status: 'ready', analysis_status: 'ready',
+    sections: [{ location: 'Page 1', text: 'Python experience', method: 'text' }] },
+    match: { label: 'matching', similarity: 83.5, coverage: [] }, score: { contact: candidate.contact,
+      result: { total_score: 82, exceptional_highlight: 'Strong Python projects', profile: { skills: 'Python and SQL' }, dimensions: {} } } })
+  try {
+    for (const value of ['Alex', 'alex@example.com', 'Text extraction', 'AI summary', '83.5%', '82.0/100', 'Strong Python projects', 'Python and SQL']) assert.ok(content(ui.root).includes(value), value)
+    assert.equal(ui.find(el => el.type === 'a').props.href, '/api/v1/cvs/jobs/job/files/cv/download')
+    assert.match(content(ui.root), /Full extracted text/)
+  } finally { ui.stop() }
+})
+
+test('admin processing limits load, validate and save with their concurrency version', async () => {
+  const original = globalThis.fetch, actions = []
+  globalThis.fetch = async (url, options) => {
+    if (options.method === 'PUT') {
+      const body = JSON.parse(options.body)
+      actions.push({ url, body })
+      return new Response(JSON.stringify({ ...body, version: body.version + 1 }))
+    }
+    return new Response(JSON.stringify({ version: 2, timeout_seconds: 75, max_attempts: 2 }))
+  }
+  const ui = mount(ProcessingLimits)
+  try {
+    await flush()
+    assert.equal(ui.button('Save limits').props.disabled, true)
+    const timeout = ui.find(el => el.props.id === 'processing-timeout')
+    timeout.props['onUpdate:modelValue'](601)
+    await flush()
+    assert.equal(ui.button('Save limits').props.disabled, true)
+    timeout.props['onUpdate:modelValue'](180)
+    await flush()
+    await dispatch(ui.find(el => el.type === 'form'), 'submit')
+    assert.deepEqual(actions, [{ url: '/api/v1/admin/processing-limits', body: { version: 2, timeout_seconds: 180, max_attempts: 2 } }])
+    assert.equal(ui.button('Save limits').props.disabled, true)
+    assert.match(content(ui.root), /Processing limits saved/)
+  } finally { ui.stop(); globalThis.fetch = original }
+})
+
+test('global selector expands from navigation and keeps the shared selection when collapsed', async () => {
+  const original = globalThis.fetch, reads = []
+  globalThis.fetch = async url => {
+    reads.push(url)
+    return new Response(JSON.stringify(url.endsWith('/ai/providers') ? [
+      { id: 'gemini', label: 'Gemini', configured: true }, { id: 'ollama', label: 'Ollama', configured: true, local: true },
+    ] : [{ id: url.includes('provider=gemini') ? 'gemini-3.5-flash-lite' : 'local-model', label: 'Available model' }]))
+  }
+  const ai = useAISelection()
+  await ai.initialize('selector-ui')
+  const ui = mount(AISelector)
+  try {
+    await flush()
+    assert.equal(ui.button('AI Provider').props['aria-expanded'], false)
+    assert.equal(ui.find(el => el.props.id === 'global-ai-provider'), undefined)
+    await dispatch(ui.button('AI Provider'), 'click')
+    assert.equal(ui.button('AI Provider').props['aria-expanded'], true)
+    assert.equal(ui.find(el => el.props.id === 'global-ai-provider').value, 'gemini')
+    assert.equal(ui.find(el => el.props.id === 'global-ai-model').value, 'gemini-3.5-flash-lite')
+    await dispatch(ui.find(el => el.props.id === 'global-ai-provider'), 'change', 'ollama')
+    assert.equal(ai.provider.value, 'ollama')
+    assert.equal(ui.find(el => el.props.id === 'global-ai-model').value, 'local-model')
+    assert.match(content(ui.root), /Local model/)
+    await dispatch(ui.button('Refresh'), 'click')
+    assert.ok(reads.some(url => url.includes('provider=ollama&refresh=true')))
+    await dispatch(ui.button('AI Provider'), 'click')
+    assert.equal(ui.find(el => el.props.id === 'global-ai-model'), undefined)
+    assert.equal(ai.model.value, 'local-model')
+    const readCount = reads.length
+    await dispatch(ui.button('AI Provider'), 'click')
+    assert.equal(ui.find(el => el.props.id === 'global-ai-model').value, 'local-model')
+    assert.equal(reads.length, readCount)
+  } finally { ui.stop(); ai.reset(); globalThis.fetch = original }
+})
+
+test('office calendar edits common hours once and accepts a shortened weekday with inherited lunch', async () => {
+  const original = globalThis.fetch
+  const saved = []
+  const settings = { enabled: true, timezone: 'Asia/Dhaka', range_start: '2030-01-01', range_end: '2030-01-31',
+    common: { start: '09:00', end: '18:00', breaks: [{ label: 'Lunch', start: '13:00', end: '14:00' }] },
+    weekly_holidays: [4, 5], weekday_overrides: [], date_overrides: [], holidays: [] }
+  globalThis.fetch = async (url, options) => {
+    if (options.method === 'PUT') saved.push(JSON.parse(options.body))
+    return new Response(JSON.stringify({ version: saved.length, settings: saved.at(-1)?.settings || settings }), { status: 200 })
+  }
+  const ui = mount(OfficeCalendar)
+  try {
+    await flush()
+    assert.equal(descendants(ui.root).filter(el => el.props.type === 'time').length, 4)
+    await ui.button('Add weekday exception').props.onClick()
+    await flush()
+    const closes = descendants(ui.root).find(el => el.type === 'label' && content(el).startsWith('Closes')).children.find(el => el.type === 'input')
+    closes.props['onUpdate:modelValue']('12:00')
+    await flush()
+    await dispatch(ui.find(el => el.type === 'form'), 'submit')
+    assert.equal(saved.length, 1)
+    assert.equal(saved[0].settings.weekday_overrides[0].end, '12:00')
+    assert.equal(saved[0].settings.weekday_overrides[0].breaks, null)
+    assert.deepEqual(saved[0].settings.weekly_holidays, [4, 5])
+    assert.equal('week' in saved[0].settings, false)
+    assert(content(ui.root).includes('Office calendar saved'))
+  } finally { ui.stop(); globalThis.fetch = original }
+})
 test('invitation form requires recipient review and scheduling before sending selected scores', async () => {
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') actions.push({ url, body: JSON.parse(options.body) })
     return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }), { status: 200 })
   }
@@ -93,6 +265,7 @@ test('invalid interview links explain disabled sending and both HTTP and HTTPS l
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') actions.push(JSON.parse(options.body))
     return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
   }
@@ -165,6 +338,7 @@ test('admin page renders LangGraph Mermaid source and downloads the generated im
     return '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
   }
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     calls.push({ url, options })
     return new Response(JSON.stringify([{ id: 'job_description', title: 'Job description', mermaid: 'graph TD; prepare --> generate;' }]))
   }
@@ -217,6 +391,7 @@ test('synthetic generation submits the optional shared email and preserves the b
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') {
       actions.push({ url, body: JSON.parse(options.body) })
       return new Response(JSON.stringify({ stored: 2, distribution: { matching: 1, close: 1, unrelated: 0 }, image_based: 0, set_id: 'set', files: [] }))
@@ -250,6 +425,7 @@ test('each invitation candidate saves a separate email and missing emails can be
   const morgan = { id: 'score-two', cv_id: 'cv-two', filename: 'morgan.pdf', contact: { name: 'Morgan', email: null } }
   const rows = [alex, morgan]
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method) {
       const body = JSON.parse(options.body)
       actions.push({ url, body, method: options.method })
@@ -312,6 +488,7 @@ test('failed email saves retain the draft and late saves cannot change another j
   let slow = false
   const saved = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'PATCH') return slow ? new Promise((resolve) => { release = resolve })
       : new Response(JSON.stringify({ detail: 'Email could not be saved' }), { status: 422 })
     return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
@@ -367,6 +544,7 @@ test('meeting link defaults to the candidate interview list and resets to it for
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') actions.push(JSON.parse(options.body))
     return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
   }
@@ -394,6 +572,7 @@ test('job-scoped dummy applications retain the job and reset count without trans
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') {
       actions.push(url)
       return new Response(JSON.stringify({ stored: 1, set_id: 'set', distribution: { matching: 1, close: 0, unrelated: 0 }, credentials: [] }))
@@ -413,35 +592,46 @@ test('job-scoped dummy applications retain the job and reset count without trans
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
-test('scored dummy transcript tool uses its ranking job and preserves existing transcript links', async () => {
-  const original = globalThis.fetch
-  const actions = []
+test('synthetic transcript generator selects existing sessions and clears selection after queueing', async () => {
+  const original = globalThis.fetch, actions = []
+  let history = []
   globalThis.fetch = async (url, options) => {
+    if (url.includes('/ai/providers')) return new Response(JSON.stringify([{ id: 'ollama', label: 'Local text', configured: true }]))
+    if (url.includes('/ai/models')) return new Response(JSON.stringify([{ id: 'text-model', label: 'Text model' }]))
     if (options.method === 'POST') {
       actions.push({ url, body: JSON.parse(options.body) })
-      return new Response(JSON.stringify({ interviews: [{ id: 'interview', existing: true }] }))
+      history = [{ id: 'batch', status: 'succeeded', total: 1, provider: 'ollama', model: 'text-model', counts: { queued: 0, running: 0, succeeded: 1, failed: 0 }, items: [{ id: 'item', cv_id: 'cv', filename: 'alex.pdf', round_number: 1, scenario: { coverage: 'complete', answers: 'strong', claims: 'supported' }, status: 'succeeded', stage: 'complete', attempts: 1, interview_id: 'interview' }] }]
+      return new Response(JSON.stringify(history[0]))
     }
-    return new Response(JSON.stringify([{ cv_id: 'cv', filename: 'alex.pdf', contact: { name: 'Alex' }, result: { total_score: 80 } }]))
+    if (url.includes('/dummy-transcript-sessions')) return new Response(JSON.stringify(!history.length && url.includes('/jobs/job/')
+      ? [{ interview_id: 'interview', cv_id: 'cv', filename: 'alex.pdf', candidate_name: 'Alex', scheduled_at: '2030-01-01T09:00:00Z', total_score: 80 }] : []))
+    return new Response(JSON.stringify(url.includes('/jobs/job/') ? history : []))
   }
-  const ui = mount(DummyTranscripts, { jobId: 'job' })
+  const ai = useAISelection()
+  await ai.initialize('generator-test')
+  await ai.chooseProvider('ollama')
+  const updates = []
+  const ui = mount(SyntheticTranscripts, { jobId: 'job', onUpdated: () => updates.push('updated') })
   try {
     await flush()
-    assert.equal(ui.button('Generate selected transcripts').props.disabled, true)
-    const choose = ui.find(el => el.props.type === 'checkbox')
+    assert(ui.find(el => el.type === 'details' && el.props.id === 'synthetic-interviews'))
+    assert.equal(ui.button('Generate transcripts for 0 sessions').props.disabled, true)
+    assert(actions.length === 0)
+    assert.equal(ui.find(el => el.type === 'select' && el.options.some(option => option._value === 'ollama')), undefined)
+    const choose = ui.find(el => el.props['aria-label'] === 'Select session interview')
     choose.checked = true
     await dispatch(choose, 'change')
-    assert.equal(ui.button('Generate selected transcripts').props.disabled, false)
-    await dispatch(ui.button('Generate selected transcripts'), 'click')
-    assert.deepEqual(actions, [{ url: '/api/v1/cvs/jobs/job/dummy-transcripts', body: { cv_ids: ['cv'], questions: 6 } }])
-    assert.ok(content(ui.root).includes('Existing dummy interview'))
+    assert.equal(ui.button('Generate transcripts for 1 sessions').props.disabled, false)
+    await dispatch(ui.button('Generate transcripts for 1 sessions'), 'click')
+    assert.deepEqual(actions, [{ url: '/api/v1/cvs/jobs/job/dummy-transcripts', body: { interview_ids: ['interview'], provider: 'ollama', model: 'text-model', questions: 6, language: 'english', follow_ups: true } }])
     assert.equal(ui.find(el => el.type === 'a').props.href, '/interview-analysis/interview')
-    assert.equal(ui.button('Generate selected transcripts').props.disabled, true)
+    assert.equal(ui.button('Generate transcripts for 0 sessions').props.disabled, true)
+    assert.deepEqual(updates, ['updated'])
     ui.props.jobId = 'another-job'
     await flush()
-    assert.ok(!content(ui.root).includes('Existing dummy interview'))
+    assert.equal(ui.find(el => el.type === 'a'), undefined)
   } finally { ui.stop(); globalThis.fetch = original }
 })
-
 
 test('job-scoped dummy generation reports catalog failures and ignores another jobs late result', async () => {
   const original = globalThis.fetch

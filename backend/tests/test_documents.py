@@ -15,7 +15,8 @@ from app.modules.auth.security import hash_password
 from app.modules.documents.extract import DocumentError, extract_sections
 from app.modules.documents.models import CompanyDocument, DocumentChunk
 from app.modules.documents.service import make_chunks, retrieve_sources
-from app.modules.documents.storage import MAX_FILE_BYTES, storage_path
+from app.core.files import MAX_FILE_BYTES
+from app.modules.documents.storage import storage_path
 from app.modules.documents.worker import DocumentWorker
 from test_auth import login
 

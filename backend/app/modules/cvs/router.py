@@ -2,32 +2,50 @@ from typing import Annotated
 from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from app.integrations.ai import Providers, ProviderError, get_providers
-from app.modules.ai.schemas import Provider
+from app.modules.cvs.schemas import DriveRequest, ExtractionRequest
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.applications.models import ApplicationCV
 from app.modules.applications.service import cv_path, cv_read
 from app.modules.cvs.models import CVExtractionBatch
 from app.modules.cvs.service import ACTIVE, batch_read, cancel_batch, queue_extraction
-from app.modules.cvs.synthetic import SyntheticRequest, DummyTranscriptRequest, generate, download_set
+from app.modules.cvs.synthetic import SyntheticRequest, generate, download_set
 from app.modules.cvs.storage import MAX_BATCH_BYTES, MAX_BATCH_FILES, MAX_JOB_FILES, TYPES, store_cv
 from app.modules.jobs.models import Job
 from app.modules.jobs.service import owned_job
+from app.core.config import get_settings
+from app.modules.cvs.drive_service import ACTIVE as DRIVE_ACTIVE, configured, folder_id, sync_read
+from app.modules.cvs.models import DriveSync
 
 router = APIRouter(prefix="/cvs", tags=["CV workspace"])
 ProviderClient = Annotated[Providers, Depends(get_providers)]
 
 
-class ExtractionRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    provider: Provider | None = None
-    model: str | None = Field(default=None, min_length=1, max_length=200)
-    timeout_seconds: int = Field(default=120, ge=5, le=600, strict=True)
-    max_attempts: int = Field(default=3, ge=1, le=5, strict=True)
-    cv_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=100)
-    retry_failed: bool = False
+@router.get("/jobs/{job_id}/drive")
+def drive_status(job_id: UUID, user: CurrentUser, db: Database):
+    owned_job(db, job_id, user.id)
+    return sync_read(db.scalar(select(DriveSync).where(DriveSync.job_id == job_id)), get_settings())
+
+
+@router.post("/jobs/{job_id}/drive", status_code=202)
+def import_drive(job_id: UUID, payload: DriveRequest, user: CurrentUser, db: Database):
+    owned_job(db, job_id, user.id)
+    settings = get_settings()
+    if not configured(settings):
+        raise HTTPException(503, "Configure GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET and GOOGLE_DRIVE_REFRESH_TOKEN on the server")
+    sync = db.scalar(select(DriveSync).where(DriveSync.job_id == job_id))
+    folder = folder_id(payload.folder or (sync.folder_id if sync else ""))
+    if sync and sync.status in DRIVE_ACTIVE:
+        raise HTTPException(409, "A Drive import is already queued or running for this job")
+    if sync and sync.form_details and folder != sync.folder_id:
+        raise HTTPException(409, "This job uses a connected Google Form; update its link in Publishing to change the CV source")
+    if not sync:
+        sync = DriveSync(job_id=job_id, folder_id=folder)
+        db.add(sync)
+    sync.folder_id, sync.status, sync.error_message, sync.result = folder, "queued", None, None
+    db.commit()
+    return sync_read(sync, settings)
 
 
 def stats(db, job_id):
@@ -132,8 +150,7 @@ def upload(job_id: UUID, files: Annotated[list[UploadFile], File()], user: Curre
 @router.post("/jobs/{job_id}/extract", status_code=202)
 def extract(job_id: UUID, payload: ExtractionRequest, user: CurrentUser, db: Database):
     job = owned_job(db, job_id, user.id)
-    return queue_extraction(db, job, cv_ids=payload.cv_ids, retry_failed=payload.retry_failed,
-                            timeout_seconds=payload.timeout_seconds, max_attempts=payload.max_attempts)
+    return queue_extraction(db, job, cv_ids=payload.cv_ids, retry_failed=payload.retry_failed)
 
 
 @router.post("/jobs/{job_id}/analyze", status_code=202)
@@ -149,7 +166,7 @@ async def analyze(job_id: UUID, payload: ExtractionRequest, user: CurrentUser, d
         raise HTTPException(503, "Model discovery failed; refresh models or check provider configuration") from None
     job = owned_job(db, job_id, user.id)
     return queue_extraction(db, job, payload.provider, payload.model, payload.cv_ids, payload.retry_failed,
-                            operation="analysis", timeout_seconds=payload.timeout_seconds, max_attempts=payload.max_attempts)
+                            operation="analysis")
 
 
 def own_batch(db, job_id, batch_id, user_id):
@@ -195,15 +212,3 @@ def synthetic_download(job_id: UUID, set_id: UUID, user: CurrentUser, db: Databa
     owned_job(db, job_id, user.id)
     return Response(download_set(db, job_id, set_id), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="synthetic-cvs-{set_id}.zip"'})
-
-
-@router.get("/jobs/{job_id}/dummy-scored")
-def dummy_candidates(job_id: UUID, user: CurrentUser, db: Database):
-    from app.modules.cvs.synthetic import dummy_scored
-    return dummy_scored(db, owned_job(db, job_id, user.id))
-
-
-@router.post("/jobs/{job_id}/dummy-transcripts", status_code=201)
-def dummy_transcripts(job_id: UUID, payload: DummyTranscriptRequest, user: CurrentUser, db: Database):
-    from app.modules.cvs.synthetic import generate_transcripts
-    return generate_transcripts(db, owned_job(db, job_id, user.id), payload)

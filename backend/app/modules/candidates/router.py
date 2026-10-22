@@ -46,7 +46,7 @@ def candidate_directory(user: CurrentUser, db: Database, job_id: UUID | None = N
         if application.candidate_id in membership:
             membership[application.candidate_id]["applications"] += 1
             by_cv[application.id] = membership[application.candidate_id]
-    for interview in db.scalars(select(Interview).where(Interview.job_id.in_(jobs))):
+    for interview in db.scalars(select(Interview).where(Interview.job_id.in_(jobs), Interview.synthetic.is_(False))):
         row = membership.get(interview.candidate_id)
         if row:
             row["appointed"] += 1

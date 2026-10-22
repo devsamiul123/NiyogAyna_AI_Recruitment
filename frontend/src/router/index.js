@@ -9,6 +9,8 @@ import LoginPage from '../features/auth/LoginPage.vue'
 import CandidateHomePage from '../features/auth/CandidateHomePage.vue'
 import RegistrationPage from '../features/auth/RegistrationPage.vue'
 import AdminPage from '../features/admin/AdminPage.vue'
+import ProcessingLimitsPage from '../features/admin/ProcessingLimitsPage.vue'
+import OfficeCalendarPage from '../features/admin/OfficeCalendarPage.vue'
 import DocumentsPage from '../features/admin/DocumentsPage.vue'
 import DiagramsPage from '../features/admin/DiagramsPage.vue'
 import ProfilePage from '../features/auth/ProfilePage.vue'
@@ -16,7 +18,6 @@ import PublishingPage from '../features/publishing/PublishingPage.vue'
 import ApplyPage from '../features/applications/ApplyPage.vue'
 import CandidateJobsPage from '../features/applications/CandidateJobsPage.vue'
 import SyntheticCVPage from '../features/cvs/SyntheticCVPage.vue'
-import ScoringPage from '../features/screening/ScoringPage.vue'
 import CVLibraryPage from '../features/cvs/CVLibraryPage.vue'
 import ApplicationsPage from '../features/applications/ApplicationsPage.vue'
 import { clearSession, useAuth } from '../composables/useAuth'
@@ -28,6 +29,8 @@ const router = createRouter({
     { path: '/login', component: LoginPage, meta: { guest: true } },
     { path: '/register', component: RegistrationPage, meta: { guest: true } },
     { path: '/admin', component: AdminPage, meta: { admin: true } },
+    { path: '/admin/processing-limits', component: ProcessingLimitsPage, meta: { admin: true } },
+    { path: '/admin/office-calendar', component: OfficeCalendarPage, meta: { admin: true } },
     { path: '/admin/documents', component: DocumentsPage, meta: { admin: true } },
     { path: '/admin/diagrams', component: DiagramsPage, meta: { admin: true } },
     { path: '/candidate', component: CandidateHomePage },
@@ -46,13 +49,14 @@ const router = createRouter({
     { path: '/synthetic-cvs', redirect: '/cv-library' },
     { path: '/dummy-job-apply', redirect: '/cv-library' },
     { path: '/cv-library/:jobId/dummy-applications', component: SyntheticCVPage, props: true, meta: { interviewer: true } },
-    { path: '/scoring', component: ScoringPage, meta: { interviewer: true } },
-    { path: '/scoring/:jobId', component: ScoringPage, meta: { interviewer: true } },
+    { path: '/scoring', redirect: '/cv-library', meta: { interviewer: true } },
+    { path: '/scoring/:jobId', redirect: to => ({ path: '/cv-library/' + to.params.jobId, query: { ...to.query, view: 'ranking' } }), meta: { interviewer: true } },
     { path: '/cv-library', component: CVLibraryPage, meta: { interviewer: true } },
     { path: '/cv-library/:jobId', component: CVLibraryPage, meta: { interviewer: true } },
     { path: '/candidates', component: CandidatesPage, meta: { interviewer: true } },
     { path: '/interviews', component: InterviewSessionsPage, meta: { interviewer: true } },
     { path: '/interview-analysis', component: PostInterviewPage, meta: { interviewer: true } },
+    { path: '/assessments', redirect: '/interview-analysis', meta: { interviewer: true } },
     { path: '/interview-analysis/:interviewId', component: PostInterviewPage, meta: { interviewer: true } },
     { path: '/interviews/:sessionId', component: InterviewRoomPage, meta: { interviewer: true } },
     { path: '/candidate/interviews', component: InterviewSessionsPage, meta: { candidate: true } },

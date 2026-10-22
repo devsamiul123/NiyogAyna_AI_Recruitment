@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 import pytest
 from sqlalchemy import func, select
@@ -205,7 +206,7 @@ def test_delete_cleans_linked_records_and_discards_late_worker_output(client, db
     job_id, chunk = generated(client, db)
     unrelated = make_job(client, "Unrelated")
     candidate = make_candidate(client, job_id)
-    assert client.post("/api/v1/interviews", json={"job_id": job_id, "candidate_id": candidate["id"], "scheduled_at": "2026-10-10T10:00:00Z"}).status_code == 201
+    assert client.post("/api/v1/interviews", json={"job_id": job_id, "candidate_id": candidate["id"], "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()}).status_code == 201
     assert revise(client, job_id, 1).status_code == 202
     class Provider(FakeProviders):
         async def generate(self, provider, model, prompt):

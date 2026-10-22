@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select
 from app.modules.auth.models import User
@@ -216,3 +216,49 @@ def test_deleting_session_revokes_signal_tickets_and_closes_its_connections(clie
         rooms.pop(identifier, None)
         signal_tickets.pop('deleted-ticket', None)
         signal_tickets.pop('keep-ticket', None)
+
+
+def test_batch_delete_validates_all_sessions_and_owner_before_deleting(client, db):
+    value = session_setup(client, db)
+    payload = {"job_id": str(value["job_id"]), "session_ids": [value["id"], str(uuid4())]}
+    path = "/api/v1/interview-sessions/bulk"
+    assert client.request("DELETE", path, json=payload).status_code == 404
+    assert db.get(Interview, UUID(value["id"]))
+    payload["session_ids"] = [value["id"]] * 2
+    assert client.request("DELETE", path, json=payload).status_code == 422
+    payload["session_ids"] = [value["id"]]
+    payload["job_id"] = str(uuid4())
+    assert client.request("DELETE", path, json=payload).status_code == 404
+    payload["job_id"] = str(value["job_id"])
+    login(client, "candidate")
+    assert client.request("DELETE", path, json=payload).status_code == 403
+    other = User(email='batch-other@example.com', role='interviewer', full_name='Other', password_hash=hash_password('sample-password-123'))
+    db.add(other); db.commit()
+    login(client, email=other.email)
+    assert client.request("DELETE", path, json=payload).status_code == 404
+    assert db.get(Interview, UUID(value["id"]))
+
+
+def test_batch_delete_disconnects_all_selected_rooms(client, db):
+    from app.modules.interviews.signaling import rooms, signal_tickets
+    value = session_setup(client, db)
+    first = db.get(Interview, UUID(value['id']))
+    second = Interview(job_id=first.job_id, candidate_id=first.candidate_id, scheduled_at=first.scheduled_at + timedelta(days=1))
+    db.add(second); db.commit()
+    selected = [first.id, second.id]
+    closed = []
+    class Socket:
+        async def close(self, code, reason=''):
+            closed.append(code)
+    for identifier in selected:
+        rooms[identifier] = {'interviewer': Socket()}
+        signal_tickets[str(identifier)] = {'session_id': identifier}
+    try:
+        response = client.request('DELETE', '/api/v1/interview-sessions/bulk', json={'job_id': str(first.job_id), 'session_ids': [str(identifier) for identifier in selected]})
+        assert response.status_code == 204, response.text
+        assert closed == [1008, 1008]
+        assert all(identifier not in rooms and str(identifier) not in signal_tickets for identifier in selected)
+    finally:
+        for identifier in selected:
+            rooms.pop(identifier, None)
+            signal_tickets.pop(str(identifier), None)

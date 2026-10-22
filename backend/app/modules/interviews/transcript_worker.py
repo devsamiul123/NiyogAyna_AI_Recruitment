@@ -15,6 +15,8 @@ class TranscriptWorker:
     def recover(self):
         with self.sessions() as db:
             db.execute(update(InterviewAudioChunk).where(InterviewAudioChunk.status == "running").values(status="queued"))
+            db.execute(update(InterviewAudioChunk).where(InterviewAudioChunk.status == "failed").values(
+                status="discarded", audio=None, result=[], error_message="Recognition failed; audio automatically discarded. Transcript has a gap."))
             db.commit()
 
     def claim(self):
@@ -48,7 +50,8 @@ class TranscriptWorker:
             with self.sessions() as db:
                 chunk = db.get(InterviewAudioChunk, state["id"])
                 if chunk and chunk.status == "running":
-                    chunk.status, chunk.error_message = "failed", "Speech recognition failed; check the configured model or provider and retry this audio"
+                    chunk.status, chunk.audio, chunk.result = "discarded", None, []
+                    chunk.error_message = "Recognition failed; audio automatically discarded. Transcript has a gap."
                     db.commit()
 
     async def run_one(self):

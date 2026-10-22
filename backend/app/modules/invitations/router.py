@@ -2,6 +2,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, select
 from app.core.config import get_settings
+from app.core.links import interview_link
 from app.integrations.mail import configured
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.applications.models import ApplicationCV
@@ -30,6 +31,7 @@ def list_invitations(
         "invitations": [invitation_read(row) for row in rows],
         "total": db.scalar(select(func.count()).select_from(InterviewInvitation).where(InterviewInvitation.job_id == job.id)),
         "reserved_cv_ids": [],
+        "default_meeting_url": interview_link(),
     }
 
 

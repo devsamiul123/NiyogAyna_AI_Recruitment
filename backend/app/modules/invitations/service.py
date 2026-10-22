@@ -1,7 +1,8 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from app.integrations.mail import mailbox
+from app.core.links import reachable_meeting_link
 from app.modules.applications.models import ApplicationCV, JobApplication
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
@@ -106,8 +107,10 @@ def queue_invitations(db, job, payload):
         candidate, item, email = selected_candidate(db, job, score_id)
         selected.append((candidate, item, email))
     candidate_ids = set()
+    from app.modules.scheduling.service import schedule_times
+    slots = schedule_times(db, payload.scheduled_at, len(selected), payload.interval_minutes, payload.calendar_version)
     for index, (candidate, item, email) in enumerate(selected):
-        scheduled_at = payload.scheduled_at + timedelta(minutes=index * payload.interval_minutes)
+        scheduled_at = slots[index]
         session = schedule_invited_candidate(db, job, item, candidate["contact"], email, scheduled_at)
         if session.candidate_id in candidate_ids:
             raise HTTPException(409, "Select only one scored CV per candidate for this interview batch")
@@ -126,7 +129,7 @@ def queue_invitations(db, job, payload):
             "job_id": job.id, "cv_id": item.cv_id, "score_id": item.id, "job_version": job.current_version,
             "cv_revision": item.cv_revision, "recipient": email,
             "candidate_name": (candidate["contact"].get("name") or "")[:200], "job_title": job.title,
-            "scheduled_at": scheduled_at, "interview_id": session.id, "meeting_url": payload.meeting_url, "message": payload.message,
+            "scheduled_at": scheduled_at, "interview_id": session.id, "meeting_url": reachable_meeting_link(payload.meeting_url), "message": payload.message,
             "status": "queued", "error_message": None,
         }
         if existing:

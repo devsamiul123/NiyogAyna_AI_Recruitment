@@ -50,8 +50,6 @@ class ScoringRequest(BaseModel):
     cv_ids: list[UUID] = Field(min_length=1, max_length=100)
     provider: Provider
     model: str = Field(min_length=1, max_length=200)
-    timeout_seconds: int = Field(default=120, ge=5, le=600, strict=True)
-    max_attempts: int = Field(default=3, ge=1, le=5, strict=True)
 
 
 class ContactRequest(BaseModel):
@@ -128,6 +126,7 @@ def workspace(
                 "retryable": bool(failed_cv) and cv.id not in reserved,
             }
         )
+    current_states = [row for row in states if not row["stale"] and row["status"] == "ready"]
     if label:
         states = [row for row in states if row["label"] == label]
     if filename.strip():
@@ -138,7 +137,16 @@ def workspace(
         .where(SemanticSearch.job_id == job.id, SemanticSearch.status.in_(ACTIVE))
         .order_by(SemanticSearch.created_at, SemanticSearch.id)
     ).all()
+    scored_ids = set(db.scalars(select(ScoringItem.cv_id).join(ScoringBatch).join(ApplicationCV, ApplicationCV.id == ScoringItem.cv_id)
+        .where(ScoringBatch.job_id == job.id, ScoringBatch.job_version == job.current_version,
+            ScoringItem.status == "ready", ScoringItem.cv_revision == ApplicationCV.screening_revision,
+            ScoringItem.cv_id.in_(eligible_ids))))
     return {
+        "workflow": {"total": len(cvs), "text": sum(cv.text_status == "ready" for cv in cvs),
+            "analysis": sum(cv.analysis_status == "ready" for cv in cvs), "semantic": len(current_states),
+            "matched": len(eligible_ids), "unmatched": sum(row["label"] == "unmatched" for row in current_states),
+            "scored": len(scored_ids)},
+        "scored_ids": list(scored_ids),
         "eligible_ids": eligible_ids,
         "scorable_ids": [id for id in eligible_ids if id not in blocked],
         "file_states": file_states,
@@ -399,3 +407,13 @@ def result_detail(job_id: UUID, item_id: UUID, user: CurrentUser, db: Database):
         "weights": batch.weights,
         "stale": batch.job_version != job.current_version or item.cv_revision != cv.screening_revision,
     }
+
+
+@router.get("/jobs/{job_id}/files/{cv_id}/score")
+def cv_score(job_id: UUID, cv_id: UUID, user: CurrentUser, db: Database):
+    job = owned_job(db, job_id, user.id)
+    own_cv(db, job_id, cv_id, user.id)
+    identifier = db.scalar(select(ScoringItem.id).join(ScoringBatch).where(ScoringBatch.job_id == job.id,
+        ScoringItem.cv_id == cv_id, ScoringItem.status == "ready")
+        .order_by(ScoringBatch.created_at.desc(), ScoringItem.created_at.desc(), ScoringItem.id.desc()).limit(1))
+    return result_detail(job_id, identifier, user, db) if identifier else None

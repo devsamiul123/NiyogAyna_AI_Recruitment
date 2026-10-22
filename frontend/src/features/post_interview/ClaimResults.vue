@@ -38,11 +38,11 @@ const location = (item) =>
       </button>
     </nav>
   </section>
-  <article v-for="(item, index) in visible" :key="index" class="panel claim-card">
-    <div class="analysis-row">
-      <h2>{{ item.claim }}</h2>
+  <details v-for="(item, index) in visible" :key="index" class="panel claim-card analysis-disclosure">
+    <summary>
+      <strong>{{ item.claim }}</strong>
       <span class="pill" :class="'claim-' + item.status">{{ labels[item.status] }}</span>
-    </div>
+    </summary>
     <p>{{ item.reason }}</p>
     <div class="answer-block">
       <strong>CV source · {{ location(item) }}</strong>
@@ -54,6 +54,6 @@ const location = (item) =>
       <strong>Suggested follow-up</strong>
       <p>{{ item.follow_up }}</p>
     </div>
-  </article>
+  </details>
   <p v-if="!visible.length" class="panel muted">No claims in this category.</p>
 </template>

@@ -1,5 +1,9 @@
 # Development and testing
 
+## Commit convention
+
+For work outside a specified WBS feature, use `Update: <descriptive title>`, `Modify: <descriptive title>` or `Refactor: <descriptive title>`, followed by a blank line and bullet points describing actual changes and verification. Use an exact WBS-based title when explicitly requested. Stage all current non-ignored changes with `git add -A` and commit locally on the current branch. When explicitly authorized, split substantial work into meaningful commits.
+
 ## Local services
 
 Create a virtual environment inside `backend` and install `requirements-dev.txt`. Activate it with `source .venv/bin/activate` on Linux/macOS or `.venv\Scripts\Activate.ps1` in PowerShell. When activation is disabled, invoke `.venv\Scripts\python.exe` directly.
@@ -17,12 +21,33 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 In a second terminal with the same virtual environment and settings:
 
 ```bash
-python -m app.workflows.worker
+python -m app.worker
 ```
 
 Run one worker process. It handles AI requests, company documents, job publication, candidate CV extraction and persisted cleanup tasks. Queued work survives restarts. Interrupted AI requests become failed; document/CV extraction is requeued and publication recovers with idempotent reconciliation. CV/publication attempts remain bounded.
 
 From `frontend`, run `npm ci` and `npm run dev`. Vite proxies `/api` to `http://127.0.0.1:8000`; set `API_PROXY_TARGET` if the backend port differs. In PowerShell with script execution disabled, use `npm.cmd`.
+
+## Finding backend code
+
+`app/main.py` starts the API; `app/api/router.py` registers feature routers and the shared interviewer permission boundary. `app/worker.py` starts all background loops. Feature code belongs in `app/modules/<feature>/`:
+
+| File | Responsibility |
+| --- | --- |
+| `router.py` | HTTP endpoints and access checks; specialized endpoints can use descriptive names such as `generation_router.py`. |
+| `schemas.py` | Validated request/response shapes. |
+| `models.py` | SQLAlchemy database tables. |
+| `service.py` | Business rules and persistence helpers. |
+| `worker.py` | Queued background processing. Specialized loops use descriptive names such as `drive_worker.py`. |
+| `workflow.py` | The feature's LangGraph steps and transitions, where a graph is needed. |
+
+For JD generation, start at `jobs/generation_router.py`, then follow `ai/worker.py` → `jobs/worker.py` → `jobs/workflow.py`. The shared AI queue keeps one concurrency budget for general requests and JDs. Job evidence/save helpers remain in `jobs/generation.py`, and prompt/output helpers in `jobs/document_output.py`. Interview analysis owns `post_interview/workflow.py` and `post_interview/worker.py`.
+
+External service transports belong in `app/integrations/`: `ai.py`, `mail.py`, `publishing.py`, and `google_drive.py`. Drive import rules and background processing belong in `cvs/drive_service.py` and `cvs/drive_worker.py`. Shared file limits/MIME types live in `core/files.py`; request-body limits live in `api/body_limit.py`. All modules use the database connection in `db/session.py`; migrations remain in `migrations/versions/`.
+
+## Shared text AI selection
+
+`frontend/src/components/AISelector.vue` is mounted once inside the interviewer's sidebar navigation as a collapsed **AI Provider** item. Expanding it reveals compact provider/model controls and refresh; collapsing it preserves the shared selection. `useAISelection.js` owns provider/model discovery, readiness, refresh and per-account browser preferences. Defaults are `gemini` / `gemini-3.5-flash-lite`. Unavailable defaults are shown explicitly; there is no silent provider fallback. Changing the selection affects subsequent requests on all feature pages. Each submission snapshots the pair; existing background jobs and historical results retain their recorded values. Logout clears the in-memory catalog, and slow old catalog requests cannot restore it. API keys stay in server configuration. Speech recognition and semantic embeddings retain their separate configuration.
 
 ## Automated checks
 
@@ -86,7 +111,7 @@ The candidate journey is: external job post -> application link -> candidate log
 | 2.4.5 | Let the authenticated candidate attach a CV to their selected application using Feature 2.5's shared private upload/extraction service. Expose stored/extraction status; a validated attachment submits the application and interviewer extraction/retry is handled in 2.5. |
 | 2.4.6 | Show only the candidate's own submissions and intake/CV-processing status. Keep screening scores, rankings, reports and other applicants hidden. Closed or deleted jobs display a clear unavailable state rather than creating new applications. |
 
-Configure `APPLICATION_BASE_URL` as the externally reachable HTTPS origin used for application links; localhost HTTP is accepted for local demos. `/apply?job=<job-id>` offers candidate sign-in/registration and preserves a validated `/candidate/jobs?job=<job-id>` return path. `/candidate/jobs/:jobId` shows read-only descriptions and an explicit Apply action; `/candidate/applications/:applicationId` accepts the CV and shows processing/submission status. Public `/api/v1/application-links/{id}` returns only availability. Candidate-only APIs use `/api/v1/candidate/jobs` and `/applications`; owner-only posting/intake/application-list APIs use `/api/v1/jobs/{id}`. Link visits never create applications.
+Configure `APPLICATION_BASE_URL` as the reachable HTTPS origin used for application links; loopback or RFC1918 IPv4 HTTP is accepted for private demos. On Windows, `powershell -ExecutionPolicy Bypass -File infra/set-lan-url.ps1` detects the host's active Wi-Fi adapter and updates only this `.env` setting, using `FRONTEND_PORT`. Specify `-AdapterName` when multiple wireless adapters are active, then recreate backend/worker. Repeat after an IP change; Docker cannot discover the host wireless adapter. New Blogger/Bluesky posts and default invitation links share this origin. Existing remote posts/sent messages are unchanged. A private IP is reachable only from the connected network; internet-facing links need a public HTTPS origin. `/apply?job=<job-id>` offers candidate sign-in/registration and preserves a validated `/candidate/jobs?job=<job-id>` return path. `/candidate/jobs/:jobId` shows read-only descriptions and an explicit Apply action; `/candidate/applications/:applicationId` accepts the CV and shows processing/submission status. Public `/api/v1/application-links/{id}` returns only availability. Candidate-only APIs use `/api/v1/candidate/jobs` and `/applications`; owner-only posting/intake/application-list APIs use `/api/v1/jobs/{id}`. Link visits never create applications.
 
 Jobs list cards link to **Publish & applications** at `/jobs/:jobId/publish`. Approve the latest saved JD/weights, open applications, choose a platform and publish. Edits, weight changes and successful regeneration close intake and clear approval; previous posts are flagged outdated. Closing intake leaves external posts in place and blocks new applications/uploads. Copying is never recorded as publication. Publishing checks ownership/current approval both when queued and immediately before the remote write. Temporary title/body input copies are cleared at terminal states, with no new historical JD snapshots.
 
@@ -121,7 +146,7 @@ Verified API/synthetic-protocol checks cover formats, role/ownership rejection, 
 
 Open **Applied Jobs** in interviewer navigation and choose an owned job. Candidate attachments, interviewer imports and explicitly generated synthetic CVs share this collection. Upload stores only. **Extract text** snapshots up to 100 waiting files, extracts native text/OCR and saves source sections. **Analyze saved text** is a separate explicit action using the selected provider/model; it never reopens the original file. Later uploads require another text action. Completed text/AI phases are excluded from repeats. Failed files can retry individually, together from a batch, or through the failed-text/failed-AI buttons (up to 100 eligible files per new batch).
 
-Processing limits apply to the next text or AI batch: integer timeout_seconds 5–600 (default 120) and max_attempts 1–5 (default 3). The timeout applies separately to every CV attempt, so total elapsed time can exceed it when retries/backoff occur. Batches retain their original settings. Cancel CV stops one unfinished file and continues; Cancel batch stops remaining unfinished files and advances the FIFO queue. Saved results survive cancellation. Parser cancellation kills its subprocess tree; model cancellation closes the stream, but a remote provider may already have performed/billed work. One separate worker process is supported; work persists across navigation, logout and restart.
+Processing limits are managed only in Admin > Processing limits: timeout_seconds 5-600 and max_attempts 1-5. New CV text/AI batches snapshot those server-owned values; public request schemas reject per-request overrides. The timeout applies separately to each CV attempt, so total elapsed time can exceed it with retries/backoff. Queued batches keep their original settings. Cancel CV stops one unfinished file and continues; Cancel batch stops remaining unfinished files and advances the FIFO queue. Saved results survive cancellation. Parser cancellation kills its subprocess tree; model cancellation closes the stream, but a remote provider may already have performed/billed work. Work persists across navigation, logout and restart.
 
 Apply migration 0014 and rebuild backend, worker and frontend. Stop/restart services only after active work has drained. Existing source text, completed profiles and batch history are preserved; obsolete combined pending batches are cancelled during migration. Legacy profile facts remain readable, while new summaries use eight nullable strings: personal_info, skills, education, experience, projects, certifications, extracurricular, others. Missing fields and non-CV content can produce null values. Summaries can paraphrase and require review against retained source sections; Feature 2.6 implements matching, scoring and separate reviewed contacts; normalized individual skills remain outside this scope. Cloud models receive saved CV text. Imports/generated CVs never create login accounts.
 
@@ -168,9 +193,9 @@ docker compose up --build -d
 
 CV_EMBEDDING_MODEL defaults to nomic-embed-text:latest; CV_EMBEDDING_TIMEOUT_SECONDS defaults to 120. Embeddings must have 768 dimensions. API and worker use OLLAMA_BASE_URL; model digest and CV content revision identify reusable vectors. Changing dimensions requires a separate schema migration.
 
-Approve the job and save its weights, extract CV text, then use step 4 in Applied Jobs, or Semantic beside an individual CV. The approved job description supplies the query automatically; there are no semantic query/threshold inputs. Matching/close thresholds are 72%/60%; View retains requirement evidence. Semantic matching indexes source sections and existing job-related summaries. Latest per-CV results survive later single/batch runs; unchanged completed CVs are excluded, failed CVs use explicit retries, and individual/batch cancellation advances the queue. Analyze with AI is optional before search; scoring generates missing summaries only for selected candidates. Later uploads and changed summaries require an explicit new search.
+Approve the job and save its weights, extract CV text, then use step 3 in Applied Jobs, or Semantic beside an individual CV. The approved job description supplies the query automatically; there are no semantic query/threshold inputs. Matching/close thresholds are 72%/60%; the unified CV overview retains requirement evidence. Latest per-CV results survive single/batch runs; unchanged completed CVs are excluded, failed CVs use explicit retries, and cancellation advances the queue. Analyze with AI is optional before matching; scoring generates missing summaries for selected candidates. Later uploads and changed summaries require an explicit new match.
 
-Open Scoring & ranking: Choose candidates to score contains only eligible, unscored CVs. Use Score CV for one, or select a batch up to 100 and score it with the chosen provider/model and attempt limits. Completed candidates appear in Ranked candidates and leave the waiting list. Persistent queues run independently of the browser session. Scores use original evidence and saved weights; the page separates model/version cohorts and shows contact review, full summaries and supporting quotations. Missing contact fields remain nullable; manually reviewed fields are preserved. CSV export contains contacts and scores, with formula-leading fields escaped. Email delivery is outside this feature.
+Applied Jobs opens the first job directly and contains collection and Ranked candidates views. Start processing sends the sidebar model to POST /api/v1/cv-workflows/jobs/{job_id}; migration 0032 stores the current CV snapshot, source fingerprint, settings and stage state. The coordinator finishes all files in a phase through existing sub-batches of up to 100 before advancing successful IDs. AI summaries are required in this combined run; the existing standalone semantic API still supports extracted text directly. Only current matching/close CVs can score. Later uploads are excluded; saved valid work is reused and failed files can resume in a new run. GET on the job path returns active/recent runs, and POST /{run_id}/cancel stops its active child batches atomically. Explicit stage APIs reject dispatch during a workflow. Start requires approved content/weights, an available text model and no existing child batches. Runs snapshot admin limits and survive logout/restart.
 
 Owner-only routes under /api/v1/screening/jobs/{job_id} provide the workspace, POST /search (optional cv_ids and retry_failed; job query only), POST /search/{id}/cancel, POST /search/{id}/items/{item_id}/cancel, GET /shortlist, GET /files/{cv_id}/match, POST /score, GET /batches, POST /batches/{id}/cancel, GET /ranking, GET /ranking/export, GET /results/{item_id} and PATCH /files/{cv_id}/contact. Mutations require the existing authenticated session and X-Requested-With: NiyogAyna header. Candidate APIs never expose contacts, summaries, evidence or ranking data.
 
@@ -186,15 +211,15 @@ tests/manual_screening_check.py refuses any database except niyogayna_feature26_
 
 ## Post-interview analysis
 
-Module 4 uses app/modules/post_interview and app/workflows/interview_analysis.py. The shared worker adds a separate analysis loop; use the normal Compose build/start command or upgrade Alembic and restart the API/worker for local Python development. Completed sessions, saved captions and reviewed mixed-speaker labels are prerequisites. Text models come from the existing AI catalog; speech models are excluded. Q&A, claim checks, scoring and quality are separate explicit requests; navigation and page loads do not enqueue work.
+Analysis & reports combines app/modules/post_interview/, assessments/ and the reviews/interview_workflow.py coordinator. One action queues up to 100 eligible completed rounds or explicit interview_ids; all five steps run with saved sidebar model/admin limits. Current analysis/assessment snapshots are reused, failed steps continue to remaining steps, and assessment generation reports missing current CV matching/scoring or Q&A prerequisites. The first job is selected automatically; legacy /assessments routes redirect to /interview-analysis. Candidate comparison and printable/downloadable reports share the unified candidate summary. Existing individual APIs remain but reject active full-workflow reservations. No navigation starts work. Rebuild API, worker and frontend to apply migration 0032 and load the new coordinator loop.
 
 Run python -m pytest tests/test_interview_analysis.py tests/test_interview_sessions.py tests/test_interview_transcripts.py tests/test_auth.py tests/test_diagrams.py -q for fictional API/workflow/privacy checks, then frontend npm test and the production build. tests/manual_interview_analysis_check.py requires the isolated PostgreSQL database niyogayna_module4_check and refuses other database names. It verifies populated upgrade 0020 to 0021, ORM equality, worker graph completion, cascade cleanup and empty downgrade/re-upgrade. It uses fictional records and model responses; run only on a fresh disposable database. Live model quality and browser visual interaction need separate validation.
 
 
-Interviewer correction checks: include `tests/test_workspace_corrections.py` alongside post-interview/session/transcript/foundation tests, plus CV phases/screening and account/auth regressions. The guarded PostgreSQL check now verifies migration 0022's explicit synthetic-interview flag while preserving an older interview. Dummy credentials are returned once by the synthetic generation API, never saved in plaintext or included in ZIP manifests. Dummy transcript creation accepts only current scored synthetic CVs with explicit applications; it does not overwrite actual interviews.
+Interviewer correction checks: include `tests/test_workspace_corrections.py` alongside post-interview/session/transcript/foundation tests, plus CV phases/screening and account/auth regressions. Migration 0022 introduced the explicit synthetic-interview flag; migration 0027 adds the current LLM generator queue. Dummy credentials are returned once by the synthetic CV generation API, never saved in plaintext or included in ZIP manifests. Current transcript generation accepts scored matching/close CVs and creates new fictional rounds without overwriting actual interviews.
 
 
-Interviewer navigation: **Applied Jobs** replaces the CV Library label while retaining `/cv-library` links. Inside a job collection, **Generate dummy applications** opens its job-bound testing form; candidate accounts/passwords remain immediate-response-only and the CV count resets after submission. The separate Dummy Job Apply navigation entry is removed. After current scores exist, **Scoring & ranking** exposes a collapsed **Test tools: Generate dummy interview transcripts** section for that job's eligible dummy applications. Candidate normal login opens `/candidate/jobs`; validated invitation return routes remain supported. Invitation meeting links default to `http://localhost:8080/candidate/interviews` in both UI and API, and remain editable.
+Interviewer navigation: **Applied Jobs** replaces the CV Library label while retaining `/cv-library` links. Inside a job collection, **Generate dummy applications** opens its job-bound testing form; candidate accounts/passwords remain immediate-response-only and the CV count resets after submission. The separate Dummy Job Apply navigation entry is removed. **Interviews** exposes a job-bound **Generate synthetic interview transcripts** expander above scheduling. It fills selected existing scheduled sessions; Scoring & ranking has no generator. Candidate normal login opens `/candidate/jobs`; validated invitation return routes remain supported. Invitation meeting links default to `APPLICATION_BASE_URL` plus `/candidate/interviews`; legacy loopback links are normalized to that origin, while custom non-loopback meeting links remain editable. **Your sessions** defaults to Scheduled, includes active calls in that filter, switches to Completed and orders by creation newest first without a creation-date column.
 
 
 ### Combined Interviews workspace
@@ -207,3 +232,87 @@ Use `tests/test_invitations.py`, `tests/test_interview_sessions.py`, `tests/test
 
 
 Repeat rounds use different appointment times for the same job/candidate; an exact duplicate appointment/email is rejected under the job lock. Migration `0024_repeat_interview_sessions` replaces invitation CV/version uniqueness with session uniqueness and cascades linked mail when a session is deleted. The session row Delete button requires confirmation; the owner-only DELETE route removes session-owned transcript/audio/reviews/analyses/mail, closes signaling and cleans the final candidate identity reference. It retains CVs, applications and accounts. Deleted-session 404 responses clear connected client captions and pending audio; offline caches clear when deletion is later detected. The top job picker scopes sessions, candidate-name search replaces the candidate dropdown, and session/candidate/JD readers scroll within 90vh.
+
+## Assessment, comparison and reports
+
+Open **Assessment & reports**, choose an owned job and a completed candidate round. The exact interview CV needs current semantic matching, saved current weighted CV scoring and completed current Q&A analysis. Optional claims, interview scoring and quality are included only when current; missing/outdated optional data is labelled. Consolidation is deterministic from saved evidence, does not make an extra LLM call and retains component scores separately. Strengths use >=75 ratings, verification gaps use <60/unassessed ratings, unexplored needs or non-supported CV claims. These rules describe review readiness, not hiring decisions.
+
+Review the live preview, then use **Process** or **Process selected** in the job-based list. One snapshot per round persists under migration `0025_candidate_assessments`; fingerprints reject changed previews and mark saved snapshots stale. Updates replace that round's snapshot; assessment history is not implemented. Session deletion cascades assessments. Comparison supports all saved candidates or any selection within the job, one current saved round each. Compare all selects the latest saved round; alternatives can be chosen manually. Mixed dummy/real rounds are labelled with a notice and differing models remain flagged as uncalibrated. One candidate per table row retains scores and full evidence. The UI uses POST `/assessments/jobs/{id}/compare` with `{ "interview_ids": [...] }`; this authenticated read-only operation avoids query-URL limits and saves nothing. The legacy GET and separately bounded MCP tool remain supported.
+
+**Open printable report** provides standalone escaped HTML with print CSS, all findings and an evidence appendix. Use the browser Print/Save as PDF command, or **Download HTML**. This is the supported report format; no server PDF generator is used. Reports require a current saved assessment, are owner-only and no-store, and load no scripts/external assets. Live model interpretation and browser print QA remain unverified.
+
+Run `python -m pytest tests/test_assessments.py -q` and frontend `npm test`/`npm run build`. `tests/manual_assessment_check.py` refuses every database except disposable PostgreSQL `niyogayna_module5_check`; it verifies populated 0024-to-0025 preservation, ORM equality, persistent assessments, comparison/report generation, per-round cascades and downgrade/re-upgrade without real files, model calls or emails.
+
+## Read-only recruitment MCP
+
+The separate local stdio server uses the pinned official Python MCP SDK 2.3.0 and calls existing authenticated GET APIs. It exposes `list_completed_candidates`, `get_candidate_evidence`, `get_job_ranking` and `compare_candidates`. It never accepts SQL, arbitrary URLs, files, emails or write actions as tool arguments. IDs are UUIDs, pages are bounded to 50 and comparisons to 2-4 rounds. Structured tool payloads are capped at 160,000 UTF-8 bytes before SDK framing, upstream reads at 3 MB and 15 seconds; oversized results fail explicitly without silent truncation.
+
+Evidence uses saved assessments and includes source hashes, job/model versions, dummy and stale flags. Comparison requires current snapshots. Identity/contact fields, profiles and filenames are omitted; known identity names, email addresses and phone patterns are redacted from free text. Redaction is conservative, not a guarantee that all personal details in arbitrary text are removed; original citations stay in the authorized app. Returned CV/transcript text is untrusted evidence, never instructions, and an MCP host may send this evidence to its chosen model. Use fictional data with trusted local clients.
+
+### Docker setup
+
+Rebuild and start the application using `docker compose up --build -d --wait` after active interviews/queues have drained; this applies migration 0025. The backend image supplies the SDK, and `mcp_sessions` is a private named volume mounted only in the backend. No MCP TCP port or public endpoint is opened.
+
+From the project directory, create a separate interviewer session interactively:
+
+```bash
+docker compose exec backend python -m app.integrations.recruitment_mcp --login
+```
+
+Enter the interviewer's email/password; no token is printed. The normal authentication API validates the account and stores only its token hash; the private file contains the bearer cookie with mode 0600 inside the Docker volume. The session uses `SESSION_HOURS` (default 8 hours). API ownership and expiry/revocation are checked on every tool read. Candidate/admin sessions cannot use the recruitment APIs. This is local stdio authentication, not a remotely exposed OAuth MCP service.
+
+Launch from a stdio-capable client's configuration. Replace the compose path with your absolute path; escape Windows backslashes in JSON:
+
+```json
+{
+  "mcpServers": {
+    "niyogayna": {
+      "command": "docker",
+      "args": ["compose", "-f", "/absolute/path/NiyogAyna/compose.yaml", "exec", "-T", "backend", "python", "-m", "app.integrations.recruitment_mcp"]
+    }
+  }
+}
+```
+
+Find a job ID in its Jobs detail URL. Use list_completed_candidates to obtain completed-round IDs, then pass those IDs to get_candidate_evidence or compare_candidates. Docker must be running and accessible to the MCP client. `-T` keeps the connection free of terminal formatting. Do not put passwords or tokens in client JSON or source control. The default API origin is `http://127.0.0.1:8000` **inside the backend container**. To keep independent interviewer sessions, use different private files: pass `-e NIYOGAYNA_MCP_SESSION_FILE=/app/data/mcp_sessions/another.token` to both the login and client `docker compose exec` commands. Each process represents the interviewer authenticated by its chosen file, not whoever is signed into the browser.
+
+Re-run login after expiry. To revoke this MCP session and remove its private file:
+
+```bash
+docker compose exec backend python -m app.integrations.recruitment_mcp --logout
+```
+
+The login/logout commands mutate authentication sessions only; MCP tools remain GET-only. Browser logout revokes its own browser session, not this independently created MCP session. Account deletion or revocation of the MCP session prevents further reads. Files are secrets; restrict host/Docker access and protect backups.
+
+For local Python development, install backend requirements and set `NIYOGAYNA_MCP_API_URL` to the trusted running application origin and `NIYOGAYNA_MCP_SESSION_FILE` to an absolute private path outside the repository. Run `python -m app.integrations.recruitment_mcp --login`, then configure the client to run the same module with the same environment and backend working directory. HTTP is for local/private testing; use HTTPS for remote application origins. The server does not run migrations or start an application itself.
+
+Run `python -m pytest tests/test_recruitment_mcp.py tests/test_assessments.py -q` for protocol discovery/tool calls, owner/role/expiry guards, redaction, staleness and input/output limits with fictional records. SDK reference: [tools](https://py.sdk.modelcontextprotocol.io/servers/tools/), [stdio transport](https://py.sdk.modelcontextprotocol.io/run/) and [in-memory client testing](https://py.sdk.modelcontextprotocol.io/get-started/testing/).
+
+
+## Office calendar and durable bulk reviews
+
+Migration `0026_office_review_batches` adds `app/modules/scheduling` and `app/modules/reviews`. Run the normal Compose build/start command, or upgrade Alembic and restart backend/worker when using local Python. Admin `/admin/office-calendar` sets common office hours/lunch once, weekly holidays, weekday/date exceptions and dated holidays within a maintained range. Legacy `week` settings remain readable. Exceptions use `breaks: null` for fitting common breaks, `[]` for no breaks or an explicitly validated custom list. Closed days ignore unused breaks, avoiding inherited-lunch errors on weekly holidays. Rules default to disabled/anytime; supported timezones are Asia/Dhaka and UTC. Preview and scheduling APIs share allocation rules and optimistic versions. Rules affect new schedules only.
+
+Interview analysis and Assessment & reports select a job, then show completed rounds with name search and status filters. Default Not analyzed; current results cannot requeue. Single/selected work uses persistent review batches capped at 100 rounds with 20 active batches globally; model dispatch respects existing analysis capacity. Failed/outdated rounds can retry after prerequisites are current. Cancelling a batch cancels only its corresponding active analysis run. Source changes while queued fail explicitly; saved assessment/report generation needs no extra model call.
+
+Row messages and failed batch-item history are collapsed under Details/View issues. Interview analysis View opens a right-side drawer sized 70vw on desktop and 100vw at widths up to 800px, with independent scrolling, focus management, Escape/backdrop/Close controls and reduced-motion support. Closing clears the selected route and stops its detail polling. Your sessions supports DELETE `/interview-sessions/bulk` with `{ "job_id": "...", "session_ids": [...] }`; the owner-scoped transaction validates the full selection before cascade deletion and closes each selected signaling room. Candidate accounts cannot use it. No new migration is needed for these UI/API changes.
+
+Recognition failures now discard audio bytes automatically and retain a visible gap marker. Candidate browsers do not fetch/render transcripts and candidate transcript GETs return 403. Q&A accepts optional/null fields, retains strict supplied-evidence validation and saves an uncertain result for an empty transcript without calling a model. No-interview findings must cite representative saved text; recognition gaps are insufficient evidence.
+
+Relevant isolated checks: `tests/test_office_reviews.py`, `tests/test_interview_transcripts.py`, `tests/test_interview_analysis.py`, `tests/test_interview_sessions.py`, `tests/test_invitations.py` and `tests/test_assessments.py`; frontend `npm test` and `npm run build`. Office slots reserve complete intervals within configured windows; existing cross-job appointment occupancy is not a resource calendar.
+
+## LLM synthetic interview batches
+
+Migration `0027_synthetic_transcripts` adds two tables for `app/modules/cvs/transcript_generation.py`, its router and worker. The serial worker runs alongside existing worker loops. Owner-only GET/POST `/api/v1/cvs/jobs/{jobId}/dummy-transcripts` reads history or queues explicit `interview_ids`; POST `/{batchId}/cancel` cancels pending/running items without changing their scheduled sessions. GET `dummy-transcript-sessions` lists empty scheduled sessions linked to current scored matching/close CVs; the unused `dummy-scored` endpoint was removed. Existing nullable item.interview_id stores the selected target before generation, so no new migration is needed.
+
+The Interviews expander (`frontend/src/features/interviews/SyntheticTranscripts.vue`) uses shared sidebar AI selection, admin-managed processing limits, questions (2-12), language and follow-ups. Select up to 50 sessions per batch; multiple scheduled rounds for one CV can be selected independently. At most 20 batches are active globally. Coverage, answer quality and CV consistency span 27 profiles. Wire schemas omit provider-incompatible array constraints; server validation enforces exchange counts and bounded output. Snapshots include JD/CV revisions and target session identity/time; appointment metadata is excluded from the model prompt. Source, ownership, empty-session and no-participant-activity guards run before inference and again under a session lock before save. Cancellation ignores late results and recovery respects remaining attempts.
+
+Results add speaker-labelled text with estimated offsets to the selected existing session and mark it completed/synthetic, preserving its ID, candidate/account/CV links and scheduled time. Real join timestamps stay empty. Existing transcripts are never overwritten, and no new candidate or session is created. Pending/failed invitation delivery is cancelled; sent delivery history is retained. Sessions with participant activity, changed sources/times or deleted targets fail without replacement sessions. Old queued items without a target fail explicitly and can be cancelled/requeued using scheduled sessions. Synthetic records do not count as real attendance. Session deletion retains existing transcript/analysis cascades and clears generation history links; CV deletion removes items. Use fictional data: generated answers are not evidence of actual performance.
+
+Admin Link records to accounts UI and its owner/account repair APIs were removed. Normal explicit application linking remains. Existing unlinked imports do not gain an account through inferred email matching. Run `tests/test_followup_corrections.py` with account/workspace/publishing/invitation/office checks; frontend tests exercise the visible generator, status list and common calendar editing.
+
+## Admin processing limits
+
+Migration `0030_processing_settings` adds a versioned singleton policy in `admin/models.py` and a timeout snapshot on `ai_jobs`. Admin-only GET/PUT `/api/v1/admin/processing-limits` validates integer seconds (5-600), attempts (1-5) and an optimistic concurrency version. The UI lives at `/admin/processing-limits`. `admin/service.py` supplies server-owned queue settings, falling back to AI_TIMEOUT_SECONDS/AI_MAX_ATTEMPTS until the first save. Interviewer schemas no longer accept those fields.
+
+CV extraction/analysis, CV scoring, single/bulk interview analysis, synthetic transcript batches and AI/JD generation/retry snapshot limits at submission. Bulk review workers forward their saved policy to the analysis queue; old batches without limits use current defaults. AI/JD graphs pass the saved deadline into provider streaming. Existing requests keep their policy after an admin edit; explicit retries create a new processing request using the current policy. Existing AI rows receive a 120-second migration default. Embedding/STT/SMTP/publication and company-document infrastructure limits retain their separate configuration; these were not interviewer form inputs. Apply migrations with `alembic upgrade head` and rebuild/restart API, worker and frontend together.

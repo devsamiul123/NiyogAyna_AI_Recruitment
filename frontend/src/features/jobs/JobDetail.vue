@@ -1,18 +1,18 @@
 <script setup>
-import { computed, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onUnmounted, reactive, ref } from 'vue'
+import { useAISelection } from '../../composables/useAISelection.js'
 import { request } from '../../services/api'
 import { statusLabel, activeStatuses } from '../ai/status'
 import JobDocument from './JobDocument.vue'
 import { executionEvents } from './document.js'
 
-const props = defineProps({ job: { type: Object, required: true }, events: { type: Array, default: () => [] }, providers: { type: Array, default: () => [] }, busy: Boolean, historyLoading: Boolean, eventsHasMore: Boolean, workspaceError: String })
+const props = defineProps({ job: { type: Object, required: true }, events: { type: Array, default: () => [] }, busy: Boolean, historyLoading: Boolean, eventsHasMore: Boolean, workspaceError: String })
 const emit = defineEmits(['retry', 'updated', 'older-history', 'older-events'])
 const saving = ref(false)
 const error = ref('')
-const modelError = ref('')
-const models = ref([])
-const modelsLoading = ref(false)
-const form = reactive({ prompt: '', provider: '', model: '' })
+const ai = useAISelection()
+const { ready: aiReady } = ai
+const form = reactive({ prompt: '' })
 const active = computed(() => activeStatuses.has(props.job.generation_status))
 const approved = computed(() => props.job.approved_version != null && props.job.approved_version === props.job.current_version)
 const olderHistory = computed(() => (props.job.generation_history?.length || 0) < props.job.generation_count)
@@ -32,35 +32,9 @@ const currentStep = computed(() => {
   if (current >= 0) return current
   return Math.max(-1, ...executionMessages.value.map(event => steps.findIndex(step => step.stage === event.stage)))
 })
-const errors = computed(() => [error.value, modelError.value, props.workspaceError, props.job.generation_error].filter(Boolean))
-let modelRequest = 0
+const errors = computed(() => [error.value, props.workspaceError, props.job.generation_error].filter(Boolean))
 let stopped = false
-
-watch(() => form.provider, () => { form.model = ''; loadModels() })
-watch(() => props.providers, providers => {
-  if (!form.provider) form.provider = providers.find(item => item.id === props.job.generation?.provider && item.configured)?.id || providers.find(item => item.configured)?.id || ''
-}, { immediate: true })
-onUnmounted(() => { stopped = true; modelRequest++ })
-
-async function loadModels(refresh = false) {
-  const version = ++modelRequest
-  models.value = []
-  modelError.value = ''
-  if (!form.provider) return
-  modelsLoading.value = true
-  try {
-    const result = await request('/ai/models?provider=' + encodeURIComponent(form.provider) + '&refresh=' + refresh)
-    if (!stopped && version === modelRequest) {
-      models.value = result
-      const previous = props.job.generation?.provider === form.provider ? props.job.generation.model : ''
-      form.model = result.some(model => model.id === previous) ? previous : result[0]?.id || ''
-    }
-  } catch (exception) {
-    if (!stopped && version === modelRequest) modelError.value = exception.message
-  } finally {
-    if (!stopped && version === modelRequest) modelsLoading.value = false
-  }
-}
+onUnmounted(() => { stopped = true })
 
 async function mutate(path, payload) {
   if (saving.value) return
@@ -77,8 +51,8 @@ async function mutate(path, payload) {
 }
 
 async function regenerate() {
-  if (active.value || !form.prompt.trim() || !form.model || modelsLoading.value) return
-  await mutate('/revise', { ...form, base_version: props.job.current_version })
+  if (active.value || !form.prompt.trim() || !ai.ready.value) return
+  await mutate('/revise', { ...form, ...ai.selection(), base_version: props.job.current_version })
 }
 
 function timestamp(value) {
@@ -213,28 +187,9 @@ function shortInformation(message) {
       <fieldset :disabled="saving || busy || active || !!job.pending_revision">
         <label for="revision-prompt">Additional information or corrections</label>
         <textarea id="revision-prompt" v-model="form.prompt" required maxlength="10000" rows="3" placeholder="Add confirmed details, change requirements, or explain what should be improved…"></textarea>
-        <div class="jd-model-grid">
-          <div>
-            <label for="revision-provider">Provider</label>
-            <select id="revision-provider" v-model="form.provider" required>
-              <option disabled value="">Choose provider</option>
-              <option v-for="provider in providers" :key="provider.id" :value="provider.id" :disabled="!provider.configured">{{ provider.label || provider.id }}</option>
-            </select>
-          </div>
-          <div>
-            <div class="model-heading">
-              <label for="revision-model">Model</label>
-              <button type="button" class="text-button" :disabled="modelsLoading || !form.provider" @click="loadModels(true)">Refresh</button>
-            </div>
-            <select id="revision-model" v-model="form.model" required :disabled="modelsLoading || !models.length">
-              <option disabled value="">{{ modelsLoading ? 'Loading models…' : 'Choose model' }}</option>
-              <option v-for="model in models" :key="model.id" :value="model.id">{{ model.label }}</option>
-            </select>
-          </div>
-        </div>
         <p class="muted field-help">Uses the current saved JD and your new instructions. Cloud providers receive this information and retrieved company excerpts. Failed updates keep the saved JD.</p>
         <div class="actions">
-          <button :disabled="!form.prompt.trim() || !form.model || modelsLoading">{{ active || saving ? 'Updating JD…' : 'Regenerate JD' }}</button>
+          <button :disabled="!form.prompt.trim() || !aiReady">{{ active || saving ? 'Updating JD…' : 'Regenerate JD' }}</button>
           <span class="muted field-help">Your instructions remain here for further corrections.</span>
         </div>
       </fieldset>

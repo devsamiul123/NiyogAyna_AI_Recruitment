@@ -21,7 +21,11 @@ def test_wire_schema_omits_array_bounds_but_retains_server_limits(kind):
     schema = json.dumps(output_schema(kind))
     assert '"maxItems"' not in schema and '"minItems"' not in schema
     assert '"maxItems"' in json.dumps(OUTPUTS[kind].model_json_schema())
-    assert '"properties"' in schema and '"required"' in schema
+    assert '"properties"' in schema
+    if kind != "qa":
+        assert '"required"' in schema
+    else:
+        assert "required" not in OUTPUTS[kind].model_json_schema()
 
 
 class AnalysisProvider:
@@ -72,7 +76,7 @@ def review(client, path):
 
 
 def queue(client, path, kind="qa"):
-    response = client.post(path + "/" + kind, json={"provider": "ollama", "model": "text-model", "max_attempts": 1})
+    response = client.post(path + "/" + kind, json={"provider": "ollama", "model": "text-model"})
     assert response.status_code == 202, response.text
     return UUID(response.json()["id"])
 
@@ -365,7 +369,7 @@ def test_analysis_sources_are_private_to_the_job_owner(client, db, analysis_prov
 
 def test_graph_passes_provider_cooldown_to_retry():
     from app.integrations.ai import ProviderError
-    from app.workflows.interview_analysis import build_analysis_graph
+    from app.modules.post_interview.workflow import build_analysis_graph
     class Context:
         attempts = 0
         saved = None

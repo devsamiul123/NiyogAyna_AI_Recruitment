@@ -20,6 +20,7 @@ class JobPosting(Record, Base):
     destination: Mapped[str] = mapped_column(String(500))
     service_url: Mapped[str] = mapped_column(String(500))
     application_url: Mapped[str] = mapped_column(String(500))
+    google_form_url: Mapped[str | None] = mapped_column(String(500))
     input_title: Mapped[str | None] = mapped_column(String(200))
     input_body: Mapped[str | None] = mapped_column(Text)
     error_message: Mapped[str | None] = mapped_column(String(300))

@@ -170,7 +170,7 @@ def verify():
             generated = result.json()
             assert generated["distribution"] == {"matching": 1, "close": 1, "unrelated": 1}
             assert client.get(prefix + f"/synthetic/{generated['set_id']}/download").status_code == 200
-            assert client.post(prefix + "/extract", json={"max_attempts": 1}).status_code == 202
+            assert client.post(prefix + "/extract", json={}).status_code == 202
             assert subprocess.run([sys.executable, __file__, "worker"], timeout=90).returncode == 0
             for file in generated["files"]:
                 detail = client.get(prefix + "/files/" + file["id"]).json()

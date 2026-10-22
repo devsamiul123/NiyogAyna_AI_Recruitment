@@ -8,6 +8,8 @@ import { accessRedirect, candidateReturn, loginDestination } from '../src/featur
 import { clearSession } from '../src/composables/useAuth.js'
 
 globalThis.document = { activeElement: null }
+globalThis.Document = class {}
+globalThis.ShadowRoot = class {}
 const id = '11111111-1111-4111-8111-111111111111'
 async function compiled(url) {
   const { descriptor } = parse(await readFile(url, 'utf8'), { filename: url.pathname })
@@ -25,9 +27,11 @@ const ApplyPage = await component('applications/ApplyPage')
 const CandidateJobs = await component('applications/CandidateJobsPage')
 const Applications = await component('applications/ApplicationsPage')
 const Publishing = await component('publishing/PublishingPage')
+const DriveImport = await component('cvs/DriveImport')
 const Registration = await component('auth/RegistrationPage')
 function element(type, text = '') {
   const node = { type, tagName: type.toUpperCase(), text, props: {}, children: [], parent: null, value: '', listeners: {},
+    getRootNode() { return globalThis.document },
     addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback) }, removeEventListener() {} }
   Object.defineProperty(node, 'options', { get() { return descendants(this).filter(child => child.type === 'option') } })
   Object.defineProperty(node, 'selectedIndex', { set(index) { this.options.forEach((option, position) => { option.selected = position === index }) } })
@@ -35,7 +39,7 @@ function element(type, text = '') {
 }
 function descendants(node) { return node.children.flatMap(child => [child, ...descendants(child)]) }
 function content(node) { return node.type === '#comment' ? '' : node.text + node.children.map(content).join('') }
-async function mount(Component, path) {
+async function mount(Component, path, props = {}) {
   const placeholder = { render: () => h('div') }
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/apply', component: placeholder }, { path: '/login', component: placeholder }, { path: '/register', component: placeholder },
@@ -54,7 +58,7 @@ async function mount(Component, path) {
     parentNode: node => node.parent, nextSibling: node => node.parent?.children[node.parent.children.indexOf(node) + 1] || null,
   })
   const root = element('root')
-  const app = renderer.createApp({ render: () => h(Component) })
+  const app = renderer.createApp({ render: () => h(Component, props) })
   app.use(router)
   app.mount(root)
   try { await flush() } catch (error) { app.unmount(); throw error }
@@ -156,6 +160,121 @@ test('publishing preview uses selected platform and explicit publish with curren
     await dispatch(ui.find(node => node.type === 'button' && content(node) === 'Publish to Bluesky'), 'click')
     const publish = calls.find(call => call.options.method === 'POST')
     assert.deepEqual(JSON.parse(publish.options.body), { platform: 'bluesky', base_version: 2 })
+  } finally { ui.stop() }
+})
+
+test('Drive panel queues only explicit imports into the selected job and displays saved results', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push({ path, options })
+    return response(options.method === 'POST' ? { configured: true, folder_id: 'folder', status: 'queued' } : {
+      configured: true, folder_id: 'folder', status: 'completed', result: { stored: 2, duplicates: 1, known: 3, rejected: 0, files: [] }
+    })
+  })
+  const ui = await mount(DriveImport, '/jobs', { jobId: id })
+  try {
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].path, '/api/v1/cvs/jobs/' + id + '/drive')
+    assert.ok(content(ui.root).includes('2 imported'))
+    await dispatch(ui.find(node => node.props.id === 'drive-folder-' + id), 'input', 'https://drive.google.com/drive/folders/new_folder')
+    await dispatch(ui.find(node => node.type === 'form'), 'submit')
+    assert.equal(calls.length, 2)
+    assert.equal(calls[1].options.method, 'POST')
+    assert.deepEqual(JSON.parse(calls[1].options.body), { folder: 'https://drive.google.com/drive/folders/new_folder' })
+    assert.ok(ui.find(node => node.type === 'button').props.disabled)
+    assert.ok(content(ui.root).includes('Import in progress'))
+  } finally { ui.stop() }
+})
+
+test('publishing detects the browser address and saves form and origin only on explicit save', async t => {
+  const calls = []
+  const previousWindow = globalThis.window
+  globalThis.window = { location: { origin: 'http://192.168.5.20:8080' } }
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push({ path, options })
+    if (path.includes('posting-preview')) return response({ text: 'Full JD', configured: true, application_url: 'https://internal.test/apply' })
+    if (path.includes('/postings') || path.includes('/applications?')) return response([])
+    return response({ id, title: 'Developer', approved_version: 2, current_version: 2, intake_status: 'open' })
+  })
+  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
+  try {
+    await dispatch(ui.find(node => node.props.id === 'google-form-url'), 'input', 'https://forms.gle/example')
+    await dispatch(ui.find(node => node.type === 'button' && content(node) === 'Detect current address'), 'click')
+    assert.equal(ui.find(node => node.props.id === 'application-origin').value, 'http://192.168.5.20:8080')
+    assert.equal(calls.some(call => call.options.method === 'PUT'), false)
+    await dispatch(ui.find(node => node.type === 'form'), 'submit')
+    const saved = calls.find(call => call.options.method === 'PUT')
+    assert.equal(saved.path, '/api/v1/jobs/' + id + '/application-links')
+    assert.deepEqual(JSON.parse(saved.options.body), { base_version: 2, google_form_url: 'https://forms.gle/example', application_base_url: 'http://192.168.5.20:8080' })
+  } finally { ui.stop(); globalThis.window = previousWindow }
+})
+
+test('post body reflects draft links immediately and requires saving before publication', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push({ path, options })
+    if (path.includes('posting-preview')) return response({ text: 'Saved body', configured: true, application_url: 'https://internal.test/apply', default_origin: 'https://internal.test' })
+    if (path.includes('/postings') || path.includes('/applications?')) return response([])
+    return response({ id, title: 'Developer', description: 'Full job description', approved_version: 2, current_version: 2, intake_status: 'open' })
+  })
+  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
+  try {
+    await dispatch(ui.find(node => node.props.id === 'google-form-url'), 'input', 'https://forms.gle/newForm')
+    await dispatch(ui.find(node => node.props.id === 'application-origin'), 'input', 'http://192.168.4.10:8080')
+    const body = ui.find(node => node.props.id === 'posting-text').value
+    assert.ok(body.includes('Full job description'))
+    assert.ok(body.includes('http://192.168.4.10:8080/apply?job=' + id))
+    assert.ok(body.includes('Google Form: https://forms.gle/newForm'))
+    assert.equal(calls.some(call => call.options.method === 'PUT'), false)
+    assert.ok(ui.find(node => node.type === 'button' && content(node) === 'Publish to Blogger').props.disabled)
+    await dispatch(ui.find(node => node.props.id === 'google-form-url'), 'input', '')
+    assert.equal(ui.find(node => node.props.id === 'posting-text').value.includes('newForm'), false)
+  } finally { ui.stop() }
+})
+
+test('form edit link detects upload questions and saves the selected question without displaying its path', async t => {
+  const calls = []
+  const edit = 'https://docs.google.com/forms/d/editable/edit'
+  const responder = 'https://docs.google.com/forms/d/e/public/viewform'
+  let linked = false
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push({ path, options })
+    if (path.includes('google-form/discover')) return response({ responder_url: responder, questions: [
+      { question_id: 'cv', title: 'Upload CV', available: true, folder_id: 'private-cv-folder' },
+      { question_id: 'cover', title: 'Cover letter', available: true, folder_id: 'private-cover-folder' }
+    ] })
+    if (path.includes('application-links')) { linked = true; return response({ google_form_url: responder }) }
+    if (path.includes('posting-preview')) return response({ text: 'Full JD', configured: true, application_url: 'https://internal.test/apply', google_form_url: linked ? responder : null, form_connected: linked })
+    if (path.includes('/postings') || path.includes('/applications?')) return response([])
+    return response({ id, title: 'Developer', description: 'Full JD', current_version: 2, approved_version: 2, intake_status: 'open' })
+  })
+  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
+  try {
+    await dispatch(ui.find(node => node.props.id === 'google-form-url'), 'input', edit)
+    await new Promise(resolve => setTimeout(resolve, 550))
+    await flush()
+    await dispatch(ui.find(node => node.props.id === 'cv-upload-question'), 'change', 'cv')
+    assert.ok(ui.find(node => node.props.id === 'posting-text').value.includes(responder))
+    assert.equal(content(ui.root).includes('private-cv-folder'), false)
+    await dispatch(ui.find(node => node.type === 'form'), 'submit')
+    const saved = calls.find(call => call.options.method === 'PUT')
+    assert.equal(JSON.parse(saved.options.body).cv_upload_question_id, 'cv')
+    assert.equal(ui.find(node => node.props.id === 'google-form-url').value, responder)
+  } finally { ui.stop() }
+})
+
+test('connected Drive collection hides its path and imports through the saved server connection', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push({ path, options })
+    return response({ configured: true, folder_id: 'private-folder', form: { title: 'Applications' }, status: options.method === 'POST' ? 'queued' : 'idle' })
+  })
+  const ui = await mount(DriveImport, '/jobs', { jobId: id })
+  try {
+    assert.equal(ui.find(node => node.props.id === 'drive-folder-' + id), undefined)
+    assert.equal(content(ui.root).includes('private-folder'), false)
+    await dispatch(ui.find(node => node.type === 'form'), 'submit')
+    assert.deepEqual(JSON.parse(calls[1].options.body), {})
   } finally { ui.stop() }
 })
 

@@ -62,6 +62,8 @@ def test_both_speakers_are_server_attributed_saved_and_reopened(client, db):
     assert asyncio.run(processor.run_one())
     assert asyncio.run(processor.run_one())
     assert not asyncio.run(processor.run_one())
+    assert client.get(path + "/transcript").status_code == 403
+    login(client)
     transcript = client.get(path + "/transcript").json()
     assert transcript["total"] == 2 and {row["speaker"] for row in transcript["turns"]} == {"interviewer", "candidate"}
     assert all(row["start_ms"] == 0 and row["end_ms"] == 900 for row in transcript["turns"])
@@ -110,9 +112,13 @@ def test_transcription_failure_retry_recovery_silence_and_deletion(client, db):
     chunk_id = send(client, path).json()["id"]
     processor = worker(db, Recognizer(True))
     assert asyncio.run(processor.run_one())
-    error = client.get(path + "/transcript").json()["errors"][0]
-    assert error["can_retry"] and "PRIVATE" not in error["error"]
-    assert client.post(path + "/audio/" + chunk_id + "/retry").status_code == 202
+    response = client.get(path + "/transcript").json()
+    assert response["errors"] == [] and response["discarded"] == 1
+    assert client.post(path + "/audio/" + chunk_id + "/retry").status_code == 409
+    db.expire_all()
+    row = db.get(InterviewAudioChunk, UUID(chunk_id))
+    assert row.status == "discarded" and row.audio is None and "PRIVATE" not in row.error_message
+    chunk_id = send(client, path).json()["id"]
     row = db.get(InterviewAudioChunk, UUID(chunk_id))
     row.status = "running"
     db.commit()
@@ -143,7 +149,7 @@ def test_failed_audio_can_be_discarded_by_its_owner(client, db):
     login(client, "candidate")
     assert client.delete(path + "/audio/" + chunk_id).status_code == 404
     login(client)
-    assert client.delete(path + "/audio/" + chunk_id).status_code == 204
+    assert client.delete(path + "/audio/" + chunk_id).status_code == 409
     assert client.get(path + "/transcript").json()["errors"] == []
 
 

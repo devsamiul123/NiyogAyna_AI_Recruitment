@@ -95,7 +95,7 @@ Replace the example email/name with your own. The command asks for a password tw
 
 ### 6. Enable AI and semantic matching
 
-**Text AI:** configure at least one provider in `.env`, then choose its text model in the application. Supported settings are:
+**Text AI:** configure a provider in `.env`, then expand **AI Provider** in the interviewer sidebar navigation to choose a provider and model. The compact controls are collapsed by default to leave more room for navigation. It defaults to Gemini and `gemini-3.5-flash-lite`, remembers each interviewer's choice on this browser, and applies to new job generation/revisions, CV analysis/scoring, interview analysis and synthetic interviews. An unconfigured provider or unavailable model must be resolved in the selector before starting AI work; existing queued requests keep their saved model. Supported settings are:
 
 | Provider | Required configuration |
 | --- | --- |
@@ -142,7 +142,7 @@ docker compose up -d --no-deps --force-recreate backend worker
 
 ### 7. Prepare speech recognition
 
-Local transcription uses CPU **faster-whisper small**, with automatic language detection for English and Bangla in their original scripts. Prepare the model before the first call:
+Local transcription uses CPU **faster-whisper small**. The current recognizer explicitly passes English (`language="en"`) for local and Groq transcription; language handling is in `backend/app/modules/interviews/speech.py`. Prepare the model before the first call:
 
 ```bash
 docker compose exec worker python -m app.modules.interviews.speech
@@ -164,16 +164,19 @@ Recreate `backend worker` using the command above. The server sends consented au
 | Workspace | What to do |
 | --- | --- |
 | **Jobs** | Create/refine a JD, review versions, save score weights and approve the current version. Edit, weights and publishing actions are inside job details and return there. |
-| **Applied Jobs** | Choose a job, collect candidate uploads or import CVs, then explicitly run **Extract text**, optional **Analyze with AI**, and **Semantic** using that job's approved JD. |
-| **Scoring & ranking** | Score only current matching/close CVs individually or in batches. Review compact rankings, evidence, profile summaries, contact details and CSV export. Unmatched CVs are excluded. |
+| **Applied Jobs** | Opens the first job directly. Collect CVs, then use **Start processing** to run extraction, AI summaries, semantic matching and scoring in stage order. Review rankings and unified CV results. |
 | **Candidates** | Browse compact account-linked rows and application, eligibility and interview counts. Choose a job to show its current CV score. Candidates enter through applications or dummy generation. |
 | **Interviews** | Select a job, choose candidates, preview appointments and schedule one or up to 50 sessions. Email and delivery history are in this workspace. Further rounds for the same job/candidate use different appointment times. |
-| **Interview analysis** | Select job then candidate/completed interview, choose a text model and explicitly run evidence-linked analysis. |
-| **Admin** | Manage accounts/links, upload company documents and view/download existing LangGraph diagrams. |
+| **Analysis & reports** | Opens the first job directly. One action runs Q&A, CV claims, interview scoring, quality and assessment/report generation. Review one combined summary per round and compare saved candidates. |
+| **Admin** | Manage accounts, shared processing limits and the office calendar; upload company documents and view workflow diagrams. |
 
 CV uploads accept PDF/DOCX up to **10 MB each**, or **50 files / 100 MB** per bulk upload. Extraction includes native text and Tesseract English/Bengali OCR for image-based CVs. Company documents also accept PDF/DOCX up to 10 MB, but their extraction does not include OCR; retrieval uses local keyword matching with source references.
 
+**Admin > Processing limits** controls seconds per attempt (5-600) and total attempts (1-5) for CV extraction/AI analysis/scoring, interview analysis, synthetic transcripts and job/text generation. Interviewers do not configure these fields. New requests snapshot the saved limits; queued/running work keeps its existing limits. Before the first admin save, AI_TIMEOUT_SECONDS and AI_MAX_ATTEMPTS provide the defaults (120 seconds and 3 attempts).
+
 Uploading does not automatically start CV text/AI/semantic processing. Later uploads wait for a new explicit request. Queues persist across navigation/logout; failed items can retry singly or in batches, and unfinished items/batches can be cancelled. Saved results remain available. Semantic matching requires extracted text and an approved JD; scoring also requires saved job weights. See [screening setup](docs/development.md#semantic-search-and-scoring) for details.
+
+**Applied Jobs** combines collection and ranking in one workspace. **Start processing** snapshots the current CVs and selected model; later uploads wait for the next run. Each stage finishes across the entire snapshot before successful CVs proceed. AI failures do not enter matching, and only matching/close CVs enter scoring. Current saved steps are reused; failures can resume in another run. The compact horizontal stepper shows processed/pass-forward counts and cancellation; history remains collapsed. Original per-file actions remain available when no workflow is active. Switch between **CV collection** and **Ranked candidates**, or open one CV overview for text, summaries, match evidence, scores and contacts.
 
 ### Schedule and send invitations
 
@@ -197,20 +200,62 @@ The default link is `http://localhost:8080/candidate/interviews`. For another de
 
 Optional Blogger/Bluesky publishing needs platform credentials and a reachable `APPLICATION_BASE_URL`; see [platform configuration](docs/development.md#platform-configuration).
 
+### Google Drive CV import
+
+Add these entries to `.env`:
+
+```env
+GOOGLE_DRIVE_CLIENT_ID=your_oauth_client_id
+GOOGLE_DRIVE_CLIENT_SECRET=your_oauth_client_secret
+GOOGLE_DRIVE_REFRESH_TOKEN=your_oauth_refresh_token
+```
+
+Private Drive folders require OAuth authorization; a plain Google API key is insufficient. This integration uses the Google account authorized by the refresh token. That account must have permission to list the folder and download its files. Credentials stay on the server; the browser receives only configuration status.
+
+1. Create/select a project in [Google Cloud Console](https://console.cloud.google.com/) and enable **Google Drive API** under **APIs & Services → Library**.
+2. Configure **Google Auth Platform**: supply the app name/contact in **Branding**, choose the appropriate **Audience**, and add your Google account as a test user when using External/Testing. In **Data Access**, add `https://www.googleapis.com/auth/drive.readonly`. This scope permits reading files accessible to the authorized account; the importer queries only the selected folder. See [Google’s credential setup](https://developers.google.com/workspace/guides/create-credentials).
+3. Under **Clients**, create an OAuth client of type **Web application**. Add `https://developers.google.com/oauthplayground` as an authorized redirect URI. Copy the client ID and client secret into the first two `.env` entries.
+4. Open [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/). In its gear/settings panel, enable **Use your own OAuth credentials** and enter that same client ID and secret. Keep **Access type: Offline**. Using your own client avoids the Playground’s default 24-hour refresh-token revocation.
+5. In Step 1, enter `https://www.googleapis.com/auth/drive.readonly`, click **Authorize APIs**, and sign in with the account that can access the CV folder. In Step 2, click **Exchange authorization code for tokens**. Copy **Refresh token** into `GOOGLE_DRIVE_REFRESH_TOKEN`; the application obtains short-lived access tokens automatically. Keep the tokens private.
+6. External apps in **Testing** normally receive refresh tokens that expire after seven days for this scope. Renew the token for testing, or configure an appropriate Internal/Production app and complete any Google verification requirements for your intended use. Tokens may also be revoked; see [Google’s refresh-token expiration rules](https://developers.google.com/identity/protocols/oauth2#expiration).
+7. Rebuild and recreate the application services to load the code, database migration and credentials:
+
+   ```bash
+   docker compose up -d --build --wait backend worker frontend
+   ```
+
+8. Open **Applied Jobs → select a job**. Beside **Collect CVs**, paste a Drive folder link or ID into **Import from Google Drive**, then click **Check and import new CVs**. The folder is saved for that job. Imports continue in the background after navigation/logout. Results show imported, duplicate and rejected files; use **Extract text**, AI analysis and semantic matching as usual.
+
+For Google Forms, add a **File upload** question accepting PDF/DOCX and enable **Google Forms API** in the same Cloud project. In **Job details → Publishing**, paste the form’s **edit link** (`https://docs.google.com/forms/d/<form-id>/edit`) into the Google Form field. Upload questions are detected automatically; choose the CV question if there is more than one, then **Save application links**. The server verifies folder access, stores the CV folder privately and saves the candidate-facing responder link for the post. **Applied Jobs → Import from Google Drive** then uses that connection without showing or requiring the folder path. The existing OAuth credentials and `drive.readonly` scope can read form structure as documented by [Google’s forms.get API](https://developers.google.com/workspace/forms/api/reference/rest/v1/forms/get); no additional secret or Forms API key is needed.
+
+Short `forms.gle` links and published `/d/e/.../viewform` links can still be included in posts, but automatic folder detection requires the edit link and access to the form from the authorized Google account. Forms without upload questions, inaccessible/uninitialized upload folders and forms not accepting responses show errors. You can still configure a Drive folder manually for jobs without a connected form. The importer reads files directly inside the selected folder, without recursing into subfolders or reading form answers. Imported files do not create candidate accounts or grant interview access.
+
+Each check attempts up to 50 new files / 100 MB, with 10 MB per file and the existing 1,000-CV job limit. Check again when more files remain. Drive file IDs are remembered per job; matching content already in the collection is linked without adding another CV. Files rejected by local validation are also remembered so they cannot block later imports; upload a corrected copy as a new Drive file to retry. Download/access failures can retry on the next check. Existing checked file IDs are not refreshed when their Drive contents change. There is no scheduled polling; each check is started explicitly. Nothing is written to or deleted from Drive.
+
+### Google Form and application addresses in job posts
+
+In **Job details → Publishing → Application links**, enter an optional Google Form responder link or use an edit link for automatic CV-folder detection as described above. The message preview updates immediately as the form link or application address changes. **Save application links** persists the links and any detected CV collection before publishing. Copy uses the current preview; publishing requires saved links. Bluesky still enforces its 300-character limit; use a short form link when necessary. Existing queued/published posts retain their saved links. Changing/removing a connected form link clears its saved upload connection, and active imports must finish before their source can change.
+
+Use **Detect current address** to fill the application address from your browser, or enter a reachable origin manually, such as `http://192.168.1.20:8080`. Open the app through the host’s LAN address before detecting if candidates use other devices: detection from `localhost` produces a same-PC address. Save after detecting/editing and repeat when moving PCs or changing networks. A blank address uses `APPLICATION_BASE_URL` from `.env`. This override applies to this job’s publishing links; default interview invitation links still use `APPLICATION_BASE_URL` and the existing LAN helper below. Public application origins require HTTPS; private LAN IPv4 can use HTTP.
+
+### Configure office scheduling
+
+Admins can open **Office calendar**, enable rules and set common office hours and lunch once. Choose weekly holidays, then add different hours/lunch for specific weekdays or dates and dated holidays. Common lunch applies to an exception only when it fits; choose custom lunch or no lunch when needed. Scheduling previews move complete interview slots around unavailable periods and stop at the maintained range end. Extend that range as holidays become known. Disabled rules allow any future time; existing appointments stay unchanged.
+
 ### Conduct an interview on one PC or a LAN
 
 1. Use an explicitly account-linked candidate/application. Imported contact email alone does not grant room access.
 2. Open the assigned room as interviewer and candidate in separate browser sessions. Both choose **Join call** and allow microphone/camera access; audio-only joining is supported.
 3. The interviewer starts the connected session. After both participants consent to transcription, the host browser captures interviewer and candidate audio tracks separately and uploads short labelled chunks.
-4. The worker saves transcripts; both participants see newest captions first. Speaker labels identify the audio channel, not different people sharing one microphone. Pause-based capture has a three-second maximum chunk length; upload, queues and recognition still add latency.
-5. End the session and wait for **Saving final captions** to finish. Retry/discard failed audio before analysis. Saved transcript turns allow speaker corrections.
+4. The worker saves transcripts; only the interviewer sees newest captions first; candidate transcript access is blocked. Speaker labels identify the audio channel, not different people sharing one microphone. Pause-based capture has a three-second maximum chunk length; upload, queues and recognition still add latency.
+5. End the session and wait for **Saving final captions** to finish. Recognition failures automatically discard audio and leave visible transcript gaps. Saved transcript turns allow speaker corrections.
 
 On the host PC, use `http://localhost:8080`. For another device:
 
 - Connect both devices to a reachable private LAN without client isolation. Find the host IPv4 address using `ipconfig` on Windows.
 - Open `http://HOST_IP:8080` on the other device. Its `localhost` refers to itself. Allow inbound TCP 8080 on the host's private-network firewall if needed.
 - In Chrome on the other device, open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add the exact origin such as `http://192.168.1.20:8080`, enable it and relaunch. Verify `window.isSecureContext` is `true` in that page's developer console and grant camera/microphone permission. Keep `SESSION_COOKIE_SECURE=false` for this HTTP test setup.
-- Set `APPLICATION_BASE_URL` and invitation links to the same reachable origin. If using a different `FRONTEND_PORT`, update all URLs and the browser exception accordingly.
+- On the Windows host, run `powershell -ExecutionPolicy Bypass -File infra/set-lan-url.ps1` to set `APPLICATION_BASE_URL` to its active Wi-Fi IPv4 and frontend port. If multiple wireless adapters are active, pass `-AdapterName "WiFi"` with your adapter's actual name. Then run `docker compose up -d --no-deps --force-recreate backend worker`. Repeat when the host IP changes. New Blogger/Bluesky application links and default interview email links use this origin; previously published posts or sent emails stay unchanged. If using a different `FRONTEND_PORT`, update the browser exception too.
 
 Signaling uses same-origin WebSockets through port 8080; the API port remains host-only. `WEBRTC_ICE_SERVERS=[]` may work on one LAN. Different routers/networks may need configured STUN/TURN servers even when the page and signaling are reachable. One API process and one worker process are supported.
 
@@ -227,13 +272,27 @@ Optional face enrollment needs candidate consent. Local browser models send only
 - **Interview scoring:** six nullable evidence-backed dimensions; the equal-weight overall score appears only when all dimensions are assessable.
 - **Interview quality:** question value, coverage, approximate word share/time estimates and grounded next-interview improvements.
 
-Set the model, time limit and attempts, then start an analysis explicitly. It continues in the worker while you sign out. Citations open saved source turns; source changes mark affected results outdated. Strict citation/speaker validation rejects ungrounded output, and cancelled output cannot overwrite a newer run. These results require human review and do not make hiring decisions. Live AI judgment quality and browser visual interaction remain unverified.
+The first job is selected automatically; use the job dropdown to switch. Choose a text model in the sidebar and use **Analyze ready interviews** for the next 100 eligible completed rounds, or tick specific rounds. One durable run performs Q&A, CV claims, scoring, quality and assessment/report generation in sequence. Current saved steps are reused. Statistics, five step counters and collapsed history update automatically; search and status filters organize the list. Failed or blocked analyses do not stop other steps, and reports are saved only when their current CV and Q&A prerequisites exist. Fix missing evidence and resume unfinished steps; current fully processed rounds are excluded.
+
+**View summary** presents all four outcomes together, with compact scores and counts plus expandable findings/evidence. Q&A accepts missing fields and reports uncertain or no-interview conversations without inventing scores. Runs continue while you leave or sign out. Citations open saved source turns; source changes mark affected results outdated. Strict citation/speaker validation rejects ungrounded output, and cancelled output cannot overwrite a newer run. These results require human review and do not make hiring decisions. Live AI judgment quality and browser visual interaction remain unverified.
+
+Failure messages stay collapsed under **Details** or **View issues**. **View** opens findings in a right-side drawer (70% desktop width, full width on small screens); close it with Close, Escape or the backdrop. In **Your sessions**, choose a job and tick sessions or select all in the current status/search view, then **Delete selected**. Confirmation permanently removes their transcripts, analysis, assessments and linked invitations while retaining candidates, CVs and the job.
 
 ### Generate test data
 
-Inside a job's **Applied Jobs** collection, choose **Generate dummy applications**. Generate fictional PDF/DOCX files and optional candidate accounts/applications; credentials appear once, and only password hashes are stored. The form resets its count after submission. After matching and scoring eligible account-linked dummy CVs, open **Scoring & ranking -> Test tools** to generate labelled template interview transcripts. These are marked dummy interviews, do not send mail or capture audio/call an LLM, and repeated requests reuse them.
+Inside a job's **Applied Jobs** collection, choose **Generate dummy applications**. Generate fictional PDF/DOCX files and optional candidate accounts/applications; credentials appear once, and only password hashes are stored. The form resets its count after submission.
+
+In **Interviews**, choose a job and expand **Generate synthetic interview transcripts**. Schedule sessions first, then select up to 50 empty scheduled sessions linked to current scored matching/close CVs. Choose the text provider/model in the sidebar and set questions, language and follow-ups in the generator. Time and retry limits come from Admin > Processing limits. The LLM creates fictional interviewer questions and candidate answers from the saved JD/CV, varying coverage, answer quality and CV consistency across up to 27 scenarios. Each successful result fills the selected existing session and marks it completed **Dummy**, retaining its session link and scheduled time. Sessions with participant activity or existing transcripts are excluded; changes during generation block saving. Pending invitation delivery is cancelled when a session is filled. The durable queue supports progress, cancellation and analysis links and continues after logout. Synthetic sessions contain no recorded audio and do not count as real appointment/participation. Use fictional CVs; generated claims are not evidence of actual candidate performance.
 
 ## Start, stop and update
+
+In **Analysis & reports**, the fifth step saves a per-round assessment and printable report. Assessments require current CV semantic matching/scoring and Q&A analysis; current optional claim checks, interview scores and quality are included. Compare all saved candidates or selected candidates below the shared workflow. Component scores stay separate, missing evidence remains explicit and changed sources mark reports outdated. Open the candidate summary for report preview, HTML download and browser Print/Save as PDF.
+
+**Compare all candidates** uses the latest saved round for each candidate in the job. Alternatively, expand **Choose rounds** to select any number of different candidates and pick another saved round. Every selected assessment must be current. The comparison shows one candidate per row with full evidence available through Inspect assessment. Dummy and real rounds can be combined and remain clearly marked; no automatic winner is selected.
+
+**View** and **Inspect assessment** open assessment/report details in the same right-side drawer as interview analysis. Saved findings and printable report/download controls appear inside it; Close, Escape or the backdrop returns to the list.
+
+For compatible AI clients, an optional **read-only local MCP server** exposes saved evidence, rankings and comparisons through the existing interviewer-authorized APIs. It uses a separately authenticated, expiring session in a private Docker volume; tools cannot send mail, change records or run SQL. See [MCP setup and client configuration](docs/development.md#read-only-recruitment-mcp). Do not store session tokens in client JSON or Git.
 
 | Action | Command from the project directory |
 | --- | --- |
@@ -260,7 +319,7 @@ Persistent volumes hold PostgreSQL records/vectors, original company/CV files, l
 | Jobs remain queued | Check the worker is running and inspect its logs. Navigation/logout does not stop processing. |
 | No text models / Ollama unreachable | Configure a provider key or install a local text model; run the container-to-Ollama check in step 6, then recreate the API/worker after config changes. |
 | Semantic matching fails | Confirm Ollama is reachable, `nomic-embed-text` is installed, CV text is extracted and the current JD is approved. |
-| Analysis times out or rejects evidence | Review saved speaker labels and provider/model settings; choose a compatible/faster text model or adjust the time limit/attempts. Long CPU inference and provider quotas can still delay completion. |
+| Analysis times out or rejects evidence | Review saved speaker labels and provider/model settings; choose a compatible/faster text model or ask an admin to adjust Processing limits. Long CPU inference and provider quotas can still delay completion. |
 | Another device cannot join | Check reachable host IP/port, same LAN, firewall, browser secure-context exception and candidate account link. Media-only failures may need STUN/TURN. |
 | Captions are delayed | Prepare the local model or configure Groq, check worker backlog and CPU/network load; both participants must consent. |
 | Invitation is not delivered | Verify SMTP credentials/security/sender permissions and delivery history; SMTP acceptance does not guarantee inbox arrival. |
@@ -272,7 +331,8 @@ Docker is the recommended installation path. For local development, use Python 3
 | Folder | Purpose |
 | --- | --- |
 | `backend/app/modules/` | Authentication, jobs, CVs, screening, interviews, invitations and post-interview APIs/data/services. |
-| `backend/app/workflows/` | LangGraph workflows and the background worker entry point. |
+| `backend/app/worker.py` | Starts the background processing loops. |
+| `backend/app/modules/*/workflow.py` | LangGraph steps belonging to that feature. |
 | `backend/migrations/` | Alembic database schema upgrades. |
 | `frontend/src/` | Vue pages, navigation, components and API composables. |
 | `infra/postgres/` | PostgreSQL image build with pgvector; application logic stays in backend/frontend. |
