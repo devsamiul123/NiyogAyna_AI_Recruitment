@@ -550,3 +550,12 @@ Verification: all 62 scoped backend checks, 31 focused frontend checks and the p
 | 6.2.4 | Implemented; local checks passed | Exact dependency pins and frontend lockfile match; installed-environment pip check passed. Persistent volume declarations and existing fresh-client/coordinator restart cases passed. Actual Docker restart is reserved for 6.3 verification. |
 
 6.2 verification: 53 distinct scoped backend checks passed across runs, including a final 28-case security/screening run after correcting the test's volume-name assumption. All 157 frontend tests and the tracked-file privacy check passed. No live provider, vulnerability audit or deployed PostgreSQL restart was performed.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 6.3.1 | Controlled benchmark passed; live-provider target pending | Twenty fictional native PDF/DOCX CVs completed the real parsing/coordinator path in 32.779 seconds using SQLite and deterministic AI/embedding doubles. Pass counts 20/20/15/15; five unmatched CVs excluded. This does not establish real-provider throughput. |
+| 6.3.2 | Signaling concurrency passed; real media call pending | Thirty-one authenticated heartbeat/SDP/readiness checks completed during CV processing; maximum combined latency 0.081 seconds. Camera/audio quality and two-device call acceptance still require live verification. |
+| 6.3.3 | Local failure/role/deletion/recovery checks passed; deployed concurrency pending | Fifty-nine lifecycle/auth/signaling/privacy regression cases plus the new benchmark passed. Fresh coordinator and persisted results tested; PostgreSQL restart/concurrent deletion still pending. |
+| 6.3.4 | Verification helper prepared; execution pending | Isolated clean-start/restart helper passes PowerShell syntax. Docker CLI is unavailable; no cold-machine or container startup success is claimed. |
+
+6.3 remaining acceptance and repeat commands are in docs/verification.md. No real applicant data, live-provider requests or existing application volume was used or deleted.
