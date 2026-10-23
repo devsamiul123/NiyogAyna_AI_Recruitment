@@ -23,5 +23,5 @@ export function recipientRows(applicants, scores, reserved = [], sessions = []) 
     }
     return row(applicant, score)
   })
-  return [...rows, ...scores.filter(score => !used.has(score.id)).map(score => row(null, score))]
+  return [...rows.filter(row => row.score_id), ...scores.filter(score => !used.has(score.id)).map(score => row(null, score))]
 }

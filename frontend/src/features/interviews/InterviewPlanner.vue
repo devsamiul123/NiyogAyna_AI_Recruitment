@@ -256,7 +256,11 @@ onUnmounted(() => {
         <p v-if="error" class="notice error" role="alert">{{ error }}</p>
         <p v-if="notice" class="notice success" role="status">{{ notice }}</p>
         <p v-if="calendarError" class="notice error" role="alert">{{ calendarError }}</p>
-        <ol class="planner-steps" aria-label="Scheduling progress"><li :aria-current="step === 'candidates' ? 'step' : undefined">1 Candidates</li><li :aria-current="step === 'schedule' ? 'step' : undefined">2 Date &amp; time</li><li v-if="sendEmail" :aria-current="step === 'preview' ? 'step' : undefined">3 Email preview</li></ol>
+        <ol class="planner-steps" aria-label="Scheduling progress">
+          <li v-for="(stage, index) in [{ id: 'candidates', label: 'Candidates' }, { id: 'schedule', label: 'Date & time' }, { id: 'preview', label: 'Email preview' }]" :key="stage.id" :aria-current="step === stage.id ? 'step' : undefined" :class="{ complete: index < ['candidates', 'schedule', 'preview'].indexOf(step) }">
+            <span class="planner-step-node" aria-hidden="true">{{ index + 1 }}</span><span>{{ stage.label }}</span>
+          </li>
+        </ol>
         <div class="interview-schedule-grid">
           <div v-if="step === 'candidates'" class="recipient-selection">
             <label class="interview-recipient-search">Find candidate<input v-model="candidateQuery" type="search" placeholder="Name, email or CV" /></label>
@@ -274,7 +278,7 @@ onUnmounted(() => {
                     <div class="recipient-meta">
                       <span>{{ candidate.result && !candidate.stale ? 'Score ' + candidate.result.total_score.toFixed(1) : 'Not scored' }}</span>
                       <span aria-hidden="true">|</span><span class="recipient-email">{{ candidate.contact.email || 'Email missing' }}</span>
-                      <button v-if="!editors[candidate.cv_id]" type="button" class="text-button" :disabled="busy || !candidate.cv_id || candidate.stale" :title="!candidate.cv_id ? 'Available after CV scoring' : undefined" :aria-label="'Edit email for ' + candidate.name" @click="editEmail(candidate)">Edit email</button>
+                      <button v-if="!editors[candidate.cv_id]" type="button" class="text-button recipient-edit" :disabled="busy || !candidate.cv_id || candidate.stale" :title="!candidate.cv_id ? 'Available after CV scoring' : undefined" :aria-label="'Edit email for ' + candidate.name" @click="editEmail(candidate)">Edit email</button>
                     </div>
                   </div>
                 </div>
@@ -380,20 +384,26 @@ onUnmounted(() => {
 .recipient-toolbar button { padding: 4px; font-size: 11px; }
 .invitation-recipients { display: grid; height: 280px; max-height: 40vh; overflow: auto; margin: 8px 0; align-content: start; scrollbar-gutter: stable; }
 .invitation-candidate { border-bottom: 1px solid #d8e2ef; padding: 9px 0; }
-.recipient-details { flex: 1; min-width: 0; }
-.recipient-details label { display: block; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
-.recipient-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 2px; font-size: 11px; color: #64748b; }
+.recipient-details { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.recipient-details label { display: block; margin: 0; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.recipient-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0; line-height: 1.35; font-size: 11px; color: #64748b; }
 .recipient-email { overflow-wrap: anywhere; }
-.recipient-meta button { padding: 0; font-size: 11px; }
+.recipient-meta .recipient-edit { padding: 2px 6px; min-height: 0; font-size: 11px; line-height: 1.35; background: transparent; }
+.recipient-meta .recipient-edit:hover:not(:disabled), .recipient-meta .recipient-edit:focus-visible { background: transparent; color: #123c82; text-decoration: underline; text-underline-offset: 3px; }
 .interview-plan-form { margin: 0; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .interview-plan-form label { margin: 0; }
 .interview-plan-form input, .interview-plan-form textarea { margin-bottom: 0; }
 .interview-plan-form > button { width: fit-content; }
 .interview-history-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }.interview-history-grid > * { min-width: 0; margin: 0; }.interview-history-grid :deep(table) { font-size: 12px; }.interview-history-grid :deep(.table-scroll), .interview-history-grid :deep(.compact-table-wrap) { max-height: 65vh; overflow: auto; }.interview-delivery-panel > details { margin-bottom: 12px; font-size: 12px; }
 @media (max-width: 1000px) { .interview-schedule-grid, .interview-history-grid { grid-template-columns: 1fr; } }
-.planner-steps { display: flex; gap: 10px; padding: 0; margin: 0; list-style: none; color: #64748b; font-size: 12px; flex-wrap: wrap; }
-.planner-steps li { padding: 6px 10px; background: #f1f5f9; border-radius: 6px; }
-.planner-steps [aria-current="step"] { background: #eaf0fa; color: #2456a6; font-weight: 600; }
+.planner-steps { display: flex; padding: 6px 0; margin: 0; list-style: none; color: #64748b; font-size: 11px; }
+.planner-steps li { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.planner-steps li:not(:last-child)::after { content: ''; position: absolute; top: 14px; left: calc(50% + 18px); right: calc(-50% + 18px); height: 2px; background: #dce2eb; }
+.planner-step-node { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid #dce2eb; border-radius: 50%; background: #f8fafc; }
+.planner-steps [aria-current="step"] { color: #2456a6; font-weight: 600; }
+.planner-steps [aria-current="step"] .planner-step-node { border-color: #2456a6; box-shadow: 0 0 0 3px #eaf0fa; background: #eaf0fa; }
+.planner-steps .complete .planner-step-node { color: white; background: #2456a6; border-color: #2456a6; }
+.planner-steps li.complete::after { background: #2456a6; }
 .invitation-review { display: grid; gap: 12px; min-width: 0; }
 .invitation-review select, .invitation-review textarea { display: block; margin-top: 5px; }
 .mail-body { margin: 0; padding: 14px; white-space: pre-wrap; overflow-wrap: anywhere; background: #f8fafc; border: 1px solid #dce2eb; border-radius: 8px; font: inherit; font-size: 13px; }

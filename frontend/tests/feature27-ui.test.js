@@ -276,7 +276,7 @@ test('select all carries sixty applicants through session-only scheduling', asyn
     if (options.method === 'POST') actions.push(JSON.parse(options.body))
     return new Response(JSON.stringify({ configured: false, invitations: [], total: 0, reserved_cv_ids: [] }))
   }
-  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', manualCandidates: applicants })
+  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', manualCandidates: applicants, candidates: applicants.map(row => ({ id: 'score-' + row.id, candidate_id: row.id, cv_id: 'cv-' + row.id, result: { total_score: 80 } })) })
   try {
     await flush(); await ui.button('Select all').props.onClick(); await flush()
     await ui.button('Next').props.onClick(); await flush()

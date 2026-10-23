@@ -13,12 +13,12 @@ test('application identity keeps a single applicant row when the reviewed email 
   assert.equal(rows[0].reserved, true)
 })
 
-test('bulk-uploaded CVs use an existing session identity and retain unscored applicants', () => {
+test('bulk-uploaded CVs use an existing session identity and exclude unscored applicants', () => {
   const applicants = [{ id: 'person', full_name: 'Fictional applicant', email: 'account@example.com' },
     { id: 'unscored', full_name: 'Another applicant', email: 'another@example.com' }]
   const scores = [{ id: 'score', cv_id: 'cv', contact: { email: 'reviewed@example.com' } }]
   const rows = recipientRows(applicants, scores, [], [{ cv_id: 'cv', candidate_id: 'person' }])
-  assert.deepEqual(rows.map(row => row.id), ['person', 'unscored'])
+  assert.deepEqual(rows.map(row => row.id), ['person'])
   assert.equal(rows[0].cv_id, 'cv')
-  assert.equal(rows[1].score_id, undefined)
+  assert(!rows.some(row => row.id === 'unscored'))
 })
