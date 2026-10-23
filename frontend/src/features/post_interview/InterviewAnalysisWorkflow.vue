@@ -12,7 +12,7 @@ const labels = { qa: 'Question and answer analysis', claims: 'CV claim verificat
 const titles = { analyzed: 'Analyzed', not_analyzed: 'Not analyzed', attention: 'Needs attention', processing: 'Processing' }
 let version = 0, stopped = false, timer, searchTimer
 const steps = computed(() => Object.entries(labels).map(([id, label]) => ({ id, label, done: data.value.step_counts?.[id] || 0,
-  total: data.value.interview_total || 0, running: data.value.entries.some(row => row.steps?.[id]?.status === 'processing'),
+  total: data.value.interview_total || 0, running: active.value.some(batch => batch.stage === id),
   caption: id === 'qa' ? 'Group questions and check answers' : id === 'claims' ? 'Compare the CV with interview evidence' : id === 'scores' ? 'Assess skills and communication' : id === 'quality' ? 'Review coverage and question quality' : 'Save findings and printable report' })))
 const history = computed(() => batches.value.filter(batch => !['queued', 'running'].includes(batch.status)))
 const active = computed(() => batches.value.filter(batch => batch.kind === 'interview' && ['queued', 'running'].includes(batch.status)))
@@ -84,63 +84,78 @@ onUnmounted(() => { stopped = true; version++; clearTimeout(timer); clearTimeout
       <div><small>Needs attention</small><strong>{{ data.counts.attention || 0 }}</strong></div>
     </div>
     <WorkflowProgress :steps="steps" />
-    <section class="panel">
-      <div class="analysis-run-heading">
-        <div><h2>Completed interviews</h2><p class="muted">One run covers all five steps. Current saved results are reused; missing evidence is shown as needs attention.</p></div>
-        <button v-if="ready" :disabled="busy || !canProcess" @click="start">{{ busy ? 'Queueing…' : selected.length ? 'Analyze selected (' + selected.length + ')' : 'Analyze ready interviews (' + Math.min(ready, 100) + ')' }}</button>
-        <span v-else-if="data.interview_total && !data.counts.processing" class="pill">No new interviews ready</span>
-      </div>
-      <p v-if="ready > 100 && !selected.length" class="muted">Each run queues the next 100 eligible interviews.</p>
-      <p v-if="error" class="notice error" role="alert">{{ error }}</p>
-      <div class="analysis-run-filters">
-        <input v-model="search" type="search" placeholder="Find a candidate" aria-label="Find an interview candidate" @input="find" />
-        <select v-model="filter" aria-label="Interview analysis status" @change="changeFilter"><option value="not_analyzed">Not analyzed</option><option value="all">All interviews</option><option value="analyzed">Analyzed</option><option value="attention">Needs attention</option></select>
-        <button class="secondary" :disabled="busy" @click="selected = data.entries.filter(row => row.selectable).map(row => row.id)">Select ready on this page</button>
-        <button class="text-button" :disabled="busy" @click="refresh">Refresh</button>
-      </div>
-      <div v-if="data.entries.length" class="table-scroll">
-        <table class="data-table analysis-workflow-table">
-          <thead><tr><th>Select</th><th>Candidate / round</th><th>Progress</th><th>Status</th><th>Result</th></tr></thead>
-          <tbody><tr v-for="row in data.entries" :key="row.id">
-            <td><input v-if="row.selectable" v-model="selected" type="checkbox" :value="row.id" :disabled="busy" :aria-label="'Select interview ' + row.name" /></td>
-            <td><strong>{{ row.name }}</strong> <span v-if="row.synthetic" class="pill">Dummy</span><small>{{ new Date(row.scheduled_at).toLocaleString() }} · {{ row.id.slice(0, 8) }}</small></td>
-            <td><div class="analysis-row-steps"><span v-for="(label, key) in labels" :key="key" :class="row.steps?.[key]?.status" :title="label + ': ' + (row.steps?.[key]?.message || 'Not started')">{{ Object.keys(labels).indexOf(key) + 1 }}</span></div><small>{{ row.completed_steps || 0 }}/5 complete</small></td>
-            <td>{{ titles[row.status] }}<details v-if="row.status === 'attention'"><summary>Details</summary><p>{{ row.message }}</p><p v-for="(step, key) in row.steps" :key="key">{{ labels[key] }}: {{ step.message }}</p></details></td>
-            <td><button class="secondary" @click="emit('view', row.id)">View summary</button></td>
-          </tr></tbody>
-        </table>
-      </div>
-      <p v-else class="muted">{{ loading ? 'Loading interviews…' : 'No interviews in this view. New completed sessions appear here automatically.' }}</p>
-      <div v-if="data.total > 50" class="actions"><button class="secondary" :disabled="!offset || loading" @click="page(-1)">Previous</button><span>{{ offset + 1 }}–{{ Math.min(offset + 50, data.total) }} of {{ data.total }}</span><button class="secondary" :disabled="offset + 50 >= data.total || loading" @click="page(1)">Next</button></div>
-    </section>
-    <section v-if="active.length" class="panel">
-      <h2>Active analysis runs</h2>
-      <article v-for="batch in active" :key="batch.id" class="analysis-batch-row"><div><strong>{{ batch.counts.succeeded }}/{{ batch.total }} interviews analyzed</strong><small>{{ batch.counts.queued }} waiting · {{ batch.counts.running }} processing · {{ batch.counts.failed }} need attention</small><progress :value="batch.counts.succeeded + batch.counts.failed + (batch.counts.cancelled || 0)" :max="Math.max(1, batch.total)" aria-label="Interview analysis batch progress"></progress></div><button class="secondary" :disabled="busy" @click="cancel(batch.id)">Cancel run</button></article>
-      <p class="muted">Runs continue after you leave or sign out.</p>
-    </section>
-    <details v-if="history.length" class="panel analysis-run-history">
-      <summary>Analysis history · {{ history.length }} recent runs</summary>
-      <article v-for="batch in history" :key="batch.id" class="analysis-batch-row"><div><strong>{{ batch.kind === 'interview' ? 'Complete interview analysis' : labels[batch.kind] || batch.kind }} · {{ batch.counts.succeeded }}/{{ batch.total }} saved</strong><small>{{ batch.status }} · {{ new Date(batch.created_at).toLocaleString() }}</small><details v-if="batch.items?.some(item => item.error_message)"><summary>View issues ({{ batch.items.filter(item => item.error_message).length }})</summary><p v-for="item in batch.items.filter(item => item.error_message)" :key="item.interview_id">{{ item.error_message }}</p></details></div></article>
-    </details>
+    <div class="analysis-content-grid">
+      <section class="panel">
+        <div class="analysis-run-heading">
+          <div><h2>Completed interviews</h2><p class="muted">Each stage finishes for all selected interviews before the next begins.</p></div>
+          <button v-if="ready" :disabled="busy || !canProcess" @click="start">{{ busy ? 'Queueing…' : selected.length ? 'Analyze selected (' + selected.length + ')' : 'Analyze ready interviews (' + Math.min(ready, 100) + ')' }}</button>
+          <span v-else-if="data.interview_total && !data.counts.processing" class="pill">No new interviews ready</span>
+        </div>
+        <p v-if="ready > 100 && !selected.length" class="muted">Each run queues the next 100 eligible interviews.</p>
+        <p v-if="error" class="notice error" role="alert">{{ error }}</p>
+        <div class="analysis-run-filters">
+          <input v-model="search" type="search" placeholder="Find a candidate" aria-label="Find an interview candidate" @input="find" />
+          <select v-model="filter" aria-label="Interview analysis status" @change="changeFilter"><option value="not_analyzed">Not analyzed</option><option value="all">All interviews</option><option value="analyzed">Analyzed</option><option value="attention">Needs attention</option></select>
+          <button class="secondary" :disabled="busy" @click="selected = data.entries.filter(row => row.selectable).map(row => row.id)">Select ready on this page</button>
+          <button class="text-button" :disabled="busy" @click="refresh">Refresh</button>
+        </div>
+        <div v-if="data.entries.length" class="table-scroll">
+          <table class="data-table analysis-workflow-table">
+            <thead><tr><th>Select</th><th>Candidate / round</th><th>Progress</th><th>Status</th><th>Result</th></tr></thead>
+            <tbody><tr v-for="row in data.entries" :key="row.id">
+              <td><input v-if="row.selectable" v-model="selected" type="checkbox" :value="row.id" :disabled="busy" :aria-label="'Select interview ' + row.name" /></td>
+              <td><strong>{{ row.name }}</strong> <span v-if="row.synthetic" class="pill">Dummy</span><small>{{ new Date(row.scheduled_at).toLocaleString() }} · {{ row.id.slice(0, 8) }}</small></td>
+              <td><div class="analysis-row-steps"><span v-for="(label, key) in labels" :key="key" :class="row.steps?.[key]?.status" :title="label + ': ' + (row.steps?.[key]?.message || 'Not started')">{{ Object.keys(labels).indexOf(key) + 1 }}</span></div><small>{{ row.completed_steps || 0 }}/5 complete</small></td>
+              <td>{{ titles[row.status] }}<details v-if="row.status === 'attention'"><summary>Details</summary><p>{{ row.message }}</p><p v-for="(step, key) in row.steps" :key="key">{{ labels[key] }}: {{ step.message }}</p></details></td>
+              <td><button class="secondary" @click="emit('view', row.id)">View summary</button></td>
+            </tr></tbody>
+          </table>
+        </div>
+        <p v-else class="muted">{{ loading ? 'Loading interviews…' : 'No interviews in this view. New completed sessions appear here automatically.' }}</p>
+        <div v-if="data.total > 50" class="actions"><button class="secondary" :disabled="!offset || loading" @click="page(-1)">Previous</button><span>{{ offset + 1 }}–{{ Math.min(offset + 50, data.total) }} of {{ data.total }}</span><button class="secondary" :disabled="offset + 50 >= data.total || loading" @click="page(1)">Next</button></div>
+      </section>
+      <aside class="analysis-history-column">
+        <section v-if="active.length" class="panel">
+          <h2>Active analysis runs</h2>
+          <article v-for="batch in active" :key="batch.id" class="analysis-batch-row"><div><strong>{{ labels[batch.stage] || 'Preparing' }}</strong><small>{{ batch.counts.succeeded }}/{{ batch.total }} interviews analyzed</small><small>{{ batch.counts.queued }} waiting · {{ batch.counts.running }} processing · {{ batch.counts.failed }} need attention</small><progress :value="batch.counts.succeeded + batch.counts.failed + (batch.counts.cancelled || 0)" :max="Math.max(1, batch.total)" aria-label="Interview analysis batch progress"></progress></div><button class="secondary" :disabled="busy" @click="cancel(batch.id)">Cancel run</button></article>
+          <p class="muted">Runs continue after you leave or sign out.</p>
+        </section>
+        <section class="panel"><h2>Analysis history</h2><p v-if="!history.length" class="muted">No previous runs.</p>
+          <details v-if="history.length" class="analysis-run-history">
+            <summary>{{ history.length }} recent runs</summary>
+            <article v-for="batch in history" :key="batch.id" class="analysis-batch-row"><div><strong>{{ batch.kind === 'interview' ? 'Complete interview analysis' : labels[batch.kind] || batch.kind }} · {{ batch.counts.succeeded }}/{{ batch.total }} saved</strong><small>{{ batch.status }} · {{ new Date(batch.created_at).toLocaleString() }}</small><details v-if="batch.items?.some(item => item.error_message)"><summary>View issues ({{ batch.items.filter(item => item.error_message).length }})</summary><p v-for="item in batch.items.filter(item => item.error_message)" :key="item.interview_id">{{ item.error_message }}</p></details></div></article>
+          </details>
+        </section>
+      </aside>
+    </div>
   </template>
   <p v-else class="panel muted">Choose a job to see interview progress, new interviews and saved analysis.</p>
 </template>
 
 <style scoped>
 .analysis-workflow-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-.analysis-workflow-stats > div { padding: 13px 16px; background: #fff; border: 1px solid #dce2eb; border-radius: 10px; }
+.analysis-workflow-stats > div { padding: 10px 12px; background: #fff; border: 1px solid #dce2eb; border-radius: 10px; }
 .analysis-workflow-stats small, .analysis-workflow-table small, .analysis-batch-row small { display: block; color: #64748b; font-size: 11px; }
-.analysis-workflow-stats strong { display: block; font-size: 23px; margin-top: 4px; }
-.analysis-run-heading, .analysis-batch-row { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
-.analysis-run-heading .muted { max-width: 660px; margin-bottom: 0; font-size: 12px; }
+.analysis-workflow-stats strong { display: block; font-size: 21px; margin-top: 4px; }
+.analysis-run-heading, .analysis-batch-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.analysis-run-heading { flex-wrap: wrap; }
+.analysis-run-heading .muted { max-width: 660px; margin-bottom: 0; font-size: 11px; }
 .analysis-run-heading > button { flex-shrink: 0; }
-.analysis-run-filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 12px; }
+.analysis-run-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .analysis-run-filters input, .analysis-run-filters select { width: auto; margin: 0; }
 .analysis-row-steps { display: flex; gap: 5px; }
 .analysis-row-steps span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #edf2f8; color: #64748b; font-size: 11px; }
 .analysis-row-steps .analyzed { background: #dcfce7; color: #166534; }.analysis-row-steps .processing { background: #dbeafe; color: #2456a6; }.analysis-row-steps .attention { background: #fff7ed; color: #9a3412; }
 .analysis-batch-row { padding: 12px 0; border-bottom: 1px solid #edf2f8; }.analysis-batch-row > div { flex: 1; }.analysis-batch-row progress { width: 100%; height: 5px; }
 .analysis-run-history > summary { cursor: pointer; font-weight: 600; }
+.analysis-run-history { max-height: 60vh; overflow: auto; }
+.analysis-content-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+.analysis-content-grid > *, .analysis-history-column { min-width: 0; }
+.analysis-content-grid .panel { margin: 0; }
+.analysis-history-column { display: grid; gap: 14px; }
+.analysis-content-grid .table-scroll { max-height: 65vh; overflow: auto; }
+.analysis-workflow-table th, .analysis-workflow-table td { padding: 9px; font-size: 12px; }
+@media (max-width: 1050px) { .analysis-content-grid { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .analysis-workflow-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }.analysis-run-heading { align-items: start; flex-direction: column; } }
 @media (max-width: 550px) { .analysis-workflow-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

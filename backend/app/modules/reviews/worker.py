@@ -12,6 +12,7 @@ from app.modules.post_interview.schemas import AnalysisInput
 from app.modules.post_interview.service import ACTIVE, fingerprint, queue_analysis, snapshot
 from app.modules.reviews.models import ReviewBatch, ReviewItem
 from app.modules.reviews.interview_workflow import advance_interview
+from app.modules.reviews.service import STEP_TERMINAL, batch_stage
 
 
 class ReviewWorker:
@@ -28,13 +29,16 @@ class ReviewWorker:
                 if not batch or batch.status == "cancelled":
                     continue
                 items = db.scalars(select(ReviewItem).where(ReviewItem.batch_id == batch.id).order_by(ReviewItem.created_at, ReviewItem.id).with_for_update()).all()
+                stage = batch_stage(items) if batch.kind == "interview" else None
                 for item in items:
                     if batch.kind == "interview" and item.status in {"queued", "running"}:
+                        if (item.steps or {}).get(stage, {}).get("status") in STEP_TERMINAL:
+                            continue
                         try:
                             interview = db.scalar(select(Interview).where(Interview.id == item.interview_id).with_for_update())
                             if not job or job.owner_id != batch.owner_id or not interview:
                                 raise HTTPException(409, "Job or interview access changed")
-                            advance_interview(db, batch, item, interview)
+                            advance_interview(db, batch, item, interview, stage)
                         except HTTPException as error:
                             if error.status_code == 429:
                                 break

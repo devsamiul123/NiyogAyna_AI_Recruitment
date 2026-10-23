@@ -9,6 +9,13 @@ from app.modules.reviews.models import ReviewBatch, ReviewItem
 
 INTERVIEW_STEPS = ("qa", "claims", "scores", "quality", "assessment")
 KINDS = {*INTERVIEW_STEPS, "assessment", "interview"}
+STEP_TERMINAL = {"succeeded", "failed", "blocked", "cancelled"}
+
+
+def batch_stage(items):
+    pending = [item for item in items if item.status in {"queued", "running"}]
+    return next((kind for kind in INTERVIEW_STEPS
+        if any((item.steps or {}).get(kind, {}).get("status") not in STEP_TERMINAL for item in pending)), None)
 
 
 def review_source(db, interview, kind):
@@ -80,5 +87,6 @@ def batch_read(db, batch):
         else:
             status = "failed" if counts["failed"] else "succeeded"
     return {"id": batch.id, "kind": batch.kind, "status": status, "created_at": batch.created_at,
+            "stage": batch_stage(items) if batch.kind == "interview" and status in ACTIVE else None,
             "counts": counts, "total": len(items), "items": [{"interview_id": row.interview_id, "status": row.status,
                 "error_message": row.error_message, "steps": row.steps} for row in items]}

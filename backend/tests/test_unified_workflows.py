@@ -1,6 +1,6 @@
 import asyncio
 from uuid import UUID, uuid4
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import sessionmaker
 from app.modules.applications.models import ApplicationCV
 from app.modules.interviews.models import Interview
@@ -8,7 +8,7 @@ from app.modules.post_interview.models import InterviewAnalysis
 from app.modules.post_interview.worker import AnalysisWorker
 from app.modules.reviews.models import ReviewBatch, ReviewItem
 from app.modules.reviews.worker import ReviewWorker
-from test_assessments import assessment_sources
+from test_assessments import another_candidate, assessment_sources
 from test_auth import login
 from test_interview_analysis import analysis_provider, claims_result, completed, qa_result, quality_result, review, scores_result
 from test_screening import scoring_provider, setup_job, search, score_payload, worker as screening_worker, drain
@@ -30,7 +30,7 @@ OUTPUTS = {"qa": qa_result, "claims": cv_claims, "scores": scores_result, "quali
 
 def run_workflow(db, provider, identifier):
     factory = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
-    for _ in range(14):
+    for _ in range(40):
         ReviewWorker(factory).run_one()
         db.expire_all()
         batch = db.get(ReviewBatch, identifier)
@@ -98,6 +98,7 @@ def test_workflow_cancellation_targets_dispatched_run_and_blocks_late_output(cli
     identifier = UUID(response.json()["id"])
     factory = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
     ReviewWorker(factory).run_one()
+    ReviewWorker(factory).run_one()
     db.expire_all()
     row = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.kind == "claims"))
     assert row.status == "queued"
@@ -115,6 +116,7 @@ def test_failed_step_continues_remaining_steps_and_can_resume_without_repeating_
     assert response.status_code == 202, response.text
     identifier = UUID(response.json()["id"])
     ReviewWorker(sessionmaker(bind=db.get_bind(), expire_on_commit=False)).run_one()
+    ReviewWorker(sessionmaker(bind=db.get_bind(), expire_on_commit=False)).run_one()
     db.expire_all()
     failed = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.kind == "claims"))
     failed.status, failed.error_message = "failed", "Provider deadline exceeded"
@@ -127,6 +129,37 @@ def test_failed_step_continues_remaining_steps_and_can_resume_without_repeating_
     assert run_workflow(db, analysis_provider, UUID(response.json()["id"])).status == "succeeded"
     assert all(row.run_id == previous[row.kind] for row in db.scalars(select(InterviewAnalysis)) if row.kind != "claims")
     assert db.get(InterviewAnalysis, failed.id).run_id != previous["claims"]
+
+
+def test_each_stage_finishes_for_every_interview_before_next_stage_after_worker_restart(client, db, assessment_sources, analysis_provider):
+    other = another_candidate(db, assessment_sources)
+    ids = [assessment_sources["interview"].id, other["interview"].id]
+    db.execute(delete(InterviewAnalysis).where(InterviewAnalysis.interview_id.in_(ids)))
+    db.commit()
+    endpoint = f'/api/v1/reviews/jobs/{other["job"].id}/interview'
+    response = client.post(endpoint, json={"settings": SETTINGS, "interview_ids": [str(value) for value in ids]})
+    assert response.status_code == 202, response.text
+    identifier = UUID(response.json()["id"])
+    factory = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
+    dispatched = []
+    for kind in OUTPUTS:
+        for _ in ids:
+            ReviewWorker(factory).run_one()
+            db.expire_all()
+            row = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.status == "queued"))
+            assert row is not None and row.kind == kind
+            dispatched.append((row.interview_id, row.kind))
+            history = client.get(f'/api/v1/reviews/jobs/{other["job"].id}/batches/history').json()
+            assert history[0]["stage"] == kind
+            analysis_provider.output = OUTPUTS[kind](row.source)
+            assert asyncio.run(AnalysisWorker(factory, analysis_provider).run_one())
+            ReviewWorker(factory).run_one()
+            db.expire_all()
+            assert not db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.status == "queued"))
+        items = db.scalars(select(ReviewItem).where(ReviewItem.batch_id == identifier)).all()
+        assert all(item.steps[kind]["status"] == "succeeded" for item in items)
+    assert [kind for _, kind in dispatched] == [kind for kind in OUTPUTS for _ in ids]
+    assert run_workflow(db, analysis_provider, identifier).status == "succeeded"
 
 
 def test_workflow_rejects_changed_sources_foreign_jobs_and_candidate_access(client, db, assessment_sources, analysis_provider):

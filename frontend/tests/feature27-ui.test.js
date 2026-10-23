@@ -82,7 +82,7 @@ test('one interview action queues all missing steps and prevents duplicate click
       queued = true
       return new Response('{}')
     }
-    if (url.endsWith('/history')) return new Response('[]')
+    if (url.endsWith('/history')) return new Response(JSON.stringify(queued ? [{ id: 'run', kind: 'interview', status: 'running', stage: 'claims', total: 1, counts: { queued: 0, running: 1, succeeded: 0, failed: 0 } }] : []))
     return new Response(JSON.stringify({ entries: [], total: 0, interview_total: 2,
       ready: queued ? 0 : 1, counts: { analyzed: 1, processing: queued ? 1 : 0 }, step_counts: { qa: 1, claims: 1, scores: 1, quality: 1 } }))
   }
@@ -101,6 +101,7 @@ test('one interview action queues all missing steps and prevents duplicate click
     await flush()
     assert.deepEqual(writes, [{ url: '/api/v1/reviews/jobs/job/interview', body: { settings: { provider: 'gemini', model: 'test' } } }])
     assert.equal(ui.button('Analyze ready interviews (1)'), undefined)
+    assert.match(content(ui.root), /Active analysis runsCV claim verification/)
   } finally { ui.stop(); globalThis.fetch = original }
 })
 

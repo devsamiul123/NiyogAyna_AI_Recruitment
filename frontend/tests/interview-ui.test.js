@@ -228,7 +228,7 @@ test('schedule and email share one job/time form and refresh saved rooms plus li
     assert(content(ui.root).includes('Sessions saved and invitations queued'))
     assert(content(ui.root).includes('Your sessions') && content(ui.root).includes('Delivery history'))
     assert(ui.find(el => el.type === 'a' && content(el) === 'Join room' && el.props.href === '/interviews/room'))
-    assert(ui.find(el => el.type === 'a' && content(el) === 'Open session' && el.props.href === '/interviews/room'))
+    assert(ui.find(el => el.type === 'a' && content(el) === 'Session' && el.props.href === '/interviews/room'))
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
