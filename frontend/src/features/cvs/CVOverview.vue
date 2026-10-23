@@ -1,9 +1,19 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { request } from '../../services/api.js'
 const props = defineProps({ cv: { type: Object, required: true }, match: Object, score: Object, jobId: String })
 const categories = { personal_info: 'Personal information', skills: 'Skills', education: 'Education', experience: 'Experience', projects: 'Projects', certifications: 'Certifications', extracurricular: 'Extracurricular', others: 'Other information' }
 const profile = computed(() => props.score?.result?.profile || props.cv.profile || {})
-const contact = computed(() => props.score?.contact || {})
+const contact = computed(() => savedContact.value || props.score?.contact || {})
+const contactDraft = ref({}), saving = ref(false), contactError = ref(''), savedContact = ref(null)
+watch(() => props.score?.contact, value => { savedContact.value = null; contactDraft.value = Object.fromEntries(['name', 'email', 'phone', 'address'].map(key => [key, value?.[key] || ''])) }, { immediate: true })
+async function saveContact() {
+  if (saving.value) return
+  saving.value = true; contactError.value = ''
+  try { savedContact.value = await request(`/screening/jobs/${props.jobId}/files/${props.cv.id}/contact`, { method: 'PATCH', body: JSON.stringify(contactDraft.value) }) }
+  catch (error) { contactError.value = error.message }
+  finally { saving.value = false }
+}
 const percent = value => value === null || value === undefined ? '—' : Number(value).toFixed(1) + '%'
 function summary(value) { return typeof value === 'string' ? value : Array.isArray(value) ? value.map(item => item.value).join('; ') : '' }
 </script>
@@ -15,6 +25,7 @@ function summary(value) { return typeof value === 'string' ? value : Array.isArr
     <div><small>Semantic match</small><strong>{{ match?.stale ? 'Outdated' : match?.label || 'Not matched' }}</strong><small v-if="match">{{ percent(match.similarity) }} relevance</small></div>
     <div><small>CV score</small><strong>{{ score?.result?.total_score === undefined ? 'Not scored' : score.result.total_score.toFixed(1) + '/100' }}</strong></div>
   </div>
+  <details v-if="score?.contact" class="cv-overview-section"><summary>Review invitation contact</summary><p v-if="contactError" class="notice error" role="alert">{{ contactError }}</p><p v-if="savedContact" role="status">Contact saved.</p><form @submit.prevent="saveContact"><label v-for="key in ['name', 'email', 'phone', 'address']" :key="key">{{ key }}<input v-model="contactDraft[key]" :type="key === 'email' ? 'email' : 'text'" :maxlength="key === 'address' ? 500 : key === 'email' ? 320 : key === 'phone' ? 80 : 200" :disabled="saving" /></label><button :disabled="saving">Save contact</button></form></details>
   <p v-if="cv.error_message" class="notice error">{{ cv.error_message }}</p>
   <p v-if="score?.stale || match?.stale" class="notice">Some findings refer to older job or CV content. Refresh the affected processing steps.</p>
   <section v-if="score?.result" class="cv-overview-section">

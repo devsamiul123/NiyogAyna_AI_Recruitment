@@ -83,12 +83,13 @@ def workspace(job_id: UUID, user: CurrentUser, db: Database, offset: int = Query
     if search.strip():
         query = query.where(ApplicationCV.filename.icontains(search.strip(), autoescape=True))
     count = db.scalar(select(func.count()).select_from(query.subquery()))
-    files = db.scalars(query.order_by(ApplicationCV.created_at.desc(), ApplicationCV.id).offset(offset).limit(limit)).all()
+    from app.modules.cvs.workspace import collection_rows, scoring_queue
+    files = collection_rows(db, job, query, offset, limit)
     batches = db.scalars(select(CVExtractionBatch).where(CVExtractionBatch.job_id == job_id, CVExtractionBatch.status.in_(ACTIVE))
                          .order_by(CVExtractionBatch.sequence)).all()
     return {"job": {"id": job.id, "title": job.title, "version": job.current_version, "intake_status": job.intake_status},
-            "stats": stats(db, job_id), "files": [cv_read(cv) for cv in files], "file_count": count,
-            "active_batches": [batch_read(db, batch) for batch in batches]}
+            "stats": stats(db, job_id), "files": files, "file_count": count,
+            "active_batches": [batch_read(db, batch) for batch in batches], "scoring_batches": scoring_queue(db, job_id)}
 
 
 @router.get("/jobs/{job_id}/batches")

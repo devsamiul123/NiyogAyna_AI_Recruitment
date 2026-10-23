@@ -32,6 +32,7 @@ const ProcessingLimits = await compileComponent('admin/ProcessingLimitsPage.vue'
 const InterviewWorkflow = await compileComponent('post_interview/InterviewAnalysisWorkflow.vue')
 const InterviewSummary = await compileComponent('post_interview/InterviewAnalysisSummary.vue')
 const CVOverview = await compileComponent('cvs/CVOverview.vue')
+const ProcessingQueue = await compileComponent('cvs/ProcessingQueue.vue')
 const WorkflowProgress = await compileComponent('../components/WorkflowProgress.vue')
 function node(type, text = '') {
   const element = { type, text, props: {}, children: [], parent: null, value: '', listeners: {},
@@ -684,4 +685,15 @@ test('job-scoped dummy generation reports catalog failures and ignores another j
     assert.ok(!content(ui.root).includes('old-user') && !content(ui.root).includes('dummy CVs saved'))
     assert.equal(ui.find(el => el.props.id === 'synthetic-job').options.find(option => option.selected)._value, 'another-job')
   } finally { if (failed.root.children.length) failed.stop(); ui?.stop(); globalThis.fetch = original }
+})
+
+test('combined CV queue includes scoring and keeps history beneath active batches', async () => {
+  const ui = mount(ProcessingQueue, { batches: [{ id: 'score', operation: 'Scoring', status: 'running', total: 2, progress: 50, counts: { ready: 1, running: 1 }, items: [] }], runs: [{ id: 'run', total: 2, status: 'completed', steps: { scoring: { passed: 2 } }, created_at: '2030-01-01' }] })
+  try {
+    await flush()
+    const text = content(ui.root)
+    assert(text.includes('Scoring') && text.includes('1/2 finished'))
+    assert(text.indexOf('Processing history') > text.indexOf('Cancel batch'))
+    assert.equal(descendants(ui.root).filter(row => row.type === 'summary' && content(row) === 'Processing history').length, 1)
+  } finally { ui.stop() }
 })
