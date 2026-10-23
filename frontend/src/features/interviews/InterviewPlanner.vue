@@ -342,9 +342,9 @@ onUnmounted(() => {
               <tbody>
                 <tr v-for="invitation in data.invitations" :key="invitation.id">
                   <td><strong>{{ invitation.candidate_name || invitation.recipient }}</strong><small>{{ invitation.recipient }}</small></td>
-                  <td>{{ new Date(invitation.scheduled_at).toLocaleString() }}<small>Job version {{ invitation.job_version }}</small></td>
-                  <td><span class="pill">{{ invitation.status }}</span><small>Attempts {{ invitation.attempts }}/3</small><details v-if="invitation.error_message"><summary>Issue</summary><p class="text-error">{{ invitation.error_message }}</p></details>
-                    <button v-if="invitation.status === 'sent' && invitation.attempts < 3" class="text-button" :disabled="busy || !data.configured" title="Replace and resend the private access link" @click="mail.renewAccess(invitation.id)">Rename</button>
+                  <td>{{ new Date(invitation.scheduled_at).toLocaleString() }}</td>
+                  <td><span class="pill">{{ invitation.status }}</span><small class="delivery-attempts">Attempts {{ invitation.attempts }}/3</small><details v-if="invitation.error_message"><summary>Issue</summary><p class="text-error">{{ invitation.error_message }}</p></details>
+                    <button v-if="invitation.status === 'failed' && invitation.attempts < 3" class="text-button" :disabled="busy || !data.configured" title="Retry failed email delivery" @click="mail.retry(invitation.id)">Resend</button>
                   </td>
                 </tr>
               </tbody>
@@ -394,6 +394,8 @@ onUnmounted(() => {
 .interview-tools-side > *, .interview-tools-side :deep(.synthetic-transcripts), .interview-sessions-full > * { margin: 0; min-width: 0; }
 .interview-history-scroll { max-height: 65vh; overflow: auto; }
 .interview-delivery-panel > details { margin-bottom: 12px; font-size: 12px; }
+.interview-delivery-panel th, .interview-delivery-panel td { padding: 7px 8px; }
+.interview-delivery-panel .delivery-attempts { white-space: nowrap; }
 .interview-delivery-panel td > small { display: block; color: #64748b; }
 .interview-delivery-panel td > button { margin-top: 4px; font-size: 11px; min-height: 28px; }
 .interview-sessions-full { min-width: 0; }

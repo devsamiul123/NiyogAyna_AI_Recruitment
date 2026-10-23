@@ -352,6 +352,6 @@ Scheduling roster refinement (2026-10-23): Schedule & invite lists scored CVs on
 
 Synthetic transcript roster refinement (2026-10-23): the generator shows candidate name and scheduled date per eligible empty session, preserving separate selectable rows for repeated interviews. Explanatory blocks and variation/score/file columns were removed; Generate transcript keeps its selection and busy guards. The 20-case feature UI group passed; live generation and visual layout were not retested.
 
-Interview history layout (2026-10-23): History is below the synthetic generator in the right tools column; Your sessions spans the full workspace below. The delivery table keeps Candidate, Interview time and Email delivery, with only the existing private-link replacement action labeled Rename. Backend delivery and revocation behavior is unchanged.
+Interview history layout (2026-10-23): History is below the synthetic generator in the right tools column; Your sessions spans the full workspace below. The delivery table keeps Candidate, Interview time and Email delivery, with Resend shown only for retryable failed email delivery. Interview times omit job version metadata and attempt counts stay on one line. Backend delivery and revocation behavior is unchanged.
 
-Verification for the interview UI refinements: all 168 frontend checks and the production build passed, including private-link replacement through Rename. The build retains its existing large-chunk warning. Browser visual verification remains pending.
+Verification for the interview UI refinements: all 168 frontend checks and the production build passed, including invitation history actions. The build retains its existing large-chunk warning. Browser visual verification remains pending.

@@ -622,20 +622,22 @@ test('combined CV queue includes scoring and keeps history beneath active batche
 })
 
 
-test('compact invitation history replaces access links through Rename', async () => {
+test('compact invitation history resends only retryable failed emails', async () => {
   const original = globalThis.fetch, actions = []
   globalThis.fetch = async (url, options) => {
     if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false } }))
     if (options.method === 'POST') actions.push(url)
-    return new Response(JSON.stringify({ configured: true, total: 1, reserved_cv_ids: [], invitations: [{ id: 'sent-mail', candidate_name: 'Alex', recipient: 'alex@example.invalid', scheduled_at: '2030-01-01T09:00:00Z', status: 'sent', attempts: 1 }] }))
+    return new Response(JSON.stringify({ configured: true, total: 1, reserved_cv_ids: [], invitations: [{ id: 'failed-mail', candidate_name: 'Alex', recipient: 'alex@example.invalid', scheduled_at: '2030-01-01T09:00:00Z', status: 'failed', attempts: 1 }, { id: 'sent-mail', candidate_name: 'Robin', scheduled_at: '2030-01-01T10:00:00Z', status: 'sent', attempts: 1 }, { id: 'exhausted-mail', candidate_name: 'Sam', scheduled_at: '2030-01-01T11:00:00Z', status: 'failed', attempts: 3 }] }))
   }
   const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer' })
   try {
     await flush()
-    assert.equal(ui.button('Rename').props.disabled, false)
+    assert.equal(ui.button('Resend').props.disabled, false)
+    assert.equal(descendants(ui.root).filter(el => el.type === 'button' && content(el).trim() === 'Resend').length, 1)
+    assert(!content(ui.root).includes('Job version'))
     assert.equal(ui.find(el => el.type === 'th' && content(el) === 'Actions'), undefined)
     assert.equal(ui.find(el => el.type === 'a' && content(el) === 'Meeting link'), undefined)
-    await dispatch(ui.button('Rename'), 'click')
-    assert.deepEqual(actions, ['/api/v1/invitations/jobs/job/sent-mail/renew-access'])
+    await dispatch(ui.button('Resend'), 'click')
+    assert.deepEqual(actions, ['/api/v1/invitations/jobs/job/failed-mail/retry'])
   } finally { ui.stop(); globalThis.fetch = original }
 })
