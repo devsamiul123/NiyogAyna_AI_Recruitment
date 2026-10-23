@@ -4,7 +4,7 @@ An AI-assisted recruitment workspace for creating jobs, collecting CVs, screenin
 
 Built with **Vue 3, FastAPI, LangGraph and PostgreSQL/pgvector**. Docker Compose runs the application, API, background worker and database. Submitted background jobs continue processing when you navigate away or sign out.
 
-[Installation](#install-from-a-blank-computer) | [Recruitment workflow](#use-the-recruitment-workflow) | [Updates and storage](#start-stop-and-update) | [Troubleshooting](#troubleshooting) | [Project layout](#development-and-project-layout)
+[Installation](#install-from-a-blank-computer) | [Recruitment workflow](#use-the-recruitment-workflow) | [Privacy](#delete-candidate-data-and-limit-temporary-media) | [Updates and storage](#start-stop-and-update) | [Verification](#verify-an-installation) | [Troubleshooting](#troubleshooting)
 
 ## Install from a blank computer
 
@@ -337,6 +337,8 @@ In **Candidates**, filter by job and choose **Delete data** beside a candidate. 
 
 Private CV files are removed by a durable cleanup queue after the database transaction succeeds. Keep the worker running so cleanup can finish. Server audio is cleared after transcription success/failure; unprocessed audio expires after `INTERVIEW_AUDIO_RETENTION_MINUTES=30` by default. Change this setting in `.env` and recreate backend/worker containers to apply it. Saved transcript text remains until its session or candidate is deleted. Interrupted OCR images expire after one hour. Browser upload queues prune audio older than 30 minutes when read. Stopped workers and closed browsers cannot perform cleanup.
 
+Scoring keeps contact details separate and filters explicit protected-trait lines from CV and job evidence. This cannot remove every indirect identifier or guarantee fair model judgments. Re-run matching/scoring explicitly to apply updated filtering to saved work; human review remains necessary.
+
 Use fictional data for demonstrations. External providers, sent email, exported reports and backups need separate retention/deletion handling. Read [data handling and privacy limits](docs/privacy.md) before using real applicant data.
 
 ## Start, stop and update
@@ -384,6 +386,29 @@ Use **PostgreSQL** as the driver and these local settings:
 | JDBC URL | `jdbc:postgresql://127.0.0.1:5433/niyogayna` for the default database |
 
 Enter username/password in DBeaver's authentication fields, choose **Test Connection**, then **Finish**. Expand **Database Navigator > connection > Databases > niyogayna > Schemas > public > Tables**; some navigator layouts omit the Databases level. The localhost binding does not expose PostgreSQL to other devices.
+
+## Verify an installation
+
+Check the running services and database migration from the project directory:
+
+```bash
+docker compose ps
+docker compose exec backend alembic current
+```
+
+Open the frontend and sign in with the appropriate role. Use fictional applications to check upload, extraction, matching and scoring before using real applicant data. Keep the worker running when checking queues and private-file removal. An unexpected API error returns a request ID in the `X-Request-ID` response header; use it to correlate safe operational logs without sharing CV text or credentials.
+
+For an isolated startup and restart-persistence check on Windows with Docker and Compose 2.24.4 or later:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File infra/verify-clean-start.ps1 -NoCache
+```
+
+This helper creates a separate random project, fresh volumes, unique image names and random loopback ports. It checks health, migrations and fictional database/file markers after restarts, then removes only its generated containers and volumes. Add `-Keep` to retain that test installation. It does not use your normal `.env` or existing application volumes. Its private configuration is stored in ignored `.qa`; images and build cache remain. `-NoCache` may still reuse BuildKit download caches, so it does not establish a blank-machine installation.
+
+The helper has passed syntax checks but has not been executed for the latest delivery because Docker was unavailable on the verification machine. The controlled 20-CV test completed in **32.779 seconds** with real native PDF/DOCX parsing, SQLite and deterministic AI responses. This is not a live-provider performance result. See [verification results and repeat commands](docs/verification.md) for tests and outstanding live-media, PostgreSQL and cold-install checks.
+
+For demonstrations, use the [demo guide](docs/delivery.md) and [editable slides](docs/delivery-demo.pptx). The local `v0.6.0-rc.1` tag identifies a delivery candidate; it does not indicate that the pending acceptance checks or presentation have occurred.
 
 ## Troubleshooting
 
