@@ -139,7 +139,9 @@ function move(delta) {
 .office-picker {
   border: 1px solid #d8e2ef;
   border-radius: 10px;
-  padding: 12px;
+  padding: 8px;
+  max-width: 390px;
+  width: 100%;
 }
 .office-month,
 .office-inputs {
@@ -164,8 +166,8 @@ function move(delta) {
   font-size: 12px;
 }
 .office-date {
-  min-height: 42px;
-  padding: 6px;
+  min-height: 30px;
+  padding: 3px;
   background: #f1f5f9;
   color: #334155;
   border: 1px solid transparent;

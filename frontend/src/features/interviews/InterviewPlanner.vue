@@ -259,7 +259,7 @@ onUnmounted(() => {
         <h2>Schedule &amp; invite</h2>
         <label class="compact-check"><input v-model="sendEmail" aria-label="Send invitation email" type="checkbox" :disabled="busy" /> Send invitation email</label>
       </div>
-      <p class="scr-caption">Choose candidates once and set the interview time. Sessions are saved before emails enter the background delivery queue.</p>
+      <p class="scr-caption">Select candidates and a start time.</p>
       <p v-if="loading" role="status">Loading invitations…</p>
       <p v-else-if="sendEmail && !data.configured" class="notice">Email delivery is unavailable. Configure SMTP to send invitations, or turn off email to schedule sessions only.</p>
       <p v-if="sendEmail && stale" class="notice">Reload current approved scores before inviting candidates.</p>
@@ -267,6 +267,8 @@ onUnmounted(() => {
       <p v-if="notice" class="notice success" role="status">{{ notice }}</p>
       <p v-if="calendarError" class="notice error" role="alert">{{ calendarError }}</p>
       <div class="compact-heading"><p class="scr-caption">{{ !calendar ? 'Office calendar is not loaded.' : calendar.settings.enabled ? 'Office calendar enabled · ' + calendar.settings.timezone : 'Office rules are not enabled; any future time is available.' }}</p><button type="button" class="text-button" :disabled="busy || calendarLoading" @click="loadCalendar">Reload office calendar</button></div>
+      <div class="interview-schedule-grid">
+      <div class="recipient-selection">
       <div v-if="sendEmail && editableCandidates.length && !stale">
         <div class="compact-heading">
           <label class="interview-recipient-search">Find candidate<input v-model="candidateQuery" type="search" placeholder="Name, email or CV" /></label>
@@ -311,6 +313,7 @@ onUnmounted(() => {
         </div>
       </div>
       <p v-else class="scr-caption">No current scored candidates are ready for a new invitation. Score matching CVs first, or turn off email to schedule other applicants.</p>
+      </div>
       <form v-if="selectionCount" class="stack interview-plan-form" @submit.prevent="send">
         <OfficeDatePicker v-if="calendar?.settings.enabled" v-model="time" :settings="calendar.settings" :disabled="busy" />
         <p v-if="calendar?.settings.enabled" class="muted">Appointments below adjust automatically around breaks, holidays and closing hours.</p>
@@ -326,7 +329,7 @@ onUnmounted(() => {
         </label>
         <p v-if="sendEmail && meeting && meetingError" :id="formId + '-meeting-error'" class="notice error" role="status">{{ meetingError }}</p>
         <label v-if="sendEmail">Additional instructions
-          <textarea v-model="message" maxlength="2000" rows="3" :disabled="busy"></textarea>
+          <textarea v-model="message" maxlength="2000" rows="2" :disabled="busy"></textarea>
         </label>
         <details v-if="sendEmail" class="invitation-preview">
           <summary>Email preview · {{ recipients.length }} separate invitations</summary>
@@ -345,28 +348,30 @@ onUnmounted(() => {
           I reviewed the selected recipients and interview details.
         </label>
         <p v-if="disabledReason" :id="formId + '-send-reason'" class="scr-caption" role="status">{{ disabledReason }}</p>
-        <details class="interview-appointment-preview" open>
+        <details class="interview-appointment-preview">
           <summary>{{ selectionCount }} interview{{ selectionCount === 1 ? '' : 's' }} to schedule</summary>
           <ol><li v-for="appointment in appointments" :key="appointment.id"><strong>{{ appointment.name }}</strong><span>{{ appointment.time || 'Choose a start time above' }}</span></li></ol>
         </details>
         <button :disabled="busy || !valid" :title="disabledReason" :aria-describedby="disabledReason ? formId + '-send-reason' : undefined">{{ busy ? 'Saving...' : sendEmail ? 'Schedule & send invitations' : 'Schedule interviews' }}</button>
       </form>
+      <p v-else class="muted schedule-prompt">Select candidates to set the interview time.</p>
+      </div>
     </section>
+    <div class="interview-history-grid">
     <slot name="sessions" />
     <section class="panel interview-delivery-panel">
       <h2>Delivery history</h2>
-      <p class="scr-caption">Email failure or cancellation leaves the saved session available. Sent means accepted by the mail server. Check the mail server for uncertain deliveries before contacting the candidate again.</p>
+      <details><summary>Delivery status help</summary><p class="scr-caption">Sent means accepted by the mail server. Check uncertain deliveries before resending. Email failures do not remove sessions.</p></details>
       <p v-if="!data.invitations.length" class="scr-caption">No invitations yet.</p>
       <div v-if="data.invitations.length" class="compact-table-wrap interview-history-scroll">
         <table class="compact-table">
-          <thead><tr><th>Candidate</th><th>Interview time</th><th>Email delivery</th><th>Session</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Candidate</th><th>Interview time</th><th>Email delivery</th><th>Actions</th></tr></thead>
           <tbody>
             <tr v-for="invitation in data.invitations" :key="invitation.id">
               <td><strong>{{ invitation.candidate_name || invitation.recipient }}</strong><small>{{ invitation.recipient }}</small></td>
               <td>{{ new Date(invitation.scheduled_at).toLocaleString() }}<small>Job version {{ invitation.job_version }}</small></td>
-              <td><span class="pill">{{ invitation.status }}</span><small>Attempts {{ invitation.attempts }}/3</small><p v-if="invitation.error_message" class="text-error">{{ invitation.error_message }}</p></td>
-              <td><RouterLink v-if="invitation.interview_id" :to="'/interviews/' + invitation.interview_id">Open session</RouterLink><small v-else>Earlier invitation without a linked session</small></td>
-              <td><div class="actions">
+              <td><span class="pill">{{ invitation.status }}</span><small>Attempts {{ invitation.attempts }}/3</small><details v-if="invitation.error_message"><summary>Issue</summary><p class="text-error">{{ invitation.error_message }}</p></details></td>
+              <td><div class="actions"><RouterLink v-if="invitation.interview_id" :to="'/interviews/' + invitation.interview_id">Session</RouterLink>
                 <a :href="invitation.meeting_url" target="_blank" rel="noopener noreferrer">Meeting link</a>
                 <button v-if="invitation.status === 'queued'" class="secondary" :disabled="busy" @click="mail.cancelInvitation(invitation.id)">Cancel email</button>
                 <button v-if="invitation.status === 'failed' && invitation.attempts < 3" class="secondary" :disabled="busy || !data.configured" @click="mail.retry(invitation.id)">Retry email</button>
@@ -381,6 +386,7 @@ onUnmounted(() => {
         <button class="secondary" :disabled="busy || offset + 25 >= data.total" @click="page(1)">Next</button>
       </div>
     </section>
+    </div>
   </div>
 </template>
 
@@ -396,4 +402,9 @@ onUnmounted(() => {
 .invitation-recipients small { display: block; color: #52647a; overflow-wrap: anywhere; }
 .invitation-preview { border: 1px solid #d8e2ef; border-radius: .5rem; background: #f8fafc; padding: .9rem; overflow-wrap: anywhere; }
 .preserve-lines { white-space: pre-wrap; }
+.interview-schedule-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 12px; align-items: start; }
+.recipient-selection { min-width: 0; }.invitation-recipients, .interview-manual-candidates { height: 280px; max-height: 40vh; overflow: auto; margin: 8px 0; align-content: start; }
+.invitation-candidate { padding: 8px 0; }.interview-plan-form { margin: 0; gap: 10px; }.interview-plan-form label { margin: 0; }.interview-plan-form input, .interview-plan-form textarea { margin-bottom: 0; }
+.interview-history-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }.interview-history-grid > * { min-width: 0; margin: 0; }.interview-history-grid :deep(table) { font-size: 12px; }.interview-history-grid :deep(.table-scroll), .interview-history-grid :deep(.compact-table-wrap) { max-height: 65vh; overflow: auto; }.interview-delivery-panel > details { margin-bottom: 12px; font-size: 12px; }
+@media (max-width: 1000px) { .interview-schedule-grid, .interview-history-grid { grid-template-columns: 1fr; } }
 </style>

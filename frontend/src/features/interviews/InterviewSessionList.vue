@@ -16,7 +16,7 @@ const selected = ref([])
 const deleting = ref(false)
 const error = ref('')
 let stopped = false
-const scoped = computed(() => props.sessions.filter((row) => !props.jobId || row.job_id === props.jobId))
+const scoped = computed(() => props.sessions.filter((row) => row.job_id === props.jobId))
 const filteredSessions = computed(() =>
   scoped.value
     .filter(

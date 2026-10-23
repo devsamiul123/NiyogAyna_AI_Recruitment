@@ -39,7 +39,7 @@ async function listAll(path, key = null) {
 async function loadSessions() {
   const current = ++sessionVersion
   try {
-    const rows = await listAll('/interview-sessions')
+    const rows = jobId.value ? await listAll('/interview-sessions?job_id=' + jobId.value) : []
     if (!stopped && current === sessionVersion) sessions.value = rows
   } catch (exception) {
     if (!stopped && current === sessionVersion) error.value = exception.message
@@ -78,7 +78,7 @@ async function deleted() {
   await scheduled()
   await planner.value?.refreshHistory()
 }
-watch(jobId, loadPlan)
+watch(jobId, () => { sessions.value = []; loadPlan(); loadSessions() })
 onMounted(async () => {
   try {
     const [rows, catalog] = await Promise.all([
@@ -87,7 +87,7 @@ onMounted(async () => {
     if (stopped) return
     sessions.value = rows
     jobs.value = interviewer.value ? catalog : [...new Map(rows.map(row => [row.job_id, { id: row.job_id, title: row.job_title }])).values()]
-    if (jobs.value.some(row => row.id === route.query?.job)) jobId.value = route.query.job
+    jobId.value = jobs.value.some(row => row.id === route.query?.job) ? route.query.job : jobs.value[0]?.id || ''
   } catch (exception) {
     if (!stopped) error.value = exception.message
   } finally {
@@ -103,7 +103,6 @@ onUnmounted(() => { stopped = true; planVersion++; sessionVersion++ })
       <div class="interview-job-picker">
         <label for="session-job">Job</label>
         <select id="session-job" v-model="jobId" :disabled="busy || deleteBusy || loading">
-          <option value="">All jobs</option>
           <option v-for="row in jobs" :key="row.id" :value="row.id">{{ row.title }}</option>
         </select>
       </div>
@@ -120,7 +119,7 @@ onUnmounted(() => { stopped = true; planVersion++; sessionVersion++ })
       <template #sessions><InterviewSessionList :sessions="sessions" :job-id="jobId" :role="user.role" :loading="loading" :busy="busy" @deleted="deleted" @busy-change="deleteBusy = $event" /></template>
     </InterviewPlanner>
     <template v-else>
-      <p v-if="interviewer && !loading && !jobId" class="notice">Choose a job above to schedule interviews and view email delivery history.</p>
+      <p v-if="!loading && !jobs.length" class="notice">No jobs with interviews available.</p>
       <InterviewSessionList :sessions="sessions" :job-id="jobId" :role="user.role" :loading="loading" :busy="busy" @deleted="deleted" @busy-change="deleteBusy = $event" />
     </template>
   </div>
