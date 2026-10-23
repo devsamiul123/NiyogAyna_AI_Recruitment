@@ -620,3 +620,22 @@ test('combined CV queue includes scoring and keeps history beneath active batche
     assert.equal(descendants(ui.root).filter(row => row.type === 'summary' && content(row) === 'Processing history').length, 1)
   } finally { ui.stop() }
 })
+
+
+test('compact invitation history replaces access links through Rename', async () => {
+  const original = globalThis.fetch, actions = []
+  globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false } }))
+    if (options.method === 'POST') actions.push(url)
+    return new Response(JSON.stringify({ configured: true, total: 1, reserved_cv_ids: [], invitations: [{ id: 'sent-mail', candidate_name: 'Alex', recipient: 'alex@example.invalid', scheduled_at: '2030-01-01T09:00:00Z', status: 'sent', attempts: 1 }] }))
+  }
+  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer' })
+  try {
+    await flush()
+    assert.equal(ui.button('Rename').props.disabled, false)
+    assert.equal(ui.find(el => el.type === 'th' && content(el) === 'Actions'), undefined)
+    assert.equal(ui.find(el => el.type === 'a' && content(el) === 'Meeting link'), undefined)
+    await dispatch(ui.button('Rename'), 'click')
+    assert.deepEqual(actions, ['/api/v1/invitations/jobs/job/sent-mail/renew-access'])
+  } finally { ui.stop(); globalThis.fetch = original }
+})

@@ -330,39 +330,35 @@ onUnmounted(() => {
           </section>
         </div>
       </section>
-      <slot name="generator" />
+      <div class="interview-tools-side">
+        <slot name="generator" />
+        <section class="panel interview-delivery-panel">
+          <h2>History</h2>
+          <details><summary>Delivery status help</summary><p class="scr-caption">Sent means accepted by the mail server. Check uncertain deliveries before resending. Email failures do not remove sessions.</p></details>
+          <p v-if="!data.invitations.length" class="scr-caption">No invitations yet.</p>
+          <div v-if="data.invitations.length" class="compact-table-wrap interview-history-scroll">
+            <table class="compact-table">
+              <thead><tr><th>Candidate</th><th>Interview time</th><th>Email delivery</th></tr></thead>
+              <tbody>
+                <tr v-for="invitation in data.invitations" :key="invitation.id">
+                  <td><strong>{{ invitation.candidate_name || invitation.recipient }}</strong><small>{{ invitation.recipient }}</small></td>
+                  <td>{{ new Date(invitation.scheduled_at).toLocaleString() }}<small>Job version {{ invitation.job_version }}</small></td>
+                  <td><span class="pill">{{ invitation.status }}</span><small>Attempts {{ invitation.attempts }}/3</small><details v-if="invitation.error_message"><summary>Issue</summary><p class="text-error">{{ invitation.error_message }}</p></details>
+                    <button v-if="invitation.status === 'sent' && invitation.attempts < 3" class="text-button" :disabled="busy || !data.configured" title="Replace and resend the private access link" @click="mail.renewAccess(invitation.id)">Rename</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-if="data.total > 25 || offset" class="scr-pagination">
+            <button class="secondary" :disabled="busy || !offset" @click="page(-1)">Previous</button>
+            <span>{{ offset + 1 }}–{{ Math.min(offset + 25, data.total) }} of {{ data.total }}</span>
+            <button class="secondary" :disabled="busy || offset + 25 >= data.total" @click="page(1)">Next</button>
+          </div>
+        </section>
+      </div>
     </div>
-    <div class="interview-history-grid">
-      <slot name="sessions" />
-      <section class="panel interview-delivery-panel">
-        <h2>Delivery history</h2>
-        <details><summary>Delivery status help</summary><p class="scr-caption">Sent means accepted by the mail server. Check uncertain deliveries before resending. Email failures do not remove sessions.</p></details>
-        <p v-if="!data.invitations.length" class="scr-caption">No invitations yet.</p>
-        <div v-if="data.invitations.length" class="compact-table-wrap interview-history-scroll">
-          <table class="compact-table">
-            <thead><tr><th>Candidate</th><th>Interview time</th><th>Email delivery</th><th>Actions</th></tr></thead>
-            <tbody>
-              <tr v-for="invitation in data.invitations" :key="invitation.id">
-                <td><strong>{{ invitation.candidate_name || invitation.recipient }}</strong><small>{{ invitation.recipient }}</small></td>
-                <td>{{ new Date(invitation.scheduled_at).toLocaleString() }}<small>Job version {{ invitation.job_version }}</small></td>
-                <td><span class="pill">{{ invitation.status }}</span><small>Attempts {{ invitation.attempts }}/3</small><details v-if="invitation.error_message"><summary>Issue</summary><p class="text-error">{{ invitation.error_message }}</p></details></td>
-                <td><div class="actions"><RouterLink v-if="invitation.interview_id" :to="'/interviews/' + invitation.interview_id">Session</RouterLink>
-                  <a :href="invitation.meeting_url" target="_blank" rel="noopener noreferrer">Meeting link</a>
-                  <button v-if="invitation.status === 'queued'" class="secondary" :disabled="busy" @click="mail.cancelInvitation(invitation.id)">Cancel email</button>
-                  <button v-if="invitation.status === 'failed' && invitation.attempts < 3" class="secondary" :disabled="busy || !data.configured" @click="mail.retry(invitation.id)">Retry email</button>
-                  <button v-if="invitation.status === 'sent' && invitation.attempts < 3" class="text-button" :disabled="busy || !data.configured" title="Replaces the old link and its guest access" @click="mail.renewAccess(invitation.id)">Resend access link</button>
-                </div></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div v-if="data.total > 25 || offset" class="scr-pagination">
-          <button class="secondary" :disabled="busy || !offset" @click="page(-1)">Previous</button>
-          <span>{{ offset + 1 }}–{{ Math.min(offset + 25, data.total) }} of {{ data.total }}</span>
-          <button class="secondary" :disabled="busy || offset + 25 >= data.total" @click="page(1)">Next</button>
-        </div>
-      </section>
-    </div>
+    <div class="interview-sessions-full"><slot name="sessions" /></div>
   </div>
 </template>
 
@@ -394,8 +390,14 @@ onUnmounted(() => {
 .interview-plan-form label { margin: 0; }
 .interview-plan-form input, .interview-plan-form textarea { margin-bottom: 0; }
 .interview-plan-form > button { width: fit-content; }
-.interview-history-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }.interview-history-grid > * { min-width: 0; margin: 0; }.interview-history-grid :deep(table) { font-size: 12px; }.interview-history-grid :deep(.table-scroll), .interview-history-grid :deep(.compact-table-wrap) { max-height: 65vh; overflow: auto; }.interview-delivery-panel > details { margin-bottom: 12px; font-size: 12px; }
-@media (max-width: 1000px) { .interview-schedule-grid, .interview-history-grid { grid-template-columns: 1fr; } }
+.interview-tools-side { display: grid; gap: 16px; min-width: 0; }
+.interview-tools-side > *, .interview-tools-side :deep(.synthetic-transcripts), .interview-sessions-full > * { margin: 0; min-width: 0; }
+.interview-history-scroll { max-height: 65vh; overflow: auto; }
+.interview-delivery-panel > details { margin-bottom: 12px; font-size: 12px; }
+.interview-delivery-panel td > small { display: block; color: #64748b; }
+.interview-delivery-panel td > button { margin-top: 4px; font-size: 11px; min-height: 28px; }
+.interview-sessions-full { min-width: 0; }
+@media (max-width: 1000px) { .interview-schedule-grid { grid-template-columns: 1fr; } }
 .planner-steps { display: flex; padding: 6px 0; margin: 0; list-style: none; color: #64748b; font-size: 11px; }
 .planner-steps li { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
 .planner-steps li:not(:last-child)::after { content: ''; position: absolute; top: 14px; left: calc(50% + 18px); right: calc(-50% + 18px); height: 2px; background: #dce2eb; }

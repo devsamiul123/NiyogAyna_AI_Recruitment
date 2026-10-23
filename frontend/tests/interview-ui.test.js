@@ -233,9 +233,10 @@ test('schedule and email share one job/time form and refresh saved rooms plus li
     assert.deepEqual(actions[0].body.score_ids, ['score'])
     assert.equal(actions[0].body.interval_minutes, 30)
     assert(content(ui.root).includes('Sessions saved and invitations queued'))
-    assert(content(ui.root).includes('Your sessions') && content(ui.root).includes('Delivery history'))
+    assert(content(ui.root).includes('Your sessions') && content(ui.root).includes('History'))
     assert(ui.find(el => el.type === 'a' && content(el) === 'Join room' && el.props.href === '/interviews/room'))
-    assert(ui.find(el => el.type === 'a' && content(el) === 'Session' && el.props.href === '/interviews/room'))
+    assert.equal(ui.find(el => el.type === 'a' && content(el) === 'Session'), undefined)
+    assert.equal(ui.find(el => el.type === 'a' && content(el) === 'Meeting link'), undefined)
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
@@ -247,7 +248,7 @@ test('candidate interview view never loads private ranking or delivery history',
   try {
     await flush()
     assert(calls.every(url => url.includes('/interview-sessions?')))
-    assert(!content(ui.root).includes('Delivery history') && !content(ui.root).includes('Schedule & invite'))
+    assert(!content(ui.root).includes('History') && !content(ui.root).includes('Schedule & invite'))
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
