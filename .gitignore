@@ -258,3 +258,17 @@ frontend/.npm-cache/
 
 .qa/
 *.token
+/samples/
+/recordings/
+/transcripts/
+/backups/
+*.pdf
+*.docx
+*.wav
+*.webm
+*.mp4
+*.dump
+*.sql
+*.key
+credentials*.json
+client_secret*.json

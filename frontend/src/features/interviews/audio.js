@@ -41,10 +41,17 @@ export function audioQueue(indexedDB = globalThis.indexedDB) {
       transaction.onerror = () => reject(new Error('Could not store or read unsent interview audio'))
     })
   }
+  async function retained() {
+    const rows = await operation('readonly', (store) => store.getAll())
+    const cutoff = Date.now() - 30 * 60 * 1000
+    const expired = rows.filter((row) => !Number.isFinite(row.saved_at) || row.saved_at < cutoff)
+    await Promise.all(expired.map((row) => operation('readwrite', (store) => store.delete(row.client_id))))
+    return rows.filter((row) => Number.isFinite(row.saved_at) && row.saved_at >= cutoff)
+  }
   return {
-    put: (value) => operation('readwrite', (store) => store.put(value)),
+    put: (value) => operation('readwrite', (store) => store.put({ ...value, saved_at: Date.now() })),
     remove: (id) => operation('readwrite', (store) => store.delete(id)),
-    list: async (id, role) => (await operation('readonly', (store) => store.getAll())).filter((row) => row.session_id === id && row.role === role).sort((a, b) => a.offset_ms - b.offset_ms),
+    list: async (id, role) => (await retained()).filter((row) => row.session_id === id && row.role === role).sort((a, b) => a.offset_ms - b.offset_ms),
     close: () => { database?.close(); database = null },
   }
 }

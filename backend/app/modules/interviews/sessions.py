@@ -177,7 +177,7 @@ def bulk_sessions(payload: BulkSessions, user: CurrentUser, db: Database):
 class DeleteSessions(BaseModel):
     model_config = ConfigDict(extra="forbid")
     job_id: UUID
-    session_ids: list[UUID] = Field(min_length=1)
+    session_ids: list[UUID] = Field(min_length=1, max_length=1000)
 
 
 async def remove_sessions(db, records):

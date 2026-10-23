@@ -12,7 +12,7 @@ async function compileComponent(path) {
   const { descriptor } = parse(await readFile(url, 'utf8'))
   let code = compileScript(descriptor, { id: path, inlineTemplate: true }).content
   code = code.replace(/^import ['"][^'"]+\.css['"];?$/gm, '')
-  for (const match of [...code.matchAll(/from ['"]([^'"]+)['"]/g)]) {
+  for (const match of [...code.matchAll(/from ['"]([^'"\r\n]+)['"](?=;?$)/gm)]) {
     const target = match[1] === './mermaid.js'
       ? 'data:text/javascript;base64,' + Buffer.from('export const renderMermaid = (...args) => globalThis.renderTestMermaid(...args)').toString('base64')
       : match[1].endsWith('.vue') ? 'data:text/javascript,' + encodeURIComponent('export default { render() { return null } }')
@@ -539,6 +539,33 @@ test('candidate directory shows compact counts and a score only after filtering 
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
+
+test('candidate erasure requires confirmation and submits only owned candidate records', async () => {
+  const original = globalThis.fetch, writes = []
+  let removed = false
+  globalThis.fetch = async (url, options) => {
+    if (options.method === 'DELETE') {
+      writes.push(JSON.parse(options.body)); removed = true
+      return new Response(null, { status: 204 })
+    }
+    if (url.includes('/candidates/directory')) return new Response(JSON.stringify({ total: removed ? 0 : 1, candidates: removed ? [] : [{ id: 'account', candidate_ids: ['record-1', 'record-2'], full_name: 'Fictional Alex', email: 'alex@example.invalid' }] }))
+    return new Response(JSON.stringify([]))
+  }
+  const ui = mount(CandidatesPage)
+  try {
+    await flush(); await flush()
+    await dispatch(ui.button('Delete data'), 'click')
+    assert.equal(writes.length, 0)
+    assert(content(ui.root).includes('This cannot be undone'))
+    await dispatch(ui.button('Cancel'), 'click')
+    assert.equal(writes.length, 0)
+    await dispatch(ui.button('Delete data'), 'click')
+    await dispatch(ui.button('Delete candidate records'), 'click')
+    await flush()
+    assert.deepEqual(writes, [{ candidate_ids: ['record-1', 'record-2'] }])
+    assert(!content(ui.root).includes('Fictional Alex'))
+  } finally { ui.stop(); globalThis.fetch = original }
+})
 
 test('meeting link defaults to the candidate interview list and resets to it for another job', async () => {
   const original = globalThis.fetch

@@ -35,10 +35,10 @@ async def private_api_responses(request, call_next):
     started = perf_counter()
     try:
         response = await call_next(request)
-    except Exception:
+    except Exception as error:
         log_event("HTTP", "request_failed", request_id=request_id, method=request.method,
-                  route=getattr(request.scope.get("route"), "path", "unmatched"), error_code="internal")
-        raise
+                  route=getattr(request.scope.get("route"), "path", "unmatched"), error_code="internal", error_type=type(error).__name__)
+        response = JSONResponse(status_code=500, content={"detail": "Request could not be completed; retry or contact the administrator"})
     response.headers["X-Request-ID"] = request_id
     log_event("HTTP", "request_complete", request_id=request_id, method=request.method,
               route=getattr(request.scope.get("route"), "path", "unmatched"), status=response.status_code,

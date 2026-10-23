@@ -9,6 +9,7 @@ from zipfile import ZipFile
 from defusedxml import ElementTree
 from pypdf import PdfReader
 from app.modules.documents.extract import DocumentError, MAX_TEXT, WORD_NS, validate_docx
+from app.modules.cvs.temporary import scratch_directory
 
 MAX_PIXELS = 12_000_000
 MAX_OCR_IMAGES = 50
@@ -21,7 +22,7 @@ def report(stage, current, total):
 def ocr(image):
     if image.width * image.height > MAX_PIXELS:
         raise DocumentError("CV image exceeds the 12-megapixel OCR limit")
-    with TemporaryDirectory(prefix="cv-ocr-") as temporary:
+    with TemporaryDirectory(prefix="cv-ocr-", dir=scratch_directory()) as temporary:
         path = Path(temporary) / "image.png"
         image.convert("RGB").save(path)
         path.chmod(0o600)

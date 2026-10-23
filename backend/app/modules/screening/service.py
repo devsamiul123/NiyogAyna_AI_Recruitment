@@ -10,6 +10,7 @@ from app.core.config import get_settings
 from app.modules.applications.models import ApplicationCV
 from app.modules.jobs.schemas import ScoreWeights
 from app.modules.screening.models import SemanticSearch, SemanticMatch, ScoringBatch, ScoringItem
+from app.modules.screening.privacy import SENSITIVE
 
 ACTIVE = {"queued", "running"}
 TERMINAL_SEARCH = {"completed", "completed_with_errors"}
@@ -37,7 +38,7 @@ def requirements(job):
         if line.startswith("#"):
             skip = bool(excluded.search(line)) or bool(re.search(r"\b(location|about|contact|apply)\b", line, re.I))
             continue
-        if skip or excluded.search(line):
+        if skip or excluded.search(line) or SENSITIVE.search(line):
             continue
         text = re.sub(r"^[\s*\-\d.)]+", "", line).replace("**", "").strip()
         for sentence in re.split(r"(?<=[.!?])\s+", text):

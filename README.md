@@ -331,6 +331,14 @@ Inside a job's **Applied Jobs** collection, choose **Generate dummy applications
 
 In **Interviews**, choose a job and expand **Generate synthetic interview transcripts**. Schedule sessions first, then select up to 50 empty scheduled sessions linked to current scored matching/close CVs. Choose the text provider/model in the sidebar and set questions, language and follow-ups in the generator. Time and retry limits come from Admin > Processing limits. The LLM creates fictional interviewer questions and candidate answers from the saved JD/CV, varying coverage, answer quality and CV consistency across up to 27 scenarios. Each successful result fills the selected existing session and marks it completed **Dummy**, retaining its session link and scheduled time. Sessions with participant activity or existing transcripts are excluded; changes during generation block saving. Pending invitation delivery is cancelled when a session is filled. The durable queue supports progress, cancellation and analysis links and continues after logout. Synthetic sessions contain no recorded audio and do not count as real appointment/participation. Use fictional CVs; generated claims are not evidence of actual candidate performance.
 
+### Delete candidate data and limit temporary media
+
+In **Candidates**, filter by job and choose **Delete data** beside a candidate. Read the confirmation: deletion removes that candidate's applications, linked CV records, interview rounds, transcripts, scores and reports for the selected job. With **All jobs**, it removes their records across your own jobs. Other interviewers' records and the login account remain. A CV shared with another candidate must be unlinked first. Administrators retain separate account-deletion controls.
+
+Private CV files are removed by a durable cleanup queue after the database transaction succeeds. Keep the worker running so cleanup can finish. Server audio is cleared after transcription success/failure; unprocessed audio expires after `INTERVIEW_AUDIO_RETENTION_MINUTES=30` by default. Change this setting in `.env` and recreate backend/worker containers to apply it. Saved transcript text remains until its session or candidate is deleted. Interrupted OCR images expire after one hour. Browser upload queues prune audio older than 30 minutes when read. Stopped workers and closed browsers cannot perform cleanup.
+
+Use fictional data for demonstrations. External providers, sent email, exported reports and backups need separate retention/deletion handling. Read [data handling and privacy limits](docs/privacy.md) before using real applicant data.
+
 ## Start, stop and update
 
 | Action | Command from the project directory |
@@ -396,6 +404,8 @@ Enter username/password in DBeaver's authentication fields, choose **Test Connec
 | Invitation is not delivered | Verify SMTP credentials/security/sender permissions and delivery history; SMTP acceptance does not guarantee inbox arrival. |
 
 ## Development and project layout
+
+Delivery references: [architecture](docs/architecture.md), [verification results and repeat commands](docs/verification.md), [demo guide](docs/delivery.md), and [planned versus actual WBS](docs/wbs-actuals.md). The recorded 20-CV benchmark uses real native file parsing with controlled AI responses; real-provider performance, a live two-device call and a blank-machine Docker installation remain acceptance checks.
 
 Docker is the recommended installation path. For local development, use Python 3.12, Node.js 24, PostgreSQL with pgvector, and Tesseract English/Bengali data for OCR. See [development and testing](docs/development.md) for virtual environments, local API/worker/frontend commands and isolated checks.
 

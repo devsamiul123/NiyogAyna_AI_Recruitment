@@ -1,9 +1,11 @@
+import asyncio
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.session import get_db
 from app.modules.candidates.models import Candidate
@@ -13,6 +15,21 @@ from app.modules.auth.dependencies import CurrentUser
 
 router = APIRouter(prefix="/candidates", tags=["Candidates"])
 Database = Annotated[Session, Depends(get_db)]
+
+
+class DeleteCandidates(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    candidate_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
+@router.delete("", status_code=204)
+async def remove_candidates(payload: DeleteCandidates, user: CurrentUser, db: Database):
+    if len(set(payload.candidate_ids)) != len(payload.candidate_ids):
+        raise HTTPException(422, "Choose unique candidates")
+    from app.modules.candidates.service import delete_candidates
+    from app.modules.interviews.signaling import close_session_connections
+    sessions = delete_candidates(db, payload.candidate_ids, user.id)
+    await asyncio.gather(*(close_session_connections(identifier) for identifier in sessions))
 
 
 @router.get("", response_model=list[CandidateRead])
@@ -37,7 +54,9 @@ def candidate_directory(user: CurrentUser, db: Database, job_id: UUID | None = N
     groups, membership = {}, {}
     for candidate in candidates:
         key = str(candidate.user_id or candidate.id)
-        row = groups.setdefault(key, {"id": key, "full_name": candidate.full_name, "email": candidate.email, "job_ids": [], "applications": 0, "eligible_jobs": 0, "appointed": 0, "participated": 0, "score": None})
+        row = groups.setdefault(key, {"id": key, "full_name": candidate.full_name, "email": candidate.email, "job_ids": [], "candidate_ids": [], "applications": 0, "eligible_jobs": 0, "appointed": 0, "participated": 0, "score": None})
+        if not job_id or candidate.job_id == job_id:
+            row["candidate_ids"].append(str(candidate.id))
         row["job_ids"].append(str(candidate.job_id))
         membership[candidate.id] = row
     applications = db.scalars(select(JobApplication).where(JobApplication.job_id.in_(jobs))).all()

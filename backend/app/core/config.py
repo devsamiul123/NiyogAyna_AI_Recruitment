@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     interview_transcription_provider: str = Field(default="local", pattern="^(local|groq)$")
     interview_transcription_threads: int = Field(default=4, ge=1, le=16)
     interview_transcription_concurrency: int = Field(default=2, ge=1, le=4)
+    interview_audio_retention_minutes: int = Field(default=30, ge=1, le=1440)
     interview_identity_dir: str = "data/interview_identity"
     interview_model_cache: str = "data/speech_models"
     webrtc_ice_servers: str = "[]"

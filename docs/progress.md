@@ -529,3 +529,43 @@ Verification: all 150 frontend tests, the production frontend build and Git whit
 Migration 0032 adds owner/job-scoped durable CV workflow runs with source and settings snapshots. The coordinator dispatches existing queue work and saves child IDs atomically, enforces stage barriers across sub-batches of up to 100, preserves admin limits after changes, supports cancellation at every stage and rechecks job/content/ownership before advancing. Source changes stop remaining work; successful saved results remain. Progress polling avoids loading full CV text/profiles. Interview/assessment reservations prevent conflicting saves; full runs persist across navigation, logout and fresh coordinator instances.
 
 Verification: all 99 affected backend checks passed, including CV phases/failures, screening, processing limits, combined reviews/assessments and migration/ORM parity. All 10 focused CV lifecycle checks passed again after reducing polling reads. Coverage includes a 105-CV stage barrier, partial failure exclusion/retry, saved-score reuse, later-upload isolation, logout/restart behavior, per-stage cancellation, changed sources, role/ownership boundaries and snapshotted limits. All 155 frontend tests and the final production build passed, including first-job selection, five interview stages, merged report controls, comparison, single-click CV submission, no polling resubmission and late-response protection. Python compilation and changed/new-file whitespace checks passed. The existing bundle-size warning remains. Browser visual layout, real provider output, PostgreSQL concurrency and Docker deployment remain unverified; rebuild backend, worker and frontend to load migration 0032 and the coordinator. No commit or Redmine output was requested.
+
+## Module 6 delivery (2026-10-22)
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 6.1.1 | Implemented; local checks passed | Existing labelled synthetic CV/interview generators reused; new deletion and retention fixtures contain only fictional data. |
+| 6.1.2 | Implemented; local checks passed | Candidate directory confirmation and scoped DELETE remove linked results and queue private-file cleanup. Ownership/role, atomic selection, shared-CV rejection, account preservation and cleanup passed. |
+| 6.1.3 | Implemented; local checks passed | Audio expiry preserves saved text and rejects late results; interrupted OCR cleanup preserves recent/unrelated directories. Browser retention test covers old and undated audio across sessions. |
+| 6.1.4 | Implemented; local checks passed | Structured operational-field redaction, access-log suppression, expanded private-media ignore rules and data handling guidance added. Existing history/external provider copies are outside automatic deletion. |
+| 8.1, 8.2 | Deferred by user | Corrections and innovation moved out of Module 6; no implementation or completion claimed. |
+
+Verification: all 62 scoped backend checks, 31 focused frontend checks and the production frontend build passed. The build retains its existing bundle-size warning. PostgreSQL concurrency, deployed file cleanup and browser visual layout remain unverified.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 6.2.1 | Implemented; local checks passed | Environment/SecretStr settings and .env.example reviewed; blank secret defaults and required Compose database password checked. |
+| 6.2.2 | Implemented; local checks passed | Generic unexpected-failure JSON, request IDs/no-store and redacted operational metadata tested; existing validation, roles, workflow limits and restart checks passed. Session batch deletion bounded to 1,000 IDs. |
+| 6.2.3 | Implemented; local checks passed | Contact separation and explicit protected-trait filtering verified in CV/job scoring inputs. Semantic requirements share the filter; future vector runs rebuild using the new signature. Existing saved results require explicit reruns. Bias/indirect identifiers remain a human-review limit. |
+| 6.2.4 | Implemented; local checks passed | Exact dependency pins and frontend lockfile match; installed-environment pip check passed. Persistent volume declarations and existing fresh-client/coordinator restart cases passed. Actual Docker restart is reserved for 6.3 verification. |
+
+6.2 verification: 53 distinct scoped backend checks passed across runs, including a final 28-case security/screening run after correcting the test's volume-name assumption. All 157 frontend tests and the tracked-file privacy check passed. No live provider, vulnerability audit or deployed PostgreSQL restart was performed.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 6.3.1 | Controlled benchmark passed; live-provider target pending | Twenty fictional native PDF/DOCX CVs completed the real parsing/coordinator path in 32.779 seconds using SQLite and deterministic AI/embedding doubles. Pass counts 20/20/15/15; five unmatched CVs excluded. This does not establish real-provider throughput. |
+| 6.3.2 | Signaling concurrency passed; real media call pending | Thirty-one authenticated heartbeat/SDP/readiness checks completed during CV processing; maximum combined latency 0.081 seconds. Camera/audio quality and two-device call acceptance still require live verification. |
+| 6.3.3 | Local failure/role/deletion/recovery checks passed; deployed concurrency pending | Fifty-nine lifecycle/auth/signaling/privacy regression cases plus the new benchmark passed. Fresh coordinator and persisted results tested; PostgreSQL restart/concurrent deletion still pending. |
+| 6.3.4 | Verification helper prepared; execution pending | Isolated clean-start/restart helper passes PowerShell syntax. Docker CLI is unavailable; no cold-machine or container startup success is claimed. |
+
+6.3 remaining acceptance and repeat commands are in docs/verification.md. No real applicant data, live-provider requests or existing application volume was used or deleted.
+
+| WBS ID | Status | Verification |
+| --- | --- | --- |
+| 6.4.1 | Updated; local documentation checks passed | README adds candidate erasure, media expiry, setup/usage/limits and delivery references. Relative documentation links checked. |
+| 6.4.2 | Documented | docs/architecture.md maps feature-owned code, graphs/coordinators, API/worker/provider/storage boundaries and verified deployment limits. |
+| 6.4.3 | Documented | docs/wbs-actuals.md maps all 17 Module 6 tasks to the original 15-hour estimates, actual evidence and remaining acceptance; historical actual hours are explicitly not recorded. |
+| 6.4.4 | Prepared; slide checks passed | Privacy guidance, 25-minute fictional-data demonstration guide and ten-slide editable PPTX prepared. Package/layout/font/chart/re-import validation and inspection of every final rendered slide passed. PowerPoint application rendering was not tested. |
+| 6.4.5 | Local release candidate; presentation pending | Annotated local v0.6.0-rc.1 delivery tag. Actual human presentation and the external checks in docs/verification.md remain open; no remote release or push. |
+
+Creation JSON in ignored docs/redmine.textile matches Module 6's exact revised titles and numeric task estimates, parent 645544 and date 2026-10-22. Module 8 remains deferred; no innovation or correction implementation was added there.

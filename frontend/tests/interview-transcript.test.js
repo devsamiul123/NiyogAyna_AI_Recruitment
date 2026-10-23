@@ -2,9 +2,42 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
-import { pcmWav } from '../src/features/interviews/audio.js'
+import { audioQueue, pcmWav } from '../src/features/interviews/audio.js'
 import { useInterviewTranscript } from '../src/composables/useInterviewTranscript.js'
 const flush = async () => { for (let index = 0; index < 6; index++) await new Promise((resolve) => setImmediate(resolve)) }
+
+test('browser audio retention removes old and undated chunks across sessions before upload', async () => {
+  const rows = new Map([
+    ['old', { client_id: 'old', session_id: 'another-room', saved_at: Date.now() - 31 * 60000 }],
+    ['legacy', { client_id: 'legacy', session_id: 'room' }],
+  ])
+  const indexedDB = { open() {
+    const request = {}
+    queueMicrotask(() => {
+      request.result = { close() {}, transaction() {
+        const transaction = { objectStore: () => ({
+          getAll: () => execute(() => [...rows.values()]),
+          put: (row) => execute(() => rows.set(row.client_id, row)),
+          delete: (id) => execute(() => rows.delete(id)),
+        }) }
+        function execute(action) {
+          const request = {}
+          queueMicrotask(() => { request.result = action(); request.onsuccess(); transaction.oncomplete() })
+          return request
+        }
+        return transaction
+      } }
+      request.onsuccess()
+    })
+    return request
+  } }
+  const queue = audioQueue(indexedDB)
+  await queue.put({ client_id: 'fresh', session_id: 'room', role: 'interviewer', offset_ms: 1000, blob: pcmWav(new Float32Array(10)) })
+  assert.deepEqual((await queue.list('room', 'interviewer')).map(row => row.client_id), ['fresh'])
+  assert.deepEqual([...rows.keys()], ['fresh'])
+  assert(Number.isFinite(rows.get('fresh').saved_at))
+  queue.close()
+})
 
 test('candidate never requests transcripts or uploads host-captured audio', async () => {
   let calls = 0, schedules = 0

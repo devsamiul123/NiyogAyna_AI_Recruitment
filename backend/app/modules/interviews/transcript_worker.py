@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, update
 from app.core.config import get_settings
 from app.core.logging import log_event
@@ -21,8 +22,15 @@ class TranscriptWorker:
 
     def claim(self):
         with self.sessions() as db:
+            cutoff = datetime.now(timezone.utc) - timedelta(minutes=get_settings().interview_audio_retention_minutes)
+            db.execute(update(InterviewAudioChunk).where(InterviewAudioChunk.audio.is_not(None),
+                InterviewAudioChunk.status.in_(["ready", "discarded", "cancelled"])).values(audio=None))
+            db.execute(update(InterviewAudioChunk).where(InterviewAudioChunk.audio.is_not(None), InterviewAudioChunk.created_at < cutoff,
+                InterviewAudioChunk.status.in_(["queued", "running", "failed"])).values(status="discarded", audio=None, result=[],
+                    error_message="Audio retention limit reached before transcription. Transcript has a gap."))
             chunk = db.scalar(select(InterviewAudioChunk).where(InterviewAudioChunk.status == "queued").order_by(InterviewAudioChunk.created_at, InterviewAudioChunk.id).limit(1).with_for_update(skip_locked=True))
             if not chunk:
+                db.commit()
                 return None
             changed = db.execute(update(InterviewAudioChunk).where(InterviewAudioChunk.id == chunk.id, InterviewAudioChunk.status == "queued").values(status="running", attempts=chunk.attempts + 1))
             if changed.rowcount != 1:

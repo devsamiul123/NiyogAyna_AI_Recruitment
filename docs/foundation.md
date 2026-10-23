@@ -301,3 +301,31 @@ Admin > Processing limits owns seconds per attempt (5-600) and total attempts (1
 CV text/AI, scoring, single/bulk interview analysis, synthetic transcripts and AI/JD generation/retry snapshot the server policy at submission. Workers retain saved limits across admin edits and restarts; bulk reviews pass their saved limits to analysis creation. AI/JD streams use their saved deadline. Speech, embeddings, SMTP, publication and company-document infrastructure limits remain separate. The new policy is not applied to existing stored batch settings or completed results.
 
 Verification: 206 distinct backend cases passed across regression/focused runs, including policy permissions, integer bounds, optimistic updates, per-queue snapshots and migration/ORM compatibility. All 146 frontend tests, the final production build and Python compilation passed. Live providers, browser visual layout, PostgreSQL concurrency and deployment remain unverified for this maintenance change.
+
+## Candidate privacy (2026-10-22)
+
+Candidate directory rows expose only the requesting interviewer's record IDs. DELETE /api/v1/candidates validates 1-100 unique UUIDs and locks owned jobs/candidates before deleting linked applications, CV records and interview rounds; database cascades remove derived results. Shared CV references block deletion. A same-transaction CVFileCleanup entry makes private-file removal retryable. Login accounts and other owners' records remain. Active signaling connections are closed after commit.
+
+Raw server audio is erased on transcription completion/failure and expires after INTERVIEW_AUDIO_RETENTION_MINUTES (default 30) when the transcript worker runs. Browser queues timestamp new audio and prune old/undated chunks on reads. OCR uses private owned scratch directories; the cleanup worker removes interrupted directories older than one hour. Stopped processes and closed browsers cannot enforce wall-clock cleanup. See docs/privacy.md for deletion/export/provider limits. Structured logs redact unsafe operational field values and suppress access-query logging.
+
+Module 6 now has privacy, security/reliability, verification and documentation features numbered 6.1-6.4. Future corrections and the original required innovation are deferred to Module 8, without implementation.
+
+## Security and reliability delivery (2026-10-22)
+
+Unexpected HTTP exceptions return generic JSON with a request ID and no-store headers; operational logs retain only the exception type and route template. Explicit protected-trait lines are filtered from CV scoring evidence and job descriptions/requirements. The embedding signature is versioned as cv_index_v2_privacy so future semantic runs rebuild older vector caches. Saved results are not rewritten; rerun matching/scoring to apply changed filtering. Heuristic filtering cannot guarantee fairness or remove indirect identifiers.
+
+Bulk session deletion accepts at most 1,000 IDs. Existing environment-only SecretStr credentials, exact direct dependency pins, lockfile, persistent PostgreSQL/CV/document volumes and server policy snapshots remain in use. tools/check_repository.py checks tracked private-media paths/common credential patterns and allows only the reviewed synthetic policy PDF hash; it is not a full history/secret audit.
+
+Verification: 53 distinct scoped backend checks passed across the regression and corrected focused runs; final security/screening run passed 28 checks. All 157 frontend tests, installed-environment pip check, repository privacy check and whitespace check passed. Production frontend build passed in 6.1. Live-provider fairness, PostgreSQL concurrency, dependency vulnerability audit and clean Docker startup remain unverified.
+
+## Delivery verification assets (2026-10-22)
+
+The repeatable 20-CV test uses ten real native PDF and ten DOCX fixtures with temporary SQLite and deterministic LLM/embedding doubles. It exercises real extraction subprocesses, persisted stage barriers, eligibility/scoring, saved-result reads and authenticated signaling/readiness while processing on another thread. The measured run took 32.779 seconds, passed 20/20/15/15 files through the four stages and completed 31 concurrent signaling checks; worst combined check took 0.081 seconds. This is not real-provider, OCR, PostgreSQL or media-call performance evidence.
+
+infra/verify-clean-start.ps1 prepares an isolated random Compose project with unique images, fresh named volumes and random loopback ports, checks health/migrations and fictional persistence markers across restarts, then removes only that project's containers/volumes unless -Keep is supplied. Syntax passed; execution is pending because Docker is unavailable. docs/verification.md records repeat commands and the remaining live/cold-machine checks.
+
+## Delivery documentation (2026-10-22)
+
+README now links the deletion/retention guidance and delivery references. docs/architecture.md records the as-built API/worker/graph, same-origin signaling versus direct WebRTC, provider, ownership and storage boundaries. docs/wbs-actuals.md retains Module 6's 17 task estimates (15 hours), records actual status/evidence and leaves historical effort unrecorded. docs/delivery.md supplies a fictional-data, 25-minute demo/release checklist. docs/delivery-demo.pptx contains ten editable slides, presenter notes and a native chart of the controlled benchmark.
+
+The deck passed package/layout/font/chart and re-import validation; all ten final exported slides were rendered and visually inspected with the bundled presentation runtime. PowerPoint application rendering and the actual presentation were not performed. Module 6 Redmine creation JSON was validated against every revised WBS title and estimate. Local release candidate v0.6.0-rc.1 records this delivery; live/cold-machine acceptance remains pending rather than complete.

@@ -10,6 +10,8 @@ class ApplicationWorker:
         self.sessions = sessions
 
     def cleanup(self):
+        from app.modules.cvs.temporary import purge_temporary_media
+        purge_temporary_media()
         with self.sessions() as db:
             tasks = db.scalars(select(CVFileCleanup).limit(50)).all()
             for task in tasks:
