@@ -20,6 +20,7 @@ class InterviewInvitation(Record, Base):
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     meeting_url: Mapped[str] = mapped_column(String(2000))
     message: Mapped[str] = mapped_column(Text)
+    body_template: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     error_message: Mapped[str | None] = mapped_column(String(300))

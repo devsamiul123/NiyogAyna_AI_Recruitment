@@ -6,6 +6,7 @@ from email.message import EmailMessage
 from email.policy import SMTP
 from email.utils import format_datetime
 from email_validator import EmailNotValidError, validate_email
+from app.modules.invitations.templates import render_body
 
 
 class MailError(Exception):
@@ -46,6 +47,10 @@ def invitation_message(state, settings):
     message["Message-ID"] = f"<invitation-{state['id']}@{settings.smtp_from_email.rsplit('@', 1)[-1]}>"
     message["Date"] = format_datetime(datetime.now(timezone.utc))
     when = state["scheduled_at"].astimezone(timezone.utc).strftime("%d %b %Y at %H:%M UTC")
+    if state.get("body_template"):
+        message.set_content(render_body(state["body_template"], {"candidate_name": state["candidate_name"] or "Candidate",
+            "job_title": state["job_title"], "interview_time": when, "meeting_url": state["meeting_url"]}))
+        return message
     body = (
         f"Hello {state['candidate_name'] or 'Candidate'},\n\n"
         f"You are invited to interview for {state['job_title']}.\n\n"

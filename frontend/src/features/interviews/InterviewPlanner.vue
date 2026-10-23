@@ -4,6 +4,7 @@ import OfficeDatePicker from './OfficeDatePicker.vue'
 import { request } from '../../services/api.js'
 import { useInvitations } from '../../composables/useInvitations.js'
 import { recipientRows } from './recipients.js'
+import { defaultBody, renderBody, templateError } from './invitationTemplate.js'
 
 const props = defineProps({
   jobId: { type: String, required: true },
@@ -23,14 +24,14 @@ defineExpose({ refreshHistory: mail.refresh })
 const saving = ref(false)
 const busy = computed(() => mailBusy.value || saving.value)
 const sendEmail = ref(true)
+const step = ref('candidates'), editingBody = ref(false), previewIndex = ref(0)
+const bodyTemplate = ref(defaultBody), bodyDraft = ref(defaultBody)
 const interval = ref(30)
 const candidateQuery = ref('')
 const selected = ref([])
 const time = ref('')
 const defaultMeeting = (globalThis.location?.origin || 'http://localhost:8080') + '/candidate/interviews'
 const meeting = ref(defaultMeeting)
-const message = ref('')
-const reviewed = ref(false)
 watch(() => data.value.default_meeting_url, (value, previous) => {
   if (value && (!meeting.value || meeting.value === defaultMeeting || meeting.value === previous)) meeting.value = value
 })
@@ -59,11 +60,10 @@ const visibleCandidates = computed(() => applicants.value.filter(candidate =>
   [candidate.name, candidate.contact.email, candidate.filename].some(value => value?.toLowerCase().includes(candidateQuery.value.toLowerCase()))
 ))
 function canSelect(candidate) {
-  return sendEmail.value ? Boolean(candidate.score_id && !props.stale && !candidate.stale && !candidate.reserved && candidate.contact.email) : Boolean(candidate.candidate_id)
+  return Boolean(candidate.candidate_id || (candidate.score_id && !props.stale && !candidate.stale && !candidate.reserved && candidate.contact.email))
 }
 function selectVisible() {
   selected.value = visibleCandidates.value.filter(canSelect).map(candidate => candidate.id)
-  reviewed.value = false
 }
 const recipients = computed(() => applicants.value.filter(candidate => selected.value.includes(candidate.id) && canSelect(candidate)))
 const timeError = computed(() => {
@@ -100,25 +100,21 @@ const disabledReason = computed(() => {
   if (!Number.isInteger(interval.value) || interval.value < 5 || interval.value > 240) return 'Use 5-240 minutes between interview starts.'
   if (timeError.value) return timeError.value
   if (sendEmail.value && meetingError.value) return meetingError.value
-  if (sendEmail.value && !reviewed.value) return 'Confirm that you reviewed the selected recipients and interview details.'
+  if (sendEmail.value && recipients.value.some(row => !row.score_id || row.stale || row.reserved || !row.contact.email)) return 'Every selected applicant needs a current score and saved email. Go back to update your selection.'
+  if (!sendEmail.value && recipients.value.some(row => !row.candidate_id)) return 'Some selected CVs need an invitation to create their candidate record.'
+  if (sendEmail.value && templateError(bodyTemplate.value)) return templateError(bodyTemplate.value)
   return ''
 })
 const valid = computed(() => !disabledReason.value)
-const previewTime = computed(() => {
-  const first = calendar.value?.settings.enabled ? slots.value[0]?.start : time.value
-  return first && Number.isFinite(new Date(first).getTime()) ? new Date(first).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : ''
-})
 function validEmail(value) {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim())
 }
 function editEmail(candidate) {
   if (busy.value) return
-  reviewed.value = false
   editors.value[candidate.cv_id] = { email: candidate.contact.email || '', error: '', saving: false }
 }
 function cancelEmail(candidate) {
   delete editors.value[candidate.cv_id]
-  reviewed.value = false
 }
 async function saveEmail(candidate) {
   const editor = editors.value[candidate.cv_id]
@@ -130,7 +126,6 @@ async function saveEmail(candidate) {
   const jobId = props.jobId
   editor.saving = true
   editor.error = ''
-  reviewed.value = false
   try {
     const contact = await request('/screening/jobs/' + jobId + '/files/' + candidate.cv_id + '/contact', {
       method: 'PATCH',
@@ -147,22 +142,20 @@ async function saveEmail(candidate) {
 }
 function toggle(candidate) {
   if (!canSelect(candidate) || busy.value) return
-  reviewed.value = false
   selected.value = selected.value.includes(candidate.id)
     ? selected.value.filter((id) => id !== candidate.id)
     : [...selected.value, candidate.id]
 }
 async function send() {
-  if (!valid.value || busy.value) return
+  if (!valid.value || busy.value || (sendEmail.value && step.value !== 'preview')) return
   if (sendEmail.value) {
     const sent = await mail.send({
       score_ids: recipients.value.map(candidate => candidate.score_id),
       scheduled_at: scheduleStart(), interval_minutes: interval.value, calendar_version: calendar.value.version,
-      meeting_url: meeting.value.trim(), message: message.value.trim(), contacts_reviewed: reviewed.value,
+      meeting_url: meeting.value.trim(), body_template: bodyTemplate.value, contacts_reviewed: true,
     })
     if (sent && !stopped) {
-      selected.value = []
-      reviewed.value = false
+      resetWizard()
       emit('scheduled')
     }
     return
@@ -176,7 +169,7 @@ async function send() {
         scheduled_at: scheduleStart(), interval_minutes: interval.value, calendar_version: calendar.value.version }),
     })
     if (!stopped && jobId === props.jobId) {
-      selected.value = []
+      resetWizard()
       notice.value = 'Interview sessions scheduled. No email was requested.'
       emit('scheduled')
     }
@@ -186,6 +179,26 @@ async function send() {
     if (!stopped) saving.value = false
   }
 }
+function resetWizard() {
+  selected.value = []; step.value = 'candidates'; editingBody.value = false; time.value = ''
+}
+function next() {
+  if (selectionCount.value && selectionCount.value <= 500 && !Object.keys(editors.value).length) step.value = 'schedule'
+}
+function schedule() {
+  if (!valid.value || busy.value) return
+  if (sendEmail.value) { step.value = 'preview'; previewIndex.value = 0 }
+  else send()
+}
+function editBody() { bodyDraft.value = bodyTemplate.value; editingBody.value = true }
+function saveBody() {
+  if (templateError(bodyDraft.value)) return
+  bodyTemplate.value = bodyDraft.value.trim(); editingBody.value = false
+}
+const emailPreview = computed(() => renderBody(bodyTemplate.value, {
+  candidate_name: recipients.value[previewIndex.value]?.name || 'Candidate', job_title: props.jobTitle,
+  interview_time: appointments.value[previewIndex.value]?.time || '', meeting_url: meeting.value,
+}))
 const selectionCount = computed(() => recipients.value.length)
 const appointments = computed(() => {
   return recipients.value.map((candidate, index) => ({
@@ -201,7 +214,6 @@ watch([time, interval, selectionCount, calendar], async () => {
   slots.value = []
   previewError.value = ''
   previewLoading.value = false
-  reviewed.value = false
   if (!calendar.value?.settings.enabled || !time.value || !selectionCount.value || selectionCount.value > 500) return
   previewLoading.value = true
   try {
@@ -213,8 +225,6 @@ watch([time, interval, selectionCount, calendar], async () => {
     if (!stopped && version === previewVersion) previewLoading.value = false
   }
 })
-watch(sendEmail, () => { selected.value = selected.value.filter(id => applicants.value.some(row => row.id === id && canSelect(row))); reviewed.value = false })
-watch([time, meeting, interval, message], () => { reviewed.value = false })
 watch(busy, value => emit('busy-change', value), { immediate: true })
 async function page(direction) {
   offset.value += direction * 25
@@ -223,9 +233,8 @@ async function page(direction) {
 watch(() => props.jobId, (id) => {
   selected.value = []
   editors.value = {}
-  time.value = message.value = ''
+  time.value = ''; step.value = 'candidates'; bodyTemplate.value = bodyDraft.value = defaultBody; editingBody.value = false
   meeting.value = defaultMeeting
-  reviewed.value = false
   offset.value = 0
   mail.load(id)
 }, { immediate: true })
@@ -234,12 +243,10 @@ watch(() => applicants.value.map(row => [row.id, row.score_id, row.candidate_id,
   for (const cvId of Object.keys(editors.value)) {
     if (!applicants.value.some((row) => row.cv_id === cvId)) delete editors.value[cvId]
   }
-  reviewed.value = false
 })
 watch(() => props.stale, () => {
   editors.value = {}
   selected.value = []
-  reviewed.value = false
 })
 onUnmounted(() => {
   stopped = true
@@ -254,7 +261,6 @@ onUnmounted(() => {
       <section class="panel invitation-panel">
         <div class="compact-heading">
           <h2>Schedule &amp; invite</h2>
-          <label class="compact-check"><input v-model="sendEmail" aria-label="Send invitation email" type="checkbox" :disabled="busy" /> Send invitation email</label>
         </div>
         <p v-if="loading" role="status">Loading invitations…</p>
         <p v-else-if="sendEmail && !data.configured" class="notice">Email delivery is unavailable. Configure SMTP to send invitations, or turn off email to schedule sessions only.</p>
@@ -262,13 +268,14 @@ onUnmounted(() => {
         <p v-if="error" class="notice error" role="alert">{{ error }}</p>
         <p v-if="notice" class="notice success" role="status">{{ notice }}</p>
         <p v-if="calendarError" class="notice error" role="alert">{{ calendarError }}</p>
+        <ol class="planner-steps" aria-label="Scheduling progress"><li :aria-current="step === 'candidates' ? 'step' : undefined">1 Candidates</li><li :aria-current="step === 'schedule' ? 'step' : undefined">2 Date &amp; time</li><li v-if="sendEmail" :aria-current="step === 'preview' ? 'step' : undefined">3 Email preview</li></ol>
         <div class="interview-schedule-grid">
-          <div class="recipient-selection">
+          <div v-if="step === 'candidates'" class="recipient-selection">
             <label class="interview-recipient-search">Find candidate<input v-model="candidateQuery" type="search" placeholder="Name, email or CV" /></label>
             <div class="recipient-toolbar">
               <span>{{ selectionCount }} selected</span>
               <button type="button" class="text-button" :disabled="busy || catalogLoading" @click="selectVisible">Select all</button>
-              <button type="button" class="text-button" :disabled="busy || !selected.length" @click="selected = []; reviewed = false">Clear</button>
+              <button type="button" class="text-button" :disabled="busy || !selected.length" @click="selected = []">Clear</button>
             </div>
             <div class="invitation-recipients">
               <div v-for="candidate in visibleCandidates" :key="candidate.id" class="invitation-candidate">
@@ -295,8 +302,10 @@ onUnmounted(() => {
               </div>
               <p v-if="!visibleCandidates.length" class="scr-caption">No applicants in this view.</p>
             </div>
+            <button v-if="selectionCount" :disabled="busy || selectionCount > 500 || Object.keys(editors).length > 0" @click="next">Next</button>
           </div>
-          <form class="stack interview-plan-form" @submit.prevent="send">
+          <form v-else-if="step === 'schedule'" class="stack interview-plan-form" @submit.prevent="schedule">
+            <div class="compact-heading"><strong>{{ selectionCount }} selected</strong><button type="button" class="text-button" :disabled="busy" @click="step = 'candidates'">Back</button></div>
             <OfficeDatePicker v-if="calendar?.settings.enabled" v-model="time" :settings="calendar.settings" :disabled="busy" />
             <label v-else>{{ selectionCount > 1 ? "First interview" : "Interview" }} date and time ({{ timezone }})
               <input v-model="time" type="datetime-local" required :disabled="busy" :aria-invalid="Boolean(time && timeError)" :aria-describedby="time && timeError ? formId + '-time-error' : undefined" />
@@ -305,40 +314,27 @@ onUnmounted(() => {
             <label>Interview duration / minutes between starts
               <input v-model.number="interval" type="number" min="5" max="240" required :disabled="busy" />
             </label>
-            <details v-if="sendEmail" class="invitation-email-options"><summary>Email settings</summary>
-              <div>
-                <label>Interview link (HTTP or HTTPS)
-                  <input v-model="meeting" type="url" required maxlength="2000" placeholder="http://localhost:8080/…" :disabled="busy" :aria-invalid="Boolean(meeting && meetingError)" :aria-describedby="meeting && meetingError ? formId + '-meeting-error' : undefined" />
-                </label>
-                <p v-if="meeting && meetingError" :id="formId + '-meeting-error'" class="notice error" role="status">{{ meetingError }}</p>
-                <label>Additional instructions
-                  <textarea v-model="message" maxlength="2000" rows="2" :disabled="busy"></textarea>
-                </label>
-                <details class="invitation-preview">
-                  <summary>Email preview · {{ recipients.length }} separate invitations</summary>
-                  <p>Subject: Interview invitation: {{ jobTitle }}</p>
-                  <p>Hello {{ recipients[0]?.contact.name || 'Candidate' }},</p>
-                  <p>You are invited to interview for {{ jobTitle }}.</p>
-                  <p v-if="message" class="preserve-lines">{{ message }}</p>
-                  <p>Interview time: {{ previewTime || 'Choose a date and time' }}</p>
-                  <p>Meeting link: {{ meeting || 'Add a meeting link' }}</p>
-                  <p>Please use the meeting link at the scheduled time.</p>
-                  <p>Recruitment team</p>
-                  <p class="scr-caption">Each candidate receives their corresponding appointment time below.</p>
-                </details>
-              </div>
-            </details>
-            <label v-if="sendEmail" class="invitation-confirm">
-              <input v-model="reviewed" aria-label="Confirm interview details" type="checkbox" :disabled="busy" />
-              <span>I reviewed the selected recipients and interview details.</span>
-            </label>
+            <label class="compact-check"><input v-model="sendEmail" aria-label="Send invitation email" type="checkbox" :disabled="busy" /> Send invitation email</label>
             <p v-if="selectionCount && disabledReason" :id="formId + '-send-reason'" class="scr-caption" role="status">{{ disabledReason }}</p>
             <details class="interview-appointment-preview">
               <summary>{{ selectionCount }} interview{{ selectionCount === 1 ? '' : 's' }} to schedule</summary>
               <ol><li v-for="appointment in appointments" :key="appointment.id"><strong>{{ appointment.name }}</strong><span>{{ appointment.time || 'Choose a start time above' }}</span></li></ol>
             </details>
-            <button :disabled="busy || !valid" :title="disabledReason" :aria-describedby="selectionCount && disabledReason ? formId + '-send-reason' : undefined">{{ busy ? 'Saving...' : sendEmail ? 'Schedule & send invitations' : 'Schedule interviews' }}</button>
+            <button :disabled="busy || !valid" :title="disabledReason" :aria-describedby="selectionCount && disabledReason ? formId + '-send-reason' : undefined">{{ busy ? 'Saving...' : 'Schedule' }}</button>
           </form>
+          <section v-else class="invitation-review">
+            <div class="compact-heading"><h3>Email preview</h3><button class="text-button" :disabled="busy" @click="step = 'schedule'">Back</button><button v-if="!editingBody" class="secondary" :disabled="busy" @click="editBody">Edit email</button></div>
+            <label>Preview recipient<select v-model.number="previewIndex" :disabled="busy"><option v-for="(candidate, index) in recipients" :key="candidate.id" :value="index">{{ candidate.name }} / {{ candidate.contact.email }}</option></select></label>
+            <template v-if="editingBody">
+              <p class="scr-caption" v-pre>Keep {{candidate_name}} and {{meeting_url}}. You can move them anywhere in the body.</p>
+              <label>Email body<textarea v-model="bodyDraft" maxlength="6000" rows="10" :disabled="busy"></textarea></label>
+              <p v-if="templateError(bodyDraft)" class="notice error">{{ templateError(bodyDraft) }}</p>
+              <div class="actions"><button :disabled="busy || Boolean(templateError(bodyDraft))" @click="saveBody">Save email</button><button class="secondary" :disabled="busy" @click="editingBody = false">Cancel edit</button></div>
+            </template>
+            <template v-else><p class="mail-subject">Subject: Interview invitation: {{ jobTitle }}</p><pre class="mail-body">{{ emailPreview }}</pre></template>
+            <p v-if="disabledReason" class="notice error" role="alert">{{ disabledReason }}</p>
+            <button :disabled="busy || !valid || editingBody" @click="send">{{ busy ? 'Sending...' : 'Send invitation' }}</button>
+          </section>
         </div>
       </section>
       <slot name="generator" />
@@ -382,13 +378,12 @@ onUnmounted(() => {
 .interview-tools-grid > * { min-width: 0; margin: 0; }
 @media (max-width: 1250px) { .interview-tools-grid { grid-template-columns: 1fr; } }
 .invitation-panel { margin: 0; }
-.invitation-confirm { display: flex; align-items: center; gap: 8px; font-weight: 400; line-height: 1.4; }
-.invitation-recipients input[type="checkbox"], .invitation-confirm input { width: 16px; height: 16px; min-height: 0; flex: 0 0 16px; margin: 0; padding: 0; }
+.invitation-recipients input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; flex: 0 0 16px; margin: 0; padding: 0; }
 .invitation-candidate-heading { display: flex; align-items: center; gap: 9px; }
 .invitation-email-editor { display: grid; gap: .5rem; margin-top: .75rem; }
 .invitation-preview { border: 1px solid #d8e2ef; border-radius: .5rem; background: #f8fafc; padding: .9rem; overflow-wrap: anywhere; }
 .preserve-lines { white-space: pre-wrap; }
-.interview-schedule-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 12px; align-items: start; }
+.interview-schedule-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 12px; align-items: start; }
 .recipient-selection, .interview-plan-form { min-width: 0; }
 .interview-recipient-search { display: block; min-width: 0; max-width: none; margin: 0; }
 .interview-recipient-search input { display: block; margin-top: 5px; }
@@ -406,8 +401,13 @@ onUnmounted(() => {
 .interview-plan-form label { margin: 0; }
 .interview-plan-form input, .interview-plan-form textarea { margin-bottom: 0; }
 .interview-plan-form > button { width: fit-content; }
-.invitation-email-options > summary { cursor: pointer; font-size: 12px; font-weight: 600; }
-.invitation-email-options > div { display: grid; gap: 10px; margin-top: 10px; }
 .interview-history-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }.interview-history-grid > * { min-width: 0; margin: 0; }.interview-history-grid :deep(table) { font-size: 12px; }.interview-history-grid :deep(.table-scroll), .interview-history-grid :deep(.compact-table-wrap) { max-height: 65vh; overflow: auto; }.interview-delivery-panel > details { margin-bottom: 12px; font-size: 12px; }
 @media (max-width: 1000px) { .interview-schedule-grid, .interview-history-grid { grid-template-columns: 1fr; } }
+.planner-steps { display: flex; gap: 10px; padding: 0; margin: 0; list-style: none; color: #64748b; font-size: 12px; flex-wrap: wrap; }
+.planner-steps li { padding: 6px 10px; background: #f1f5f9; border-radius: 6px; }
+.planner-steps [aria-current="step"] { background: #eaf0fa; color: #2456a6; font-weight: 600; }
+.invitation-review { display: grid; gap: 12px; min-width: 0; }
+.invitation-review select, .invitation-review textarea { display: block; margin-top: 5px; }
+.mail-body { margin: 0; padding: 14px; white-space: pre-wrap; overflow-wrap: anywhere; background: #f8fafc; border: 1px solid #dce2eb; border-radius: 8px; font: inherit; font-size: 13px; }
+.mail-subject { margin: 0; font-weight: 600; }
 </style>

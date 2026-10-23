@@ -57,7 +57,7 @@ class InvitationWorker:
             state = {
                 "id": record.id, "recipient": record.recipient, "candidate_name": record.candidate_name,
                 "job_title": record.job_title, "scheduled_at": utc(record.scheduled_at),
-                "meeting_url": record.meeting_url, "message": record.message,
+                "meeting_url": record.meeting_url, "message": record.message, "body_template": record.body_template,
             }
             try:
                 self.mailer.send(state)

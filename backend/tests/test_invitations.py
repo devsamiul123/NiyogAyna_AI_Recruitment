@@ -102,6 +102,21 @@ def processor(db, mailer):
     return InvitationWorker(sessionmaker(bind=db.get_bind(), expire_on_commit=False), mailer)
 
 
+def test_reviewed_body_template_is_saved_and_rendered_separately_for_each_recipient(client, db, ranked):
+    job_id, _, rows = ranked
+    template = "Welcome {{candidate_name}},\nYour {{job_title}} interview: {{interview_time}}\n{{meeting_url}}"
+    response = client.post(f"/api/v1/invitations/jobs/{job_id}", json=payload(rows, body_template=template))
+    assert response.status_code == 202, response.text
+    assert all(row.body_template == template for row in db.scalars(select(InterviewInvitation)))
+    mailer = FakeMailer()
+    asyncio.run(drain(processor(db, mailer)))
+    assert len(mailer.sent) == 2
+    for state in mailer.sent:
+        body = invitation_message(state, get_settings()).get_content()
+        assert f"Welcome {state['candidate_name']}" in body
+        assert state["meeting_url"] in body and "{{candidate_name}}" not in body
+
+
 @pytest.mark.parametrize("meeting_url", ["http://localhost:8080/candidate", "https://meet.example.com/interview"])
 def test_selected_invitations_persist_send_individually_and_prevent_duplicates(client, db, ranked, meeting_url):
     job_id, ids, rows = ranked

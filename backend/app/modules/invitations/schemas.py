@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.core.links import interview_link
 from app.modules.scheduling.limits import MAX_SCHEDULING_CANDIDATES
+from app.modules.invitations.templates import validate_template
 
 
 def future_time(value):
@@ -24,7 +25,13 @@ class InvitationRequest(BaseModel):
     calendar_version: int | None = Field(default=None, ge=0)
     meeting_url: str = Field(default_factory=interview_link, min_length=1, max_length=2000)
     message: str = Field(default="", max_length=2000)
+    body_template: str | None = Field(default=None, max_length=6000)
     contacts_reviewed: bool = Field(strict=True)
+
+    @field_validator("body_template")
+    @classmethod
+    def template(cls, value):
+        return validate_template(value)
 
     @field_validator("scheduled_at")
     @classmethod

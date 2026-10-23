@@ -135,6 +135,7 @@ def queue_invitations(db, job, payload):
             "cv_revision": item.cv_revision, "recipient": email,
             "candidate_name": (candidate["contact"].get("name") or "")[:200], "job_title": job.title,
             "scheduled_at": scheduled_at, "interview_id": session.id, "meeting_url": reachable_meeting_link(payload.meeting_url), "message": payload.message,
+            "body_template": payload.body_template,
             "status": "queued", "error_message": None,
         }
         if existing:
