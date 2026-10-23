@@ -109,13 +109,13 @@ onUnmounted(() => { stopped = true; planVersion++; sessionVersion++ })
     </header>
     <p v-if="error" class="notice error" role="alert">{{ error }} <button class="secondary" @click="scheduled">Refresh</button></p>
     <p v-if="loading || planLoading" role="status">Loading interview workspace...</p>
-    <SyntheticTranscripts v-if="interviewer && job" :key="job.id" :job-id="String(job.id)" :revision="sessions.map(row => [row.id, row.status, row.cv_id, row.scheduled_at, row.interviewer_joined_at, row.candidate_joined_at].join(':')).join(',')" @updated="deleted" />
     <InterviewPlanner
       v-if="interviewer && job" :key="job.id" ref="planner"
       :job-id="job.id" :job-title="job.title" :candidates="ranked" :manual-candidates="candidates"
       :sessions="sessions" :stale="cohortStale" :catalog-loading="planLoading || deleteBusy"
       @contact-saved="updateContact" @scheduled="scheduled" @busy-change="busy = $event"
     >
+      <template #generator><SyntheticTranscripts :job-id="String(job.id)" :revision="sessions.map(row => [row.id, row.status, row.cv_id, row.scheduled_at, row.interviewer_joined_at, row.candidate_joined_at].join(':')).join(',')" @updated="deleted" /></template>
       <template #sessions><InterviewSessionList :sessions="sessions" :job-id="jobId" :role="user.role" :loading="loading" :busy="busy" @deleted="deleted" @busy-change="deleteBusy = $event" /></template>
     </InterviewPlanner>
     <template v-else>

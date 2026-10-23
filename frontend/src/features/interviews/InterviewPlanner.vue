@@ -254,6 +254,7 @@ onUnmounted(() => {
 
 <template>
   <div class="interview-planner">
+    <div class="interview-tools-grid">
     <section class="panel invitation-panel">
       <div class="compact-heading">
         <h2>Schedule &amp; invite</h2>
@@ -357,6 +358,8 @@ onUnmounted(() => {
       <p v-else class="muted schedule-prompt">Select candidates to set the interview time.</p>
       </div>
     </section>
+    <slot name="generator" />
+    </div>
     <div class="interview-history-grid">
     <slot name="sessions" />
     <section class="panel interview-delivery-panel">
@@ -392,6 +395,9 @@ onUnmounted(() => {
 
 <style scoped>
 .interview-planner { display: grid; gap: 18px; }
+.interview-tools-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+.interview-tools-grid > * { min-width: 0; margin: 0; }
+@media (max-width: 1250px) { .interview-tools-grid { grid-template-columns: 1fr; } }
 .invitation-panel { margin: 0; }
 .invitation-recipients { display: grid; gap: .65rem; margin: 1rem 0; }
 .invitation-recipients label, .invitation-confirm { display: flex; align-items: flex-start; gap: .65rem; }
