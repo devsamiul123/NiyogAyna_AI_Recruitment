@@ -555,7 +555,7 @@ test('synthetic transcript generator selects existing sessions and clears select
       return new Response(JSON.stringify(history[0]))
     }
     if (url.includes('/dummy-transcript-sessions')) return new Response(JSON.stringify(!history.length && url.includes('/jobs/job/')
-      ? [{ interview_id: 'interview', cv_id: 'cv', filename: 'alex.pdf', candidate_name: 'Alex', scheduled_at: '2030-01-01T09:00:00Z', total_score: 80 }] : []))
+      ? [{ interview_id: 'interview', cv_id: 'cv', filename: 'alex.pdf', candidate_name: 'Alex', scheduled_at: '2030-01-01T09:00:00Z', total_score: 80 }, { interview_id: 'interview-two', cv_id: 'cv', filename: 'alex.pdf', candidate_name: 'Alex', scheduled_at: '2030-01-02T09:00:00Z', total_score: 80 }] : []))
     return new Response(JSON.stringify(url.includes('/jobs/job/') ? history : []))
   }
   const ai = useAISelection()
@@ -566,17 +566,17 @@ test('synthetic transcript generator selects existing sessions and clears select
   try {
     await flush()
     assert(ui.find(el => el.type === 'details' && el.props.id === 'synthetic-interviews'))
-    assert.equal(ui.button('Generate transcripts for 0 sessions').props.disabled, true)
+    assert.equal(ui.button('Generate transcript').props.disabled, true)
     assert(actions.length === 0)
     assert.equal(ui.find(el => el.type === 'select' && el.options.some(option => option._value === 'ollama')), undefined)
     const choose = ui.find(el => el.props['aria-label'] === 'Select session interview')
     choose.checked = true
     await dispatch(choose, 'change')
-    assert.equal(ui.button('Generate transcripts for 1 sessions').props.disabled, false)
-    await dispatch(ui.button('Generate transcripts for 1 sessions'), 'click')
+    assert.equal(ui.button('Generate transcript').props.disabled, false)
+    await dispatch(ui.button('Generate transcript'), 'click')
     assert.deepEqual(actions, [{ url: '/api/v1/cvs/jobs/job/dummy-transcripts', body: { interview_ids: ['interview'], provider: 'ollama', model: 'text-model', questions: 6, language: 'english', follow_ups: true } }])
     assert.equal(ui.find(el => el.type === 'a').props.href, '/interview-analysis/interview')
-    assert.equal(ui.button('Generate transcripts for 0 sessions').props.disabled, true)
+    assert.equal(ui.button('Generate transcript').props.disabled, true)
     assert.deepEqual(updates, ['updated'])
     ui.props.jobId = 'another-job'
     await flush()

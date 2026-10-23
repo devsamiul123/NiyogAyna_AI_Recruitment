@@ -19,13 +19,6 @@ const valid = computed(() => ai.ready.value && selected.value.length > 0 && sele
   Number.isInteger(settings.value.questions) &&
   settings.value.questions >= 2 && settings.value.questions <= 12)
 
-function variation(index) {
-  return [
-    ['Complete coverage', 'Focused coverage', 'Coverage gaps'][index % 3],
-    ['Strong answers', 'Mixed answers', 'Struggles'][Math.floor(index / 3 + index) % 3],
-    ['CV claims supported', 'Claims unsubstantiated', 'CV inconsistencies'][Math.floor(index / 9 + Math.floor(index / 3) + index) % 3],
-  ].join(' / ')
-}
 function date(value) { return new Date(value).toLocaleString() }
 async function refresh() {
   const current = ++version, jobId = props.jobId
@@ -99,8 +92,6 @@ onUnmounted(() => { stopped = true; version++; clearTimeout(timer) })
 <template>
   <details id="synthetic-interviews" class="panel synthetic-transcripts">
     <summary>Generate synthetic interview transcripts <span class="pill">Testing</span></summary>
-    <details class="generator-help"><summary>How test transcripts work</summary><p class="muted">Fill existing scheduled sessions using each candidate's scored CV and the job description. Each selected session becomes completed and labelled synthetic, keeping its session link and scheduled time.</p>
-    <p class="notice">Only empty sessions without participant activity are available. Generated conversations are fictional, do not count as real attendance and cancel pending invitation delivery. Coverage, answer quality and CV consistency vary across up to 27 scenarios.</p></details>
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     <div class="generator-settings">
       <label>Questions<input id="dummy-questions" v-model.number="settings.questions" type="number" min="2" max="12" :disabled="busy" /></label>
@@ -118,22 +109,19 @@ onUnmounted(() => { stopped = true; version++; clearTimeout(timer) })
     </div>
     <div v-if="visible.length" class="generator-candidates compact-table-wrap">
       <table class="compact-table">
-        <thead><tr><th>Select</th><th>Candidate / CV</th><th>Scheduled</th><th>CV score</th><th>Preview variation</th></tr></thead>
+        <thead><tr><th scope="col" aria-label="Select session"></th><th scope="col">Candidate</th><th scope="col">Date</th></tr></thead>
         <tbody>
           <tr v-for="session in visible" :key="session.interview_id">
             <td><input v-model="selected" type="checkbox" :value="session.interview_id" :disabled="busy || loading || reserved.has(session.interview_id) || (selected.length >= 50 && !selected.includes(session.interview_id))" :aria-label="'Select session ' + session.interview_id" /></td>
-            <td>{{ session.candidate_name }}<small>{{ session.filename }}</small></td>
-            <td>{{ date(session.scheduled_at) }}<small>{{ session.interview_id.slice(0, 8) }}</small></td>
-            <td>{{ session.total_score }}</td>
-            <td><span v-if="reserved.has(session.interview_id)">Generation queued</span><small v-else-if="selected.includes(session.interview_id)">{{ variation(selected.indexOf(session.interview_id)) }}</small><span v-else>Select to preview</span></td>
+            <td>{{ session.candidate_name }}</td>
+            <td>{{ date(session.scheduled_at) }}</td>
           </tr>
         </tbody>
       </table>
     </div>
     <p v-else class="muted">{{ loading ? 'Loading scheduled sessions…' : 'No eligible sessions. Schedule an interview for a current scored matching or close CV first. Existing transcripts and sessions with participant activity are excluded.' }}</p>
     <div class="actions">
-      <button :disabled="busy || loading || !valid" @click="generate">{{ busy ? 'Queueing…' : 'Generate transcripts for ' + selected.length + ' sessions' }}</button>
-      <p class="muted">One transcript per selected session, up to 50 per batch. Saved batches continue after you leave or sign out. CV content is sent to the selected text model.</p>
+      <button :disabled="busy || loading || !valid" @click="generate">{{ busy ? 'Queueing…' : 'Generate transcript' }}</button>
     </div>
     <details v-if="batches.length" :open="batches.some(row => ['queued', 'running'].includes(row.status))" class="generation-history">
       <summary>Generation queue &amp; results</summary>
@@ -174,5 +162,5 @@ onUnmounted(() => { stopped = true; version++; clearTimeout(timer) })
 .generation-batch progress { width: 100%; }
 .generation-result { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #e2e8f0; }
 @media (max-width: 750px) { .generator-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.synthetic-transcripts { padding: 14px; }.generator-help { font-size: 12px; margin-top: 10px; }.generator-help .notice { padding: 8px; }.generator-settings { max-width: 440px; gap: 10px; margin: 10px 0; }.generator-candidates { max-height: 30vh; margin: 8px 0; }.generator-candidates th, .generator-candidates td { padding: 7px 9px; font-size: 12px; }.generator-toolbar { gap: 10px; }.generation-history { margin-top: 10px; }.generation-batch { padding: 10px; }
+.synthetic-transcripts { padding: 14px; }.generator-settings { max-width: 440px; gap: 10px; margin: 10px 0; }.generator-candidates { max-height: 30vh; margin: 8px 0; }.generator-candidates th, .generator-candidates td { padding: 7px 9px; font-size: 12px; }.generator-toolbar { gap: 10px; }.generation-history { margin-top: 10px; }.generation-batch { padding: 10px; }
 </style>
