@@ -334,7 +334,6 @@ onUnmounted(() => {
         <slot name="generator" />
         <section class="panel interview-delivery-panel">
           <h2>History</h2>
-          <details><summary>Delivery status help</summary><p class="scr-caption">Sent means accepted by the mail server. Check uncertain deliveries before resending. Email failures do not remove sessions.</p></details>
           <p v-if="!data.invitations.length" class="scr-caption">No invitations yet.</p>
           <div v-if="data.invitations.length" class="compact-table-wrap interview-history-scroll">
             <table class="compact-table">

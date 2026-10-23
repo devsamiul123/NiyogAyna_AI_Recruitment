@@ -177,14 +177,14 @@ onUnmounted(() => {
       <div>
         <p class="eyebrow">PRE-INTERVIEW / APPLIED JOBS</p>
         <h1>{{ workspace?.job.title || (route.params.jobId ? 'Job collection' : 'Applied Jobs') }}</h1>
-        <p class="muted">Collect CVs by job. Extract when youâ€™re ready.</p>
+        <p class="muted">Collect CVs by job. Extract when you're ready.</p>
       </div>
       <div v-if="jobs.length && route.params.jobId" class="cv-job-select">
         <label for="cv-job">Job collection</label>
         <select id="cv-job" :value="route.params.jobId" @change="openJob">
           <option v-for="job in jobs" :key="job.id" :value="job.id">{{ job.title }}</option>
         </select>
-        <RouterLink :to="'/jobs/' + route.params.jobId" class="cv-caption">View job description â†—</RouterLink>
+        <RouterLink :to="'/jobs/' + route.params.jobId" class="cv-caption">View job description</RouterLink>
         <RouterLink :to="{ path: '/interviews', query: { job: route.params.jobId } }" class="cv-caption">Schedule interviews</RouterLink>
         <RouterLink :to="'/cv-library/' + route.params.jobId + '/dummy-applications'" class="button secondary">Generate dummy applications</RouterLink>
       </div>
@@ -195,7 +195,7 @@ onUnmounted(() => {
       <button class="secondary" @click="cv.refresh()">Refresh</button>
     </p>
     <p v-if="notice" class="notice cv-success" role="status">{{ notice }}</p>
-    <p v-if="loading" class="notice" role="status">Loading applied jobsâ€¦</p>
+    <p v-if="loading" class="notice" role="status">Loading applied jobs</p>
     <section v-if="!loading && !jobs.length && !error" class="panel cv-empty">
       <h2>Start with a job description</h2>
       <p>Create a job, then collect its candidate and interviewer CVs here.</p>
