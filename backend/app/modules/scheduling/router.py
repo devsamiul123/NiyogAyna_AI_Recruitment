@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AwareDatetime, Field
 from app.modules.auth.dependencies import CurrentUser, Database, require_admin, require_interviewer
 from app.modules.scheduling.models import OfficeCalendar
+from app.modules.scheduling.limits import MAX_SCHEDULING_CANDIDATES
 from app.modules.scheduling.service import CalendarSettings, StrictModel, calendar_read, schedule_times
 
 router = APIRouter(prefix="/api/v1/scheduling", tags=["Office calendar"])
@@ -39,7 +40,7 @@ def update_calendar(payload: CalendarUpdate, db: Database):
 class Preview(StrictModel):
     scheduled_at: AwareDatetime | None = None
     local_start: datetime | None = None
-    count: int = Field(default=1, ge=1, le=50)
+    count: int = Field(default=1, ge=1, le=MAX_SCHEDULING_CANDIDATES)
     interval_minutes: int = Field(default=30, ge=5, le=240)
     calendar_version: int | None = Field(default=None, ge=0)
 

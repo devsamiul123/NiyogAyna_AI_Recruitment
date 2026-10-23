@@ -262,3 +262,31 @@ def test_batch_delete_disconnects_all_selected_rooms(client, db):
         for identifier in selected:
             rooms.pop(identifier, None)
             signal_tickets.pop(str(identifier), None)
+
+
+def test_select_all_schedules_more_than_fifty_and_uses_the_same_preview_limit(client, db):
+    from pydantic import ValidationError
+    from app.modules.invitations.schemas import InvitationRequest
+    job = make_job(client)
+    candidates = [Candidate(job_id=UUID(job["id"]), full_name=f"Fictional applicant {index}",
+        email=f"applicant{index}@example.com") for index in range(51)]
+    db.add_all(candidates)
+    db.commit()
+    start = datetime(2030, 1, 1, 10, tzinfo=timezone.utc).isoformat()
+    preview = client.post('/api/v1/scheduling/preview', json={"scheduled_at": start, "count": 51})
+    assert preview.status_code == 200, preview.text
+    assert len(preview.json()["appointments"]) == 51
+    payload = {"job_id": job["id"], "candidate_ids": [str(row.id) for row in candidates], "scheduled_at": start}
+    response = client.post('/api/v1/interview-sessions/bulk', json=payload)
+    assert response.status_code == 201, response.text
+    assert len(response.json()) == 51
+    assert len({row["candidate_id"] for row in response.json()}) == 51
+    assert datetime.fromisoformat(response.json()[-1]["scheduled_at"]).replace(tzinfo=timezone.utc) == datetime.fromisoformat(preview.json()["appointments"][-1]["start"])
+    invitation = {"score_ids": payload["candidate_ids"], "scheduled_at": start, "contacts_reviewed": True}
+    assert len(InvitationRequest(**invitation).score_ids) == 51
+    invitation["score_ids"] = [uuid4() for _ in range(501)]
+    with pytest.raises(ValidationError):
+        InvitationRequest(**invitation)
+    assert client.post('/api/v1/scheduling/preview', json={"scheduled_at": start, "count": 501}).status_code == 422
+    payload["candidate_ids"] = [str(value) for value in invitation["score_ids"]]
+    assert client.post('/api/v1/interview-sessions/bulk', json=payload).status_code == 422

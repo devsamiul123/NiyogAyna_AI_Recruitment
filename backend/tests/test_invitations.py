@@ -324,6 +324,8 @@ def link_scored_application(db, job_id, row):
 def test_explicit_application_identity_is_used_and_existing_appointment_reused(client, db, ranked, legacy):
     job_id, ids, rows = ranked
     candidate = link_scored_application(db, job_id, rows[0])
+    refreshed = client.get(f"/api/v1/screening/jobs/{job_id}/ranking").json()["candidates"]
+    assert next(row for row in refreshed if row["id"] == rows[0]["id"])["candidate_id"] == str(candidate.id)
     if legacy:
         candidate.user_id = None
         db.commit()

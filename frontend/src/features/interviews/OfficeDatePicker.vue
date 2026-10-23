@@ -3,8 +3,9 @@ import { computed, ref, watch } from 'vue'
 const props = defineProps({ modelValue: String, settings: Object, disabled: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const month = ref('')
+const timeDraft = ref('09:00')
 const selected = computed(() => props.modelValue?.slice(0, 10) || '')
-const clock = computed(() => props.modelValue?.slice(11, 16) || '09:00')
+const clock = computed(() => props.modelValue?.slice(11, 16) || timeDraft.value)
 const iso = (date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 watch(
@@ -55,7 +56,11 @@ const dates = computed(() => {
 })
 const info = computed(() => (selected.value ? dayInfo(selected.value) : null))
 function choose(value) {
-  emit('update:modelValue', `${value}T${clock.value}`)
+  emit('update:modelValue', value ? `${value}T${clock.value}` : '')
+}
+function chooseTime(value) {
+  timeDraft.value = value
+  if (selected.value) emit('update:modelValue', `${selected.value}T${value}`)
 }
 function move(delta) {
   const value = new Date(month.value + '-01T12:00:00')
@@ -94,11 +99,11 @@ function move(delta) {
           :class="{ selected: selected === day.value, holiday: day.holiday }"
           :disabled="disabled || day.blocked"
           :title="day.label"
+          :aria-pressed="selected === day.value"
           :aria-label="day.value + ': ' + day.label"
           @click="choose(day.value)"
         >
-          {{ day.number }}<small v-if="day.holiday">Holiday</small
-          ><small v-else-if="day.office?.closed">Closed</small></button
+          {{ day.number }}<span v-if="day.holiday" class="office-holiday-dot" aria-hidden="true"></span></button
         ><span v-else></span
       ></template>
     </div>
@@ -118,13 +123,10 @@ function move(delta) {
           type="time"
           required
           :disabled="disabled"
-          @input="emit('update:modelValue', `${selected}T${$event.target.value}`)"
+          @input="chooseTime($event.target.value)"
       /></label>
     </div>
-    <p class="muted">
-      Maintained {{ settings.range_start }} through {{ settings.range_end }}. Shaded dates are unavailable.
-    </p>
-    <p v-if="info" class="muted">
+    <p v-if="info" class="office-day-info">
       {{ info.label
       }}<template v-if="!info.blocked"
         ><span v-for="pause in info.office.breaks" :key="pause.start">
@@ -137,40 +139,53 @@ function move(delta) {
 
 <style scoped>
 .office-picker {
+  grid-column: 1 / -1;
   border: 1px solid #d8e2ef;
   border-radius: 10px;
   padding: 8px;
   max-width: 390px;
   width: 100%;
+  min-width: 0;
 }
-.office-month,
-.office-inputs {
+.office-month {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 .office-inputs {
-  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
 }
 .office-inputs label {
-  flex: 1;
+  min-width: 0;
+  font-size: 11px;
 }
+.office-inputs input { display: block; width: 100%; margin-top: 4px; padding: 6px; font-size: 12px; }
 .office-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   text-align: center;
 }
 .office-grid > span {
-  padding: 4px;
-  font-size: 12px;
+  padding: 4px 0;
+  font-size: 10px;
 }
 .office-date {
-  min-height: 30px;
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  height: 32px;
+  min-height: 0;
   padding: 3px;
   background: #f1f5f9;
   color: #334155;
   border: 1px solid transparent;
+  font-size: 12px;
 }
 .office-date.selected {
   background: #e0f2fe;
@@ -183,8 +198,7 @@ function move(delta) {
 .office-date.holiday {
   background: #fff7ed;
 }
-.office-date small {
-  display: block;
-  font-size: 10px;
-}
+.office-holiday-dot { position: absolute; bottom: 3px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: #b45309; }
+.office-day-info { margin: 8px 0 0; font-size: 11px; color: #64748b; }
+.office-month button { padding: 5px; font-size: 11px; }
 </style>

@@ -15,14 +15,18 @@ def utc(value):
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
-def selected_candidate(db, job, score_id):
+def selected_candidate(db, job, score_id, rankings=None):
     item = db.scalar(
         select(ScoringItem).join(ScoringBatch)
         .where(ScoringItem.id == score_id, ScoringBatch.job_id == job.id)
     )
     if not item:
         raise HTTPException(404, "Scored candidate not found")
-    rows = ranking(db, job, item.batch_id)["candidates"]
+    if rankings is None:
+        rankings = {}
+    if item.batch_id not in rankings:
+        rankings[item.batch_id] = ranking(db, job, item.batch_id)["candidates"]
+    rows = rankings[item.batch_id]
     candidate = next((row for row in rows if row["id"] == score_id and not row["stale"]), None)
     if not candidate:
         raise HTTPException(409, "Reload current scores before inviting this candidate")
@@ -103,8 +107,9 @@ def queue_invitations(db, job, payload):
     ensure_capacity(db, len(payload.score_ids))
     records = []
     selected = []
+    rankings = {}
     for score_id in payload.score_ids:
-        candidate, item, email = selected_candidate(db, job, score_id)
+        candidate, item, email = selected_candidate(db, job, score_id, rankings)
         selected.append((candidate, item, email))
     candidate_ids = set()
     from app.modules.scheduling.service import schedule_times

@@ -87,7 +87,7 @@ test('one scheduling form creates a session without email or a manual CV choice'
     assert(ui.find(el => el.props.id === 'synthetic-interviews'))
     ui.find(el => el.props['aria-label'] === 'Send invitation email').props['onUpdate:modelValue'](false)
     await flush()
-    await ui.find(el => el.type === 'button' && content(el).trim() === 'Select first 50').props.onClick()
+    await ui.find(el => el.type === 'button' && content(el).trim() === 'Select all').props.onClick()
     await flush()
     assert.equal(ui.find(el => el.props.id === 'session-cv'), undefined)
     const date = ui.find(el => el.props.type === 'datetime-local')
@@ -169,7 +169,7 @@ test('bulk scheduling shares the selected job, candidate list and staggered star
     await flush()
     ui.find(el => el.props['aria-label'] === 'Send invitation email').props['onUpdate:modelValue'](false)
     await flush()
-    await ui.find(el => el.type === 'button' && content(el).trim() === 'Select first 50').props.onClick()
+    await ui.find(el => el.type === 'button' && content(el).trim() === 'Select all').props.onClick()
     await flush()
     const date = ui.find(el => el.props.type === 'datetime-local')
     date.value = '2030-01-01T10:00'
@@ -338,5 +338,20 @@ test('office date picker displays holidays and uses specific-date hours on a wee
     assert(ui.find(el => el.props['aria-label'] === '2030-01-02: Public holiday').props.disabled)
     assert(!ui.find(el => el.props['aria-label']?.startsWith('2030-01-06:')).props.disabled)
     assert(content(ui.root).includes('10:00') && content(ui.root).includes('14:00') && content(ui.root).includes('Lunch'))
+  } finally { ui.stop() }
+})
+
+test('calendar keeps a time chosen before the date without emitting an incomplete datetime', async () => {
+  const updates = []
+  const settings = { range_start: '2030-01-01', range_end: '2030-01-07', timezone: 'Asia/Dhaka', holidays: [],
+    week: Array.from({ length: 7 }, (_, weekday) => ({ weekday, closed: false, start: '09:00', end: '17:00', breaks: [] })) }
+  const ui = mount(OfficePicker, { settings, modelValue: '', 'onUpdate:modelValue': value => updates.push(value) })
+  try {
+    const clock = ui.find(el => el.props.type === 'time')
+    await clock.props.onInput({ target: { value: '11:30' } })
+    await flush()
+    assert.deepEqual(updates, [])
+    await ui.find(el => el.props['aria-label']?.startsWith('2030-01-01:')).props.onClick()
+    assert.deepEqual(updates, ['2030-01-01T11:30'])
   } finally { ui.stop() }
 })

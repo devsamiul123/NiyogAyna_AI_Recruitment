@@ -327,7 +327,45 @@ test('unconfigured mail and historical rankings cannot enable invitation sending
   try {
     await flush()
     assert.ok(content(ui.root).includes('Email delivery is unavailable'))
-    assert.equal(ui.find((el) => el.type === 'form'), undefined)
+    assert.equal(ui.button('Schedule & send invitations').props.disabled, true)
+  } finally { ui.stop(); globalThis.fetch = original }
+})
+
+test('select all keeps one applicant list across email modes and submits more than fifty candidates', async () => {
+  const original = globalThis.fetch, actions = []
+  const applicants = Array.from({ length: 60 }, (_, index) => ({ id: 'candidate-' + index, full_name: 'Candidate ' + index, email: `person${index}@example.com` }))
+  const scores = applicants.map((person, index) => ({ id: 'score-' + index, cv_id: 'cv-' + index, candidate_id: person.id,
+    filename: index + '.pdf', contact: { name: person.full_name, email: person.email }, result: { total_score: 80 } }))
+  globalThis.fetch = async (url, options) => {
+    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false } }))
+    if (options.method === 'POST') actions.push({ url, body: JSON.parse(options.body) })
+    return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
+  }
+  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', candidates: scores, manualCandidates: applicants })
+  try {
+    await flush()
+    await ui.button('Select all').props.onClick()
+    await flush()
+    const rows = descendants(ui.root).filter(el => el.props.class === 'invitation-candidate')
+    assert.equal(rows.length, 60)
+    assert.match(content(ui.root), /60 selected/)
+    await dispatch(ui.find(el => el.props.type === 'datetime-local'), 'input', '2030-01-01T10:00')
+    ui.find(el => el.props['aria-label'] === 'Send invitation email').props['onUpdate:modelValue'](false)
+    await flush()
+    assert.deepEqual(descendants(ui.root).filter(el => el.props.class === 'invitation-candidate'), rows)
+    assert.match(content(ui.root), /60 selected/)
+    await dispatch(ui.find(el => el.type === 'form'), 'submit')
+    assert.deepEqual(actions[0].body.candidate_ids, applicants.map(row => row.id))
+    ui.find(el => el.props['aria-label'] === 'Send invitation email').props['onUpdate:modelValue'](true)
+    await flush()
+    await ui.button('Select all').props.onClick()
+    await flush()
+    const review = ui.find(el => el.props['aria-label'] === 'Confirm interview details')
+    review.checked = true
+    await dispatch(review, 'change')
+    await dispatch(ui.find(el => el.type === 'form'), 'submit')
+    assert.deepEqual(actions[1].body.score_ids, scores.map(row => row.id))
+    assert(!content(ui.root).includes('Reload office calendar'))
   } finally { ui.stop(); globalThis.fetch = original }
 })
 

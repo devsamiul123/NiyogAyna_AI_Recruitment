@@ -7,7 +7,7 @@ from sqlalchemy.orm import defer
 from app.modules.admin.service import processing_limits
 from app.modules.cvs.workflow_guard import ensure_workflow_available
 from app.core.config import get_settings
-from app.modules.applications.models import ApplicationCV
+from app.modules.applications.models import ApplicationCV, JobApplication
 from app.modules.jobs.schemas import ScoreWeights
 from app.modules.screening.models import SemanticSearch, SemanticMatch, ScoringBatch, ScoringItem
 from app.modules.screening.privacy import SENSITIVE
@@ -398,7 +398,11 @@ def ranking(db, job, cohort_id=None):
         .order_by(ScoringItem.created_at.desc(), ScoringItem.id.desc())
     ).all()
     matches = current_matches(db, job)
-    cvs = {cv.id: cv for cv in db.scalars(select(ApplicationCV).where(ApplicationCV.job_id == job.id))}
+    cv_rows = db.execute(select(ApplicationCV, JobApplication.candidate_id)
+        .outerjoin(JobApplication, ApplicationCV.application_id == JobApplication.id)
+        .where(ApplicationCV.job_id == job.id)).all()
+    cvs = {cv.id: cv for cv, _ in cv_rows}
+    candidate_ids = {cv.id: identifier for cv, identifier in cv_rows}
     rows, seen = [], set()
     for item in items:
         cv = cvs.get(item.cv_id)
@@ -417,6 +421,7 @@ def ranking(db, job, cohort_id=None):
             {
                 "id": item.id,
                 "cv_id": cv.id,
+                "candidate_id": candidate_ids.get(cv.id),
                 "filename": cv.filename,
                 "source": cv.source,
                 "contact": cv.screening_contact or {},

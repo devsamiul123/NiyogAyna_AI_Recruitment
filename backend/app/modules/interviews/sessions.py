@@ -11,6 +11,7 @@ from app.modules.interviews.models import Interview, InterviewIdentityReference
 from app.modules.jobs.models import Job
 from app.modules.jobs.service import owned_job
 from app.core.config import get_settings
+from app.modules.scheduling.limits import MAX_SCHEDULING_CANDIDATES
 
 router = APIRouter(prefix="/api/v1/interview-sessions", tags=["Interview sessions"])
 
@@ -134,7 +135,7 @@ def create_session(payload: SessionCreate, user: CurrentUser, db: Database):
 class BulkSessions(BaseModel):
     model_config = ConfigDict(extra="forbid")
     job_id: UUID
-    candidate_ids: list[UUID] = Field(min_length=1, max_length=50)
+    candidate_ids: list[UUID] = Field(min_length=1, max_length=MAX_SCHEDULING_CANDIDATES)
     scheduled_at: AwareDatetime
     interval_minutes: int = Field(default=30, ge=5, le=240)
     calendar_version: int | None = Field(default=None, ge=0)

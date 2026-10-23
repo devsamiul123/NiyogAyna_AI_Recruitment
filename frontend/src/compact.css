@@ -359,26 +359,6 @@
   margin: 0;
   padding: 20px;
 }
-.interview-plan-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 18px;
-}
-.interview-plan-form > .invitation-preview,
-.interview-plan-form > .invitation-confirm,
-.interview-plan-form > .interview-appointment-preview,
-.interview-plan-form > p,
-.interview-plan-form > button {
-  grid-column: 1 / -1;
-}
-.interview-plan-form > button {
-  width: fit-content;
-}
-.interview-recipient-search {
-  min-width: 220px;
-  max-width: 350px;
-  flex: 1;
-}
 .interview-appointment-preview ol {
   display: grid;
   gap: 6px;
@@ -409,9 +389,6 @@
   .interview-job-picker {
     width: 100%;
   }
-  .interview-plan-form {
-    grid-template-columns: 1fr;
-  }
 }
 
 .jd-detail-layout .jd-workflow-column {
@@ -435,12 +412,6 @@
   position: sticky;
   top: 0;
   z-index: 1;
-}
-.interview-planner .invitation-recipients,
-.interview-manual-candidates.compact-selection {
-  max-height: 90vh;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
 }
 .session-delete-confirm h3 {
   margin: 0 0 6px;

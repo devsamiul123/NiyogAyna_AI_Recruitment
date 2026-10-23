@@ -4,6 +4,7 @@ from uuid import UUID
 from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.core.links import interview_link
+from app.modules.scheduling.limits import MAX_SCHEDULING_CANDIDATES
 
 
 def future_time(value):
@@ -17,7 +18,7 @@ def future_time(value):
 
 class InvitationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    score_ids: list[UUID] = Field(min_length=1, max_length=50)
+    score_ids: list[UUID] = Field(min_length=1, max_length=MAX_SCHEDULING_CANDIDATES)
     scheduled_at: datetime
     interval_minutes: int = Field(default=30, ge=5, le=240)
     calendar_version: int | None = Field(default=None, ge=0)
