@@ -44,3 +44,18 @@ test('participant login preserves only a validated interview room path', () => {
   assert.equal(loginDestination({ role: 'interviewer' }, '/interviews/' + id), '/interviews/' + id)
   assert.equal(candidateReturn('/candidate/interviews/' + id + '?admin=true'), '')
 })
+
+for (const status of [401, 403, 404]) test(`session polling clears media session access after ${status}`, async () => {
+  let allowed = true
+  const clock = timers()
+  const room = useInterviewSession(async () => {
+    if (!allowed) throw Object.assign(new Error('Session unavailable'), { status })
+    return { id: 'one', status: 'in_progress' }
+  }, clock.schedule, clock.cancel)
+  await room.load('one')
+  assert.equal(room.session.value.id, 'one')
+  allowed = false
+  await clock.tick()
+  assert.equal(room.session.value, null)
+  room.stop()
+})

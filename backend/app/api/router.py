@@ -17,6 +17,7 @@ from app.modules.interviews.identity import router as identity_router
 from app.modules.interviews.router import router as interviews_router
 from app.modules.interviews.sessions import router as sessions_router
 from app.modules.interviews.signaling import router as signaling_router
+from app.modules.interviews.livekit import router as livekit_router
 from app.modules.interviews.transcripts import router as transcript_router
 from app.modules.invitations.router import router as invitations_router
 from app.modules.jobs.generation_router import router as generation_router
@@ -37,7 +38,7 @@ for feature_router in (
 
 router = APIRouter()
 for feature_router in (
-    sessions_router, signaling_router, transcript_router, identity_router,
+    sessions_router, signaling_router, livekit_router, transcript_router, identity_router,
     interviewer_router, auth_router, admin_router, diagrams_router, documents_router,
     publishing_router, applications_router, application_links_router, scheduling_router,
 ):

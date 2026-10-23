@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     interview_audio_retention_minutes: int = Field(default=30, ge=1, le=1440)
     interview_identity_dir: str = "data/interview_identity"
     interview_model_cache: str = "data/speech_models"
+    interview_media_provider: str = Field(default="p2p", pattern="^(p2p|livekit)$")
+    livekit_url: str = ""
+    livekit_api_key: SecretStr = SecretStr("")
+    livekit_api_secret: SecretStr = SecretStr("")
     webrtc_ice_servers: str = "[]"
     session_hours: int = Field(default=8, ge=1, le=168)
     session_cookie_secure: bool = False # convert into true in production when protocol is https

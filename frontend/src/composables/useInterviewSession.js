@@ -19,7 +19,7 @@ export function useInterviewSession(api = request, schedule = setTimeout, cancel
     } catch (exception) {
       if (!stopped && current === version) {
         error.value = exception.message
-        if (exception.status === 404) {
+        if ([401, 403, 404].includes(exception.status)) {
           session.value = null
           id = ''
         }

@@ -86,6 +86,7 @@ watch(
   () => session.value?.id,
   (id) => {
     if (id) transcript.load(session.value)
+    else call.disconnect()
   }
 )
 watch(

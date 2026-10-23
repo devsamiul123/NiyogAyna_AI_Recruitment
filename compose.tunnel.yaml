@@ -1,0 +1,12 @@
+services:
+  tunnel:
+    image: cloudflare/cloudflared:2026.10.3
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set the Cloudflare tunnel connector token}
+    networks:
+      - app
+    depends_on:
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped

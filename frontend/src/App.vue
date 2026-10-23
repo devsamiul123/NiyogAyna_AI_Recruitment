@@ -18,9 +18,9 @@ const links = computed(() => user.value?.role === 'interviewer' ? [
   { to: '/', label: 'Overview' },
   { to: '/jobs', label: 'Jobs' },
   { to: '/cv-library', label: 'Applied Jobs' },
-  { to: '/candidates', label: 'Candidates' },
   { to: '/interviews', label: 'Interviews' },
   { to: '/interview-analysis', label: 'Analysis & reports' },
+  { to: '/candidates', label: 'Candidates' },
   { to: '/profile', label: 'My profile' },
 ] : user.value?.role === 'admin' ? [{ to: '/admin', label: 'Accounts' }, { to: '/admin/processing-limits', label: 'Processing limits' }, { to: '/admin/office-calendar', label: 'Office calendar' }, { to: '/admin/documents', label: 'Company documents' }, { to: '/admin/diagrams', label: 'Workflow diagrams' }] : [{ to: '/candidate/jobs', label: 'Open jobs' }, { to: '/candidate/applications', label: 'My applications' }, { to: '/candidate/interviews', label: 'Interviews' }, { to: '/candidate', label: 'My account' }])
 async function signOut() {

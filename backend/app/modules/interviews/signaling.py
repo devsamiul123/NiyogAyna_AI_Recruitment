@@ -61,6 +61,8 @@ def issue_signal_ticket(session_id: UUID, request: Request, response: Response, 
 @router.get("/{session_id}/rtc-config")
 def rtc_config(session_id: UUID, user: CurrentUser, db: Database):
     session_for(db, session_id, user)
+    if get_settings().interview_media_provider == "livekit":
+        return {"transport": "livekit"}
     try:
         servers = json.loads(get_settings().webrtc_ice_servers)
         if not isinstance(servers, list) or len(servers) > 8:
@@ -87,6 +89,8 @@ async def close_session_connections(session_id):
     for key, ticket in list(signal_tickets.items()):
         if ticket["session_id"] == session_id:
             signal_tickets.pop(key, None)
+    from app.modules.interviews.livekit import delete_room
+    await delete_room(session_id)
     room = rooms.pop(session_id, {})
     for socket in room.values():
         try:

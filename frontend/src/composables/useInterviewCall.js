@@ -11,6 +11,7 @@ export function useInterviewCall(options = {}) {
   const muted = ref(false)
   const cameraOff = ref(false)
   const connected = ref(false)
+  let liveRoom
   let socket, peer, timer, heartbeat, config, id, role
   let wanted = false
   let version = 0
@@ -169,6 +170,22 @@ export function useInterviewCall(options = {}) {
       muted.value = false
       cameraOff.value = !video
       wanted = true
+      if (config.transport === 'livekit') {
+        const credentials = await api('/interview-sessions/' + id + '/livekit-token', { method: 'POST' })
+        if (current !== version) return false
+        const { joinLiveKit } = await import('../features/interviews/livekit.js')
+        if (current !== version) return false
+        const joined = await joinLiveKit(credentials, stream, role, (update) => {
+          if (current !== version) return
+          if ('remote' in update) remoteStream.value = update.remote
+          state.value = update.state
+          connected.value = update.connected
+          if (update.error) error.value = update.error
+        })
+        if (current !== version) { joined.disconnect(); return false }
+        liveRoom = joined
+        return true
+      }
       return await openSocket()
     } catch (exception) {
       if (current !== version) return false
@@ -192,6 +209,7 @@ export function useInterviewCall(options = {}) {
   }
   function reconnect() {
     if (!wanted || !localStream.value) return
+    if (config?.transport === 'livekit') { connect(id, role, !cameraOff.value); return }
     version++
     if (timer) cancel(timer)
     if (heartbeat) clear(heartbeat)
@@ -210,6 +228,8 @@ export function useInterviewCall(options = {}) {
     timer = heartbeat = null
     socket?.close()
     socket = null
+    liveRoom?.disconnect()
+    liveRoom = null
     closePeer()
     releaseMedia()
     state.value = 'idle'

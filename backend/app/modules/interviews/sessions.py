@@ -258,11 +258,13 @@ def start_session(session_id: UUID, user: CurrentUser, db: Database):
 
 
 @router.post("/{session_id}/end")
-def end_session(session_id: UUID, user: CurrentUser, db: Database):
+async def end_session(session_id: UUID, user: CurrentUser, db: Database):
     record, role = session_for(db, session_id, user, True)
     if role != "interviewer":
         raise HTTPException(403, "Only the interviewer can end the session")
     if record.status != "completed":
         record.status, record.ended_at = "completed", datetime.now(timezone.utc)
     db.commit()
+    from app.modules.interviews.signaling import close_session_connections
+    await close_session_connections(session_id)
     return session_read(db, record, role)

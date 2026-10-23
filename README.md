@@ -270,6 +270,8 @@ Admins can open **Office calendar**, enable rules and set common office hours an
 
 ### Conduct an interview on one PC or a LAN
 
+For candidates on other networks, follow the [Cloudflare Tunnel + LiveKit setup guide](docs/public-interviews.md). It provides a stable public HTTPS application address and managed interview media connectivity, with server-only credentials and the existing account/consent workflow. LAN P2P remains the default until `INTERVIEW_MEDIA_PROVIDER=livekit` is configured.
+
 1. Use an explicitly account-linked candidate/application. Imported contact email alone does not grant room access.
 2. Open the assigned room as interviewer and candidate in separate browser sessions. Both choose **Join call** and allow microphone/camera access; audio-only joining is supported.
 3. The interviewer starts the connected session. After both participants consent to transcription, the host browser captures interviewer and candidate audio tracks separately and uploads short labelled chunks.
