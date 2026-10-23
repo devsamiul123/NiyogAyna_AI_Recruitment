@@ -12,6 +12,7 @@ import DriveImport from './DriveImport.vue'
 import ProcessingQueue from './ProcessingQueue.vue'
 import CVOverview from './CVOverview.vue'
 import DetailsDrawer from '../../components/DetailsDrawer.vue'
+import ScoreRing from '../../components/ScoreRing.vue'
 import { request } from '../../services/api.js'
 import { fileSize, statusLabel } from './status.js'
 const route = useRoute()
@@ -93,7 +94,6 @@ const ai = useAISelection()
 const search = ref('')
 const filter = ref('')
 const offset = ref(0)
-const historyOffset = ref(0)
 const active = computed(() => workspace.value?.active_batches || [])
 const stored = computed(() => workspace.value?.stats.waiting_text || 0)
 const queue = computed(() => [...active.value.map(row => ({ ...row, operation: row.operation === 'analysis' ? 'AI analysis' : 'Text extraction' })), ...semanticQueue.value.map(row => ({ ...row, operation: 'Semantic matching' })), ...(workspace.value?.scoring_batches || []).map(row => ({ ...row, operation: 'Scoring' }))].sort((a, b) => new Date(a.created_at) - new Date(b.created_at)))
@@ -290,7 +290,7 @@ onUnmounted(() => {
           <div class="table-scroll"><table class="data-table cv-file-table"><thead><tr><th>Candidate / CV</th><th>Progress</th><th>Score</th><th></th></tr></thead><tbody>
             <tr v-for="file in workspace.files" :key="file.id"><td><strong>{{ file.screening?.name || file.filename }}</strong><small>{{ file.screening?.email || file.filename }} / {{ file.source === 'synthetic' ? 'Dummy' : file.source.replaceAll('_', ' ') }}</small></td>
               <td><span class="cv-badge">{{ file.screening?.stale ? 'Refresh needed' : file.screening ? 'Scored' : semanticLabel(semanticStates.get(file.id)) === 'Not matched yet' ? statusLabel(file.status) : semanticLabel(semanticStates.get(file.id)) }}</span><details v-if="file.error_message"><summary>Issue</summary><p>{{ file.error_message }}</p></details></td>
-              <td><strong>{{ file.screening && !file.screening.stale ? file.screening.score.toFixed(1) : '-' }}</strong><small v-if="file.screening && !file.screening.stale">Rank {{ file.screening.rank }}</small></td>
+              <td class="cv-score-cell"><template v-if="file.screening && !file.screening.stale"><ScoreRing :score="file.screening.score" /><small>Rank {{ file.screening.rank }}</small></template><span v-else class="muted">-</span></td>
               <td><button class="secondary" :aria-label="'View data for ' + file.filename" @click="viewFile(file)">View</button></td></tr>
           </tbody></table><p v-if="!workspace.files.length" class="muted">No CVs in this view.</p></div>
           <div v-if="workspace.file_count > 25" class="cv-pagination"><button class="secondary" :disabled="offset === 0" @click="filePage(-1)">Previous</button><small>{{ offset + 1 }}-{{ Math.min(offset + 25, workspace.file_count) }} of {{ workspace.file_count }}</small><button class="secondary" :disabled="offset + 25 >= workspace.file_count" @click="filePage(1)">Next</button></div>
