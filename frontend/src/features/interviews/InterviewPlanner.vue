@@ -4,7 +4,7 @@ import OfficeDatePicker from './OfficeDatePicker.vue'
 import { request } from '../../services/api.js'
 import { useInvitations } from '../../composables/useInvitations.js'
 import { recipientRows } from './recipients.js'
-import { defaultBody, renderBody, templateError } from './invitationTemplate.js'
+import { defaultBody, renderBody, templateError, formatMailTime } from './invitationTemplate.js'
 
 const props = defineProps({
   jobId: { type: String, required: true },
@@ -71,19 +71,6 @@ const timeError = computed(() => {
   if (calendar.value?.settings.enabled) return previewError.value
   return new Date(time.value).getTime() > Date.now() ? '' : 'Choose a future interview date and time.'
 })
-const meetingError = computed(() => {
-  const value = meeting.value.trim()
-  if (!value) return 'Add an HTTP or HTTPS interview link.'
-  if (/[\x00-\x20\x7f\\]/.test(value)) return 'Enter a valid HTTP or HTTPS interview link.'
-  try {
-    const url = new URL(value)
-    if (!['http:', 'https:'].includes(url.protocol)) return 'Use an HTTP or HTTPS interview link.'
-    if (!url.hostname || url.username || url.password || url.port === '0') return 'Enter a valid HTTP or HTTPS interview link without embedded login details.'
-    return ''
-  } catch {
-    return 'Enter a valid HTTP or HTTPS interview link.'
-  }
-})
 const disabledReason = computed(() => {
   if (recipients.value.length > 500) return 'Select up to 500 candidates per scheduling run.'
   if (calendarLoading.value) return 'Loading office calendar.'
@@ -94,12 +81,12 @@ const disabledReason = computed(() => {
   if (loading.value) return 'Wait for invitation settings to load.'
   if (props.catalogLoading) return 'Wait for candidates to load.'
   if (sendEmail.value && !data.value.configured) return 'Email delivery is unavailable. Configure SMTP before sending.'
+  if (sendEmail.value && data.value.public_link_ready === false) return 'Ask an administrator to start the public tunnel before sending invitations.'
   if (sendEmail.value && props.stale) return 'Reload current approved scores before inviting candidates.'
   if (Object.keys(editors.value).length) return 'Save or cancel email changes before sending invitations.'
   if (!recipients.value.length) return 'Select at least one candidate.'
   if (!Number.isInteger(interval.value) || interval.value < 5 || interval.value > 240) return 'Use 5-240 minutes between interview starts.'
   if (timeError.value) return timeError.value
-  if (sendEmail.value && meetingError.value) return meetingError.value
   if (sendEmail.value && recipients.value.some(row => !row.score_id || row.stale || row.reserved || !row.contact.email)) return 'Every selected applicant needs a current score and saved email. Go back to update your selection.'
   if (!sendEmail.value && recipients.value.some(row => !row.candidate_id)) return 'Some selected CVs need an invitation to create their candidate record.'
   if (sendEmail.value && templateError(bodyTemplate.value)) return templateError(bodyTemplate.value)
@@ -152,7 +139,7 @@ async function send() {
     const sent = await mail.send({
       score_ids: recipients.value.map(candidate => candidate.score_id),
       scheduled_at: scheduleStart(), interval_minutes: interval.value, calendar_version: calendar.value.version,
-      meeting_url: meeting.value.trim(), body_template: bodyTemplate.value, contacts_reviewed: true,
+      body_template: bodyTemplate.value, contacts_reviewed: true,
     })
     if (sent && !stopped) {
       resetWizard()
@@ -196,8 +183,9 @@ function saveBody() {
   bodyTemplate.value = bodyDraft.value.trim(); editingBody.value = false
 }
 const emailPreview = computed(() => renderBody(bodyTemplate.value, {
-  candidate_name: recipients.value[previewIndex.value]?.name || 'Candidate', job_title: props.jobTitle,
-  interview_time: appointments.value[previewIndex.value]?.time || '', meeting_url: meeting.value,
+  candidate_name: recipients.value[previewIndex.value]?.contact.name || 'Candidate', job_title: props.jobTitle,
+  interview_time: formatMailTime(calendar.value?.settings.enabled ? slots.value[previewIndex.value]?.start : time.value ? new Date(new Date(time.value).getTime() + previewIndex.value * interval.value * 60000).toISOString() : null),
+  meeting_url: new URL(meeting.value).origin + '/interviews/[private session link]',
 }))
 const selectionCount = computed(() => recipients.value.length)
 const appointments = computed(() => {
@@ -323,6 +311,7 @@ onUnmounted(() => {
             <button :disabled="busy || !valid" :title="disabledReason" :aria-describedby="selectionCount && disabledReason ? formId + '-send-reason' : undefined">{{ busy ? 'Saving...' : 'Schedule' }}</button>
           </form>
           <section v-else class="invitation-review">
+            <p class="scr-caption">Each recipient gets a private link to their interview. The final link is created when the email is sent.</p>
             <div class="compact-heading"><h3>Email preview</h3><button class="text-button" :disabled="busy" @click="step = 'schedule'">Back</button><button v-if="!editingBody" class="secondary" :disabled="busy" @click="editBody">Edit email</button></div>
             <label>Preview recipient<select v-model.number="previewIndex" :disabled="busy"><option v-for="(candidate, index) in recipients" :key="candidate.id" :value="index">{{ candidate.name }} / {{ candidate.contact.email }}</option></select></label>
             <template v-if="editingBody">
@@ -357,6 +346,7 @@ onUnmounted(() => {
                   <a :href="invitation.meeting_url" target="_blank" rel="noopener noreferrer">Meeting link</a>
                   <button v-if="invitation.status === 'queued'" class="secondary" :disabled="busy" @click="mail.cancelInvitation(invitation.id)">Cancel email</button>
                   <button v-if="invitation.status === 'failed' && invitation.attempts < 3" class="secondary" :disabled="busy || !data.configured" @click="mail.retry(invitation.id)">Retry email</button>
+                  <button v-if="invitation.status === 'sent' && invitation.attempts < 3" class="text-button" :disabled="busy || !data.configured" title="Replaces the old link and its guest access" @click="mail.renewAccess(invitation.id)">Resend access link</button>
                 </div></td>
               </tr>
             </tbody>
@@ -381,8 +371,6 @@ onUnmounted(() => {
 .invitation-recipients input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; flex: 0 0 16px; margin: 0; padding: 0; }
 .invitation-candidate-heading { display: flex; align-items: center; gap: 9px; }
 .invitation-email-editor { display: grid; gap: .5rem; margin-top: .75rem; }
-.invitation-preview { border: 1px solid #d8e2ef; border-radius: .5rem; background: #f8fafc; padding: .9rem; overflow-wrap: anywhere; }
-.preserve-lines { white-space: pre-wrap; }
 .interview-schedule-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 12px; align-items: start; }
 .recipient-selection, .interview-plan-form { min-width: 0; }
 .interview-recipient-search { display: block; min-width: 0; max-width: none; margin: 0; }

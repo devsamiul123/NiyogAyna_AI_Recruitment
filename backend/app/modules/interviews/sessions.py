@@ -38,6 +38,10 @@ def participant_role(db, record, user):
     if job and user.role == "interviewer" and job.owner_id == user.id:
         return "interviewer"
     candidate = db.get(Candidate, record.candidate_id)
+    if getattr(user, "guest", False):
+        if user.interview_id == record.id and candidate and user.id == candidate.id:
+            return "candidate"
+        raise HTTPException(404, "Interview session not found")
     account_id = record.candidate_user_id or (candidate.user_id if candidate else None)
     if user.role == "candidate" and account_id == user.id:
         return "candidate"
@@ -234,7 +238,7 @@ def join_session(session_id: UUID, user: CurrentUser, db: Database):
     record, role = session_for(db, session_id, user, True)
     if record.status == "completed":
         raise HTTPException(409, "This interview has ended")
-    if role == "candidate" and record.candidate_user_id is None:
+    if role == "candidate" and record.candidate_user_id is None and not getattr(user, "guest", False):
         record.candidate_user_id = user.id
     field = role + "_joined_at"
     if getattr(record, field) is None:

@@ -2,10 +2,12 @@ from ipaddress import ip_address, ip_network
 from urllib.parse import urlsplit, urlunsplit
 from fastapi import HTTPException
 from app.core.config import get_settings
+from app.core.public_links import runtime_public_origin
 
 
 def application_origin(settings=None):
-    base = (settings or get_settings()).application_base_url.rstrip("/")
+    settings = settings or get_settings()
+    base = (runtime_public_origin(settings) or settings.application_base_url).rstrip("/")
     if any(ord(char) < 33 or ord(char) == 127 for char in base) or "\\" in base:
         raise HTTPException(503, "Configure a valid APPLICATION_BASE_URL origin")
     try:

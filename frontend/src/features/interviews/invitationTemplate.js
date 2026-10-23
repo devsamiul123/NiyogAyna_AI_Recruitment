@@ -9,3 +9,10 @@ export function templateError(value) {
   return ''
 }
 export const renderBody = (template, values) => template.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_, key) => values[key] ?? '')
+export function formatMailTime(value) {
+  const date = new Date(value)
+  if (!value || !Number.isFinite(date.getTime())) return ''
+  const pad = value => String(value).padStart(2, '0')
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][date.getUTCMonth()]
+  return `${pad(date.getUTCDate())} ${month} ${date.getUTCFullYear()} at ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`
+}

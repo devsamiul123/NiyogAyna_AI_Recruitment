@@ -56,7 +56,7 @@ The connector must show as connected in Cloudflare. The host needs outbound conn
 2. Sign in again. Secure cookies are intended for HTTPS; switching origins does not transfer an existing login session.
 3. HTTPS enables normal browser microphone/camera permission prompts. Remove reliance on Chrome insecure-origin flags for this URL.
 4. Publish new job posts and send new invitations after setting `APPLICATION_BASE_URL`. Newly generated links use this address; old emails/posts are not rewritten. Check any manually overridden invitation URL before sending.
-5. Keep the existing account-linked candidate/application workflow. A public room URL is not a bearer invitation: the assigned candidate must sign in. Repeated interview rounds use separate room IDs.
+5. New invitation emails contain a room-specific bearer link. Its single-use token opens candidate access without an account login; ordinary room URLs still require an assigned account. Repeated interview rounds use separate room IDs.
 
 ## 6. Test using genuinely different networks
 
@@ -78,6 +78,26 @@ The connector must show as connected in Cloudflare. The host needs outbound conn
 - Return to LAN P2P: set `INTERVIEW_MEDIA_PROVIDER=p2p`, `APPLICATION_BASE_URL=http://HOST_IP:8080` and `SESSION_COOKIE_SECURE=false`, stop the connector, then recreate backend/worker.
 
 ## Security and verification limits
+
+### Start and capture a Quick Tunnel from the application
+
+This option runs cloudflared inside the backend and captures the generated address. No connector token, domain or manual URL copying is needed.
+
+1. In the root .env set QUICK_TUNNEL_ENABLED=true. Keep your existing LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET settings, with INTERVIEW_MEDIA_PROVIDER=livekit for calls across networks.
+2. Rebuild the application once so the backend includes cloudflared and migration 0034 is applied:
+
+   `docker compose up -d --build`
+
+3. Sign in as admin at http://localhost:8080. Open **Public access**, then **Start public link**. Wait for **running** and the generated HTTPS address. This exposes the application through Cloudflare; only admins can start/stop the managed process. It does not start automatically on page load or application restart.
+4. Open the displayed HTTPS address. Sign in as the interviewer and use **Interviews**: select candidates, **Next**, choose date/time, enable **Send invitation email**, then **Schedule** to preview. **Edit email** changes the body template; keep {{candidate_name}} and {{meeting_url}}. Click **Send invitation** to create/reuse rooms and queue the mail.
+5. Each candidate receives https://HOST/interviews/SESSION_ID#invite=TOKEN. Opening it exchanges the fragment token through a same-origin POST, removes it from the address bar, and sets a room-only HttpOnly cookie. No candidate account is created or logged into. The candidate can join and consent to transcription; account pages, other interviews, transcript reads and biometric enrollment remain unavailable.
+6. Keep this PC, the backend, worker and tunnel running. Stopping/restarting the managed tunnel changes the address; new queued mail uses the current address. Mail waits while managed public access is unavailable. Previously delivered emails cannot be rewritten. For an upcoming sent invitation, **Delivery history > Resend access link** sends a replacement, revoking the old token and guest cookie; the existing three-delivery limit applies.
+
+Compose uses http://frontend:80 as the local tunnel origin and a shared public_links volume for a short-lived URL registry. Native backend runs need cloudflared installed on PATH; QUICK_TUNNEL_ORIGIN defaults to http://localhost:8080. The controller captures only the process it starts, not an existing terminal process. One API process/replica must own the controller. Controlled shutdown stops the child; after a hard native-process kill, check and stop any orphan cloudflared process yourself. Docker removes container processes when the container stops.
+
+The global application_origin() helper in backend/app/core/links.py reads the validated live registry before APPLICATION_BASE_URL, so other backend modules can reuse it. Invitation delivery always creates the exact room path with the latest origin. Only token hashes are stored; delivery-history URLs omit the token. Guest grants expire 24 hours after the scheduled time, while exchanged cookies last up to eight hours. Completion, deletion, schedule/account/contact changes, expiry and replacement invalidate access. Anyone holding the original unspent link can act as that candidate, so treat it as private. Account/password login and its cookie are separate; set SESSION_COOKIE_SECURE=true when operating staff accounts over public HTTPS.
+
+The registry expires within 35 seconds without the API process heartbeat; it reports local process registration, not independently verified Internet reachability. Do the two-network media test above. No actual public tunnel or live SMTP delivery was verified by local automated tests.
 
 ### Temporary demo without your own domain
 

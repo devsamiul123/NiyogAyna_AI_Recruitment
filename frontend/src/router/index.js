@@ -4,6 +4,8 @@ import JobsPage from '../features/jobs/JobsPage.vue'
 import CandidatesPage from '../features/candidates/CandidatesPage.vue'
 import InterviewSessionsPage from '../features/interviews/InterviewSessionsPage.vue'
 import InterviewRoomPage from '../features/interviews/InterviewRoomPage.vue'
+import InterviewEntry from '../features/interviews/InterviewEntry.vue'
+import PublicAccessPage from '../features/admin/PublicAccessPage.vue'
 import PostInterviewPage from '../features/post_interview/PostInterviewPage.vue'
 import LoginPage from '../features/auth/LoginPage.vue'
 import CandidateHomePage from '../features/auth/CandidateHomePage.vue'
@@ -31,6 +33,7 @@ const router = createRouter({
     { path: '/admin', component: AdminPage, meta: { admin: true } },
     { path: '/admin/processing-limits', component: ProcessingLimitsPage, meta: { admin: true } },
     { path: '/admin/office-calendar', component: OfficeCalendarPage, meta: { admin: true } },
+    { path: '/admin/public-access', component: PublicAccessPage, meta: { admin: true } },
     { path: '/admin/documents', component: DocumentsPage, meta: { admin: true } },
     { path: '/admin/diagrams', component: DiagramsPage, meta: { admin: true } },
     { path: '/candidate', component: CandidateHomePage },
@@ -58,7 +61,7 @@ const router = createRouter({
     { path: '/interview-analysis', component: PostInterviewPage, meta: { interviewer: true } },
     { path: '/assessments', redirect: '/interview-analysis', meta: { interviewer: true } },
     { path: '/interview-analysis/:interviewId', component: PostInterviewPage, meta: { interviewer: true } },
-    { path: '/interviews/:sessionId', component: InterviewRoomPage, meta: { interviewer: true } },
+    { path: '/interviews/:sessionId', component: InterviewEntry, meta: { public: true, interviewRoom: true } },
     { path: '/candidate/interviews', component: InterviewSessionsPage, meta: { candidate: true } },
     { path: '/candidate/interviews/:sessionId', component: InterviewRoomPage, meta: { candidate: true } },
     { path: '/ai', redirect: '/jobs', meta: { interviewer: true } },
@@ -68,6 +71,7 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  if (to.meta.interviewRoom) return
   const { user, restore } = useAuth()
   try {
     await restore()

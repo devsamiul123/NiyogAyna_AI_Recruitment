@@ -13,6 +13,7 @@ from app.modules.auth.dependencies import COOKIE_NAME, CurrentUser, Database
 from app.modules.auth.models import AuthSession, User
 from app.modules.auth.security import hash_token
 from app.modules.interviews.sessions import session_for
+from app.modules.interviews.guest_access import GUEST_COOKIE, guest_user
 
 router = APIRouter(prefix="/api/v1/interview-sessions", tags=["Interview calls"])
 rooms = {}
@@ -25,16 +26,17 @@ class Signal(BaseModel):
     data: dict | None = None
 
 
-def socket_user(socket, db, token_hash=None):
-    if token_hash is None:
-        token = socket.cookies.get(COOKIE_NAME, "")
-        if not token or len(token) > 128:
-            raise HTTPException(401)
-        token_hash = hash_token(token)
-    user = db.scalar(select(User).join(AuthSession).where(AuthSession.token_hash == token_hash, AuthSession.expires_at > datetime.now(timezone.utc)))
-    if not user:
-        raise HTTPException(401)
-    return user
+def socket_user(socket, db, token_hash=None, session_id=None):
+    hashes = [token_hash] if token_hash else [hash_token(value) for name in [GUEST_COOKIE, COOKIE_NAME]
+        if (value := socket.cookies.get(name, "")) and len(value) <= 128]
+    for value in hashes:
+        guest = guest_user(db, value, session_id) if session_id else None
+        if guest:
+            return guest
+        user = db.scalar(select(User).join(AuthSession).where(AuthSession.token_hash == value, AuthSession.expires_at > datetime.now(timezone.utc)))
+        if user:
+            return user
+    raise HTTPException(401)
 
 
 @router.post("/{session_id}/signal-ticket")
@@ -43,7 +45,7 @@ def issue_signal_ticket(session_id: UUID, request: Request, response: Response, 
     if record.status == "completed" or getattr(record, role + "_joined_at") is None:
         raise HTTPException(409, "Join an active interview before connecting the call")
     now = monotonic()
-    token_hash = hash_token(request.cookies[COOKIE_NAME])
+    token_hash = hash_token(request.cookies[GUEST_COOKIE if getattr(user, "guest", False) else COOKIE_NAME])
     for key, value in list(signal_tickets.items()):
         if value["expires_at"] <= now or (value["token_hash"] == token_hash and value["session_id"] == session_id):
             signal_tickets.pop(key, None)
@@ -119,7 +121,7 @@ async def signal_socket(socket: WebSocket, session_id: UUID, db: Database):
                 await socket.close(1008)
                 return
             token_hash = ticket["token_hash"]
-        user = socket_user(socket, db, token_hash)
+        user = socket_user(socket, db, token_hash, session_id)
         record, role = session_for(db, session_id, user)
         if record.status == "completed" or getattr(record, role + "_joined_at") is None:
             await socket.close(1008)
@@ -141,7 +143,7 @@ async def signal_socket(socket: WebSocket, session_id: UUID, db: Database):
             except asyncio.TimeoutError:
                 raw = '{"type":"ping"}'
             db.expire_all()
-            user = socket_user(socket, db, token_hash)
+            user = socket_user(socket, db, token_hash, session_id)
             record, current_role = session_for(db, session_id, user)
             if current_role != role or record.status == "completed":
                 await socket.close(1008)

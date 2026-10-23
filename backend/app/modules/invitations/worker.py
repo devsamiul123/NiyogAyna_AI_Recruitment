@@ -7,6 +7,10 @@ from app.modules.invitations.service import valid_delivery, utc
 from app.modules.jobs.models import Job
 from app.modules.applications.models import ApplicationCV
 from app.core.logging import log_event
+from app.core.links import application_origin
+from app.core.config import get_settings
+from app.core.public_links import runtime_public_origin
+from app.modules.interviews.guest_access import issue_access
 
 
 class InvitationWorker:
@@ -21,10 +25,14 @@ class InvitationWorker:
             db.commit()
 
     def claim(self):
+        if get_settings().quick_tunnel_enabled and not runtime_public_origin():
+            return None
         with self.sessions() as db:
             row = db.scalar(select(InterviewInvitation).where(InterviewInvitation.status == "queued")
                             .order_by(InterviewInvitation.created_at, InterviewInvitation.id).limit(1))
             if not row:
+                return None
+            if not db.scalar(select(Job).where(Job.id == row.job_id).with_for_update()):
                 return None
             changed = db.execute(update(InterviewInvitation).where(
                 InterviewInvitation.id == row.id, InterviewInvitation.status == "queued"
@@ -32,10 +40,11 @@ class InvitationWorker:
             if changed.rowcount != 1:
                 db.rollback()
                 return None
+            access_token = issue_access(db, row)
             db.commit()
-            return row.id, row.job_id
+            return row.id, row.job_id, access_token
 
-    def deliver(self, invitation_id, job_id):
+    def deliver(self, invitation_id, job_id, access_token):
         with self.sessions() as db:
             job = db.scalar(select(Job).where(Job.id == job_id).with_for_update())
             if not job:
@@ -54,11 +63,17 @@ class InvitationWorker:
                 record.error_message = "Job, CV, contact, session or interview time changed before delivery"
                 db.commit()
                 return
+            if get_settings().quick_tunnel_enabled and not runtime_public_origin():
+                record.status, record.attempts = "queued", max(0, record.attempts - 1)
+                db.commit()
+                return
             state = {
                 "id": record.id, "recipient": record.recipient, "candidate_name": record.candidate_name,
                 "job_title": record.job_title, "scheduled_at": utc(record.scheduled_at),
                 "meeting_url": record.meeting_url, "message": record.message, "body_template": record.body_template,
             }
+            record.meeting_url = application_origin() + "/interviews/" + str(record.interview_id)
+            state["meeting_url"] = record.meeting_url + "#invite=" + access_token
             try:
                 self.mailer.send(state)
                 record.status, record.sent_at, record.error_message = "sent", datetime.now(timezone.utc), None

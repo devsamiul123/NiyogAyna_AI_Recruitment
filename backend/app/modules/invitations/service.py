@@ -2,7 +2,9 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from app.integrations.mail import mailbox
-from app.core.links import reachable_meeting_link
+from app.core.links import application_origin
+from app.core.config import get_settings
+from app.core.public_links import runtime_public_origin
 from app.modules.applications.models import ApplicationCV, JobApplication
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
@@ -99,6 +101,8 @@ def schedule_invited_candidate(db, job, item, contact, email, scheduled_at):
 
 
 def queue_invitations(db, job, payload):
+    if get_settings().quick_tunnel_enabled and not runtime_public_origin():
+        raise HTTPException(503, "Start the public tunnel in Admin before sending invitations")
     approved_job(job)
     if not payload.contacts_reviewed:
         raise HTTPException(422, "Review the selected recipients before sending")
@@ -134,7 +138,7 @@ def queue_invitations(db, job, payload):
             "job_id": job.id, "cv_id": item.cv_id, "score_id": item.id, "job_version": job.current_version,
             "cv_revision": item.cv_revision, "recipient": email,
             "candidate_name": (candidate["contact"].get("name") or "")[:200], "job_title": job.title,
-            "scheduled_at": scheduled_at, "interview_id": session.id, "meeting_url": reachable_meeting_link(payload.meeting_url), "message": payload.message,
+            "scheduled_at": scheduled_at, "interview_id": session.id, "meeting_url": application_origin() + "/interviews/" + str(session.id), "message": payload.message,
             "body_template": payload.body_template,
             "status": "queued", "error_message": None,
         }

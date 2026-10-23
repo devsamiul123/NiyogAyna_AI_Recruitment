@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, select
 from app.core.config import get_settings
 from app.core.links import interview_link
+from app.core.public_links import runtime_public_origin
 from app.integrations.mail import configured
 from app.modules.auth.dependencies import CurrentUser, Database
 from app.modules.applications.models import ApplicationCV
@@ -14,6 +15,23 @@ from app.modules.invitations.service import (
 from app.modules.jobs.service import owned_job
 
 router = APIRouter(prefix="/invitations", tags=["Interview invitations"])
+
+
+@router.post("/jobs/{job_id}/{invitation_id}/renew-access", status_code=202)
+def renew_access(job_id: UUID, invitation_id: UUID, user: CurrentUser, db: Database):
+    from sqlalchemy import delete
+    from app.modules.interviews.models import InterviewAccessGrant
+    job = owned_job(db, job_id, user.id)
+    record = own_invitation(db, job.id, invitation_id)
+    if not configured(get_settings()):
+        raise HTTPException(503, "Configure SMTP before sending")
+    if record.status != "sent" or record.attempts >= 3 or not valid_delivery(db, job, record):
+        raise HTTPException(409, "Only a current upcoming sent invitation can receive a replacement link, up to three deliveries")
+    ensure_capacity(db, 1)
+    db.execute(delete(InterviewAccessGrant).where(InterviewAccessGrant.invitation_id == record.id))
+    record.status, record.error_message = "queued", None
+    db.commit()
+    return invitation_read(record)
 
 
 @router.get("/jobs/{job_id}")
@@ -32,6 +50,7 @@ def list_invitations(
         "total": db.scalar(select(func.count()).select_from(InterviewInvitation).where(InterviewInvitation.job_id == job.id)),
         "reserved_cv_ids": [],
         "default_meeting_url": interview_link(),
+        "public_link_ready": not get_settings().quick_tunnel_enabled or bool(runtime_public_origin()),
     }
 
 

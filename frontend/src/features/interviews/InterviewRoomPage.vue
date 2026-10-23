@@ -7,6 +7,7 @@ import { useInterviewCall } from '../../composables/useInterviewCall.js'
 import { useInterviewTranscript } from '../../composables/useInterviewTranscript.js'
 
 const route = useRoute()
+defineProps({ guestAccess: Boolean })
 const room = useInterviewSession()
 const call = useInterviewCall()
 const transcript = useInterviewTranscript()
@@ -173,7 +174,7 @@ onUnmounted(() => {
       This HTTP address is not a secure browser context. Enable the exact HTTP origin as secure in this device's browser
       settings, then restart the browser and reload the room.
     </p>
-    <div v-if="session" class="room-body">
+    <div v-if="session" class="room-body" :class="{ 'guest-room': guestAccess }">
       <div class="room-call">
         <div class="video-stage">
           <video
@@ -269,7 +270,7 @@ onUnmounted(() => {
           <p v-if="transcriptError" class="notice error" role="alert">{{ transcriptError }}</p>
         </div>
       </div>
-      <aside class="room-sidebar">
+      <aside v-if="!guestAccess" class="room-sidebar">
         <div class="room-tabs" aria-label="Interview details">
           <button :class="{ selected: sideTab === 'profile' }" @click="sideTab = 'profile'">
             {{ session.role === 'interviewer' ? 'Candidate' : 'Identity' }}</button
@@ -278,9 +279,9 @@ onUnmounted(() => {
           </button>
         </div>
         <div v-show="sideTab === 'profile'" class="room-side-content">
-          <IdentityPanel :session="session" :video="localVideo" :video-ready="videoReady" :camera-off="cameraOff" />
-          <p v-if="!session.candidate_account_linked" class="notice">
-            Link a candidate account before both participants can join.
+          <IdentityPanel v-if="!guestAccess" :session="session" :video="localVideo" :video-ready="videoReady" :camera-off="cameraOff" />
+          <p v-if="!guestAccess && !session.candidate_account_linked" class="notice">
+            The candidate can join using a private invitation link or an assigned account.
           </p>
         </div>
         <section v-if="session.role === 'interviewer'" v-show="sideTab === 'transcript'" class="room-side-content transcript-content">
@@ -619,4 +620,5 @@ onUnmounted(() => {
     margin-left: 0;
   }
 }
+.room-body.guest-room { grid-template-columns: minmax(0, 1fr); }
 </style>

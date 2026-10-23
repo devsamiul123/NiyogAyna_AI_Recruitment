@@ -220,9 +220,9 @@ SMTP_TIMEOUT_SECONDS=20
 
 Use `ssl` with port `465` if required by your mail provider. The hostname must not contain `http://` or `https://`. Replace all example values, then recreate `backend worker`.
 
-In **Interviews**, choose a job and keep **Send invitation email** on to select current scored matching/close candidates. Review/edit recipient emails, set the first appointment and spacing, check the meeting link and confirm. Sessions and queued invitations are saved atomically; delivery runs in the background. Turn email off to schedule other applicants without SMTP.
+In **Interviews**, choose a job, select applicants and click **Next**. Choose the date/time and spacing; the **Send invitation email** checkbox is below the calendar. With email off, **Schedule** saves sessions. With email on, **Schedule** opens a personalized preview; **Edit email** changes the placeholder-based body and **Send invitation** saves sessions and queues delivery atomically. Each emailed applicant needs a current score and saved email.
 
-The default meeting link uses `APPLICATION_BASE_URL` plus `/candidate/interviews` (`http://localhost:8080/candidate/interviews` for the initial same-PC setup). For other devices, configure a reachable host origin before sending invitations; the LAN instructions below explain how. **Sent** means SMTP acceptance, not inbox delivery. Failed mail supports bounded retries; uncertain delivery needs mail-server review. Cancelling/retrying email preserves its session. Confirmed **Delete** removes session-owned transcript/audio, reviews, analyses and linked invitations while retaining the candidate, CV, application and other rounds.
+New invitation emails use the current managed Quick Tunnel origin, or `APPLICATION_BASE_URL`, plus `/interviews/SESSION_ID` and a single-use private token. Candidates exchange it for access to that room without signing in; ordinary links still require an assigned account. For other devices, configure a reachable host origin before sending invitations; the LAN instructions below explain how. **Sent** means SMTP acceptance, not inbox delivery. Failed mail supports bounded retries; uncertain delivery needs mail-server review. Cancelling/retrying email preserves its session. Confirmed **Delete** removes session-owned transcript/audio, reviews, analyses and linked invitations while retaining the candidate, CV, application and other rounds.
 
 Optional Blogger/Bluesky publishing needs platform credentials and a reachable `APPLICATION_BASE_URL`; see [platform configuration](docs/development.md#platform-configuration).
 
@@ -262,7 +262,7 @@ Each check attempts up to 50 new files / 100 MB, with 10 MB per file and the exi
 
 In **Job details → Publishing → Application links**, enter an optional Google Form responder link or use an edit link for automatic CV-folder detection as described above. The message preview updates immediately as the form link or application address changes. **Save application links** persists the links and any detected CV collection before publishing. Copy uses the current preview; publishing requires saved links. Bluesky still enforces its 300-character limit; use a short form link when necessary. Existing queued/published posts retain their saved links. Changing/removing a connected form link clears its saved upload connection, and active imports must finish before their source can change.
 
-Use **Detect current address** to fill the application address from your browser, or enter a reachable origin manually, such as `http://192.168.1.20:8080`. Open the app through the host’s LAN address before detecting if candidates use other devices: detection from `localhost` produces a same-PC address. Save after detecting/editing and repeat when moving PCs or changing networks. A blank address uses `APPLICATION_BASE_URL` from `.env`. This override applies to this job’s publishing links; default interview invitation links still use `APPLICATION_BASE_URL` and the existing LAN helper below. Public application origins require HTTPS; private LAN IPv4 can use HTTP.
+Use **Detect current address** to fill the application address from your browser, or enter a reachable origin manually, such as `http://192.168.1.20:8080`. Open the app through the host’s LAN address before detecting if candidates use other devices: detection from `localhost` produces a same-PC address. Save after detecting/editing and repeat when moving PCs or changing networks. A blank address uses `APPLICATION_BASE_URL` from `.env`. This override applies to this job’s publishing links; interview invitation links use the current managed Quick Tunnel address when active, otherwise `APPLICATION_BASE_URL`. Public application origins require HTTPS; private LAN IPv4 can use HTTP.
 
 ### Configure office scheduling
 
@@ -270,9 +270,9 @@ Admins can open **Office calendar**, enable rules and set common office hours an
 
 ### Conduct an interview on one PC or a LAN
 
-For candidates on other networks, follow the [Cloudflare Tunnel + LiveKit setup guide](docs/public-interviews.md). It provides a stable public HTTPS application address and managed interview media connectivity, with server-only credentials and the existing account/consent workflow. LAN P2P remains the default until `INTERVIEW_MEDIA_PROVIDER=livekit` is configured.
+For candidates on other networks, follow the [Cloudflare Tunnel + LiveKit setup guide](docs/public-interviews.md). It provides a stable public HTTPS application address and managed interview media connectivity, with server-only credentials, room-only candidate invitation links and the existing consent workflow. Set `QUICK_TUNNEL_ENABLED=true`, rebuild, then use **Admin > Public access > Start public link** to capture a temporary address automatically. LAN P2P remains the default until `INTERVIEW_MEDIA_PROVIDER=livekit` is configured.
 
-1. Use an explicitly account-linked candidate/application. Imported contact email alone does not grant room access.
+1. Use an assigned candidate account, or send an invitation containing a private room-access link. Imported contact email alone does not grant access.
 2. Open the assigned room as interviewer and candidate in separate browser sessions. Both choose **Join call** and allow microphone/camera access; audio-only joining is supported.
 3. The interviewer starts the connected session. After both participants consent to transcription, the host browser captures interviewer and candidate audio tracks separately and uploads short labelled chunks.
 4. The worker saves transcripts; only the interviewer sees newest captions first; candidate transcript access is blocked. Speaker labels identify the audio channel, not different people sharing one microphone. Pause-based capture has a three-second maximum chunk length; upload, queues and recognition still add latency.
@@ -368,6 +368,7 @@ Persistent data is stored in Docker named volumes:
 | `interview_identity` | Face-reference encryption key and related private storage |
 | `speech_models` | Downloaded local transcription weights |
 | `mcp_sessions` | Private independently authenticated MCP session files |
+| `public_links` | Short-lived managed Quick Tunnel URL registry shared by API and worker |
 | `app_logs` | Application/worker logs |
 
 Compose prefixes these names with the project name, normally `niyogayna_`. Keep the same project name and volume configuration when recreating containers. Rebuilding or recreating containers reuses the existing volumes; it does not copy the database into an image.

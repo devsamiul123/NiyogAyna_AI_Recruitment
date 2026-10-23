@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     document_storage_dir: str = "data/company_documents"
     cv_storage_dir: str = "data/cvs"
     application_base_url: str = "http://localhost:8080"
+    quick_tunnel_enabled: bool = False
+    quick_tunnel_origin: str = "http://localhost:8080"
+    public_link_state_file: str = "data/public_links/tunnel.json"
     bluesky_service_url: str = "https://bsky.social"
     bluesky_identifier: str = ""
     bluesky_app_password: SecretStr = SecretStr("")

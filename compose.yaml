@@ -66,6 +66,9 @@ services:
       CV_STORAGE_DIR: /app/data/cvs
       CV_OCR_LANGUAGES: ${CV_OCR_LANGUAGES:-eng+ben}
       APPLICATION_BASE_URL: ${APPLICATION_BASE_URL:-http://localhost:8080}
+      QUICK_TUNNEL_ENABLED: ${QUICK_TUNNEL_ENABLED:-false}
+      QUICK_TUNNEL_ORIGIN: http://frontend:80
+      PUBLIC_LINK_STATE_FILE: /app/data/public_links/tunnel.json
       BLUESKY_SERVICE_URL: ${BLUESKY_SERVICE_URL:-https://bsky.social}
       BLUESKY_IDENTIFIER: ${BLUESKY_IDENTIFIER:-}
       BLUESKY_APP_PASSWORD: ${BLUESKY_APP_PASSWORD:-}
@@ -93,6 +96,7 @@ services:
       - interview_identity:/app/data/interview_identity
       - speech_models:/app/data/speech_models
       - mcp_sessions:/app/data/mcp_sessions
+      - public_links:/app/data/public_links
     ports:
       - '127.0.0.1:${BACKEND_PORT:-8000}:8000'
     depends_on:
@@ -120,6 +124,7 @@ services:
       - speech_models:/app/data/speech_models
       - candidate_cvs:/app/data/cvs
       - interview_identity:/app/data/interview_identity
+      - public_links:/app/data/public_links
     depends_on:
       backend:
         condition: service_healthy
@@ -152,3 +157,4 @@ volumes:
   speech_models:
   interview_identity:
   mcp_sessions:
+  public_links:

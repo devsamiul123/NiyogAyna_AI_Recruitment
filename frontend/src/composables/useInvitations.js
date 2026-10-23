@@ -78,6 +78,7 @@ export function useInvitations(api = request, schedule = setTimeout, cancel = cl
   return { data, error, notice, busy, loading, load, refresh, page, stop,
     send: (payload) => act('', payload),
     retry: (invitationId) => act('/' + invitationId + '/retry'),
+    renewAccess: (invitationId) => act('/' + invitationId + '/renew-access'),
     cancelInvitation: (invitationId) => act('/' + invitationId + '/cancel'),
   }
 }

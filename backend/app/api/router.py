@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 
 from app.modules.admin.diagrams import router as diagrams_router
 from app.modules.admin.router import router as admin_router
+from app.modules.admin.public_access import router as public_access_router
 from app.modules.ai.router import router as ai_router
 from app.modules.applications.router import public_router as application_links_router
 from app.modules.applications.router import router as applications_router
@@ -14,6 +15,7 @@ from app.modules.cvs.workflow_router import router as cv_workflow_router
 from app.modules.cvs.transcript_generation_router import router as synthetic_interviews_router
 from app.modules.documents.router import router as documents_router
 from app.modules.interviews.identity import router as identity_router
+from app.modules.interviews.access_router import router as interview_access_router
 from app.modules.interviews.router import router as interviews_router
 from app.modules.interviews.sessions import router as sessions_router
 from app.modules.interviews.signaling import router as signaling_router
@@ -43,3 +45,5 @@ for feature_router in (
     publishing_router, applications_router, application_links_router, scheduling_router,
 ):
     router.include_router(feature_router)
+router.include_router(public_access_router)
+router.include_router(interview_access_router)

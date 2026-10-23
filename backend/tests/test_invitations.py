@@ -95,7 +95,7 @@ def test_invitation_defaults_and_legacy_loopback_use_wifi_origin(client, db, ran
     mailer = FakeMailer()
     asyncio.run(drain(processor(db, mailer)))
     assert len(mailer.sent) == len(rows)
-    assert all(row["meeting_url"] == "http://192.168.1.20:8080/candidate/interviews" for row in mailer.sent)
+    assert all(row["meeting_url"].startswith("http://192.168.1.20:8080/interviews/") and "#invite=" in row["meeting_url"] for row in mailer.sent)
 
 
 def processor(db, mailer):
@@ -124,17 +124,17 @@ def test_selected_invitations_persist_send_individually_and_prevent_duplicates(c
     values = payload(rows, meeting_url=meeting_url)
     response = client.post(path, json=values)
     assert response.status_code == 202, response.text
-    assert all(row["status"] == "queued" and row["meeting_url"] == meeting_url for row in response.json())
+    assert all(row["status"] == "queued" and row["meeting_url"] == "http://localhost:8080/interviews/" + row["interview_id"] for row in response.json())
     assert client.post(path, json=values).status_code == 409
     assert client.get(path).json()["total"] == 2
     login(client, "candidate")
     mailer = FakeMailer()
     asyncio.run(drain(processor(db, mailer)))
     assert len(mailer.sent) == 2 and len({row["recipient"] for row in mailer.sent}) == 2
-    assert all(row["meeting_url"] == meeting_url for row in mailer.sent)
+    assert all(row["meeting_url"].startswith("http://localhost:8080/interviews/") and "#invite=" in row["meeting_url"] for row in mailer.sent)
     login(client, "interviewer")
     history = client.get(path).json()
-    assert all(row["status"] == "sent" and row["sent_at"] and row["meeting_url"] == meeting_url for row in history["invitations"])
+    assert all(row["status"] == "sent" and row["sent_at"] and row["meeting_url"] == "http://localhost:8080/interviews/" + row["interview_id"] and "#invite=" not in row["meeting_url"] for row in history["invitations"])
     assert client.post(path + "/" + response.json()[0]["id"] + "/retry").status_code == 409
     assert client.get(path + "?offset=1&limit=1").json()["total"] == 2
 
@@ -298,12 +298,12 @@ def test_default_meeting_link_is_saved_and_used_in_delivery(client, db, ranked):
     del values["meeting_url"]
     response = client.post(f"/api/v1/invitations/jobs/{job_id}", json=values)
     assert response.status_code == 202, response.text
-    expected = "http://localhost:8080/candidate/interviews"
-    assert all(row["meeting_url"] == expected for row in response.json())
+    expected = "http://localhost:8080/interviews/"
+    assert all(row["meeting_url"] == expected + row["interview_id"] for row in response.json())
     mailer = FakeMailer()
     asyncio.run(drain(processor(db, mailer)))
     assert len(mailer.sent) == len(rows)
-    assert all(state["meeting_url"] == expected for state in mailer.sent)
+    assert all(state["meeting_url"].startswith(expected) and "#invite=" in state["meeting_url"] for state in mailer.sent)
 
 
 def test_inviting_creates_staggered_sessions_with_exact_cv_and_delivery_links(client, db, ranked):
