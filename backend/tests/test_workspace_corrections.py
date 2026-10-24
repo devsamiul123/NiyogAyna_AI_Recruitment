@@ -126,7 +126,7 @@ def test_dummy_accounts_password_hashes_and_queued_marked_transcripts(client, db
     assert client.get("/api/v1/post-interview/" + interview_id).status_code == 403
 
 
-def test_unique_exact_quote_can_repair_wrong_turn_id_but_fabrication_still_fails(client, db):
+def test_unique_exact_quote_repairs_id_and_fabricated_answer_is_left_unassessed(client, db):
     path, interview = completed(client, db)
     review(client, path)
     from app.modules.post_interview.service import snapshot
@@ -136,8 +136,9 @@ def test_unique_exact_quote_can_repair_wrong_turn_id_but_fabrication_still_fails
     repaired = validate_output("qa", json.dumps(result), source)
     assert repaired["pairs"][0]["answer_evidence"][0]["turn_id"] == source["turns"][1]["id"]
     result["pairs"][0]["answer_evidence"][0]["quote"] = "Invented evidence"
-    with pytest.raises(ValueError):
-        validate_output("qa", json.dumps(result), source)
+    repaired = validate_output("qa", json.dumps(result), source)
+    assert repaired["pairs"][0]["answer"] is None
+    assert all(repaired["pairs"][0][key]["score"] is None for key in ["relevance", "accuracy", "completeness", "clarity"])
 
 
 def test_invalid_grounding_retry_includes_validation_feedback(client, db, analysis_provider, processing_policy):
@@ -153,7 +154,8 @@ def test_invalid_grounding_retry_includes_validation_feedback(client, db, analys
         prompts.append(prompt)
         result = json.loads(json.dumps(valid))
         if len(prompts) == 1:
-            result["pairs"][0]["answer_evidence"][0]["quote"] = "Invented answer"
+            result["pairs"][0]["question_evidence"][0]["quote"] = "Invented question"
+            result["coverage"] = []
         yield json.dumps(result)
     analysis_provider.stream_text = generate
     asyncio.run(AnalysisWorker(sessionmaker(bind=db.get_bind()), analysis_provider).run_one())

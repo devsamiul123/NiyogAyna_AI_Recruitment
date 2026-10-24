@@ -1,5 +1,11 @@
 # Implementation progress
 
+## Q&A tolerance and avoidable retry reduction (2026-10-24)
+
+WBS 4.1.1, 4.1.2, 4.1.3 and 4.1.4 updated: Q&A now saves valid exchanges when isolated references or requirement excerpts are unusable, with visible omission warnings and null unsupported ratings. Local normalization restores chronological question order, permits returning/interleaved follow-ups, corrects coverage labels and reuses the same exchange's cited candidate answer when separate rating citations are omitted. Explicitly invalid rating citations cannot borrow this fallback; wrong speakers, unrelated answers and entirely unmatched supplied evidence remain excluded/rejected. Claims, interview scores and quality validation remain unchanged. Prompts request brief summaries/reasons and fewer repeated quotes; source normalization is cached and duplicate repair traversal is skipped.
+
+Verification: all 67 scoped backend checks passed across Q&A, post-interview workers, office/bulk reviews, workspace corrections and assessments. All seven new tolerance checks passed again against the final normalization path, including a worker result saved after exactly one provider call/attempt despite a bad rating citation and paraphrased coverage. Regression coverage retains fabricated-output retry feedback, source-change protection, cancellation, privacy and other analysis-kind validation. Production backend image build, Python compilation and git diff --check passed. No frontend/schema changes or real candidate/model requests were made. Real-provider latency/output quality and runtime deployment remain unverified; generation deadlines/attempt policy were not changed. Existing docs/module3-plan.md changes were preserved. No commit or Redmine output was requested.
+
 ## 1.3 Login and access
 
 | WBS ID | Task | Status | Verification |

@@ -6,17 +6,17 @@ OUTPUTS = {"qa": QAOutput, "claims": ClaimsOutput, "scores": InterviewScores, "q
 SCORE_DIMENSIONS = ["technical_skill", "communication", "problem_solving", "response_relevance", "demonstrated_experience", "job_alignment"]
 INSTRUCTIONS = {
     'qa': (
-        'Group interviewer questions and candidate answers in chronological order, retaining follow-ups, '
-        'clarifications and multi-part answers. Evaluate relevance, technical/factual accuracy, completeness and '
-        'clarity separately from 0 to 100. Use null when not assessable. Accuracy is an interview judgment, not '
-        'externally verified truth. Never invent answers or speaker roles. Quote the supplied turn IDs as '
-        'evidence. Map the main job requirements using exact excerpts from the job description/requirements. Mark '
-        'requirements with no question or answer evidence unexplored, with empty evidence. Return summary, pairs '
-        'and coverage in the supplied schema. All Q&A fields may be omitted or null when unavailable. '
-        'Classify conversation_status as interview, no_interview or uncertain. For unrelated chatting, '
-        'greetings or garbage with no assessable interview, use no_interview with representative exact '
-        'conversation_evidence, a short conversation_reason, no pairs and no scores. Missing or discarded '
-        'audio is insufficient evidence, not proof that no interview happened. Never invent facts to satisfy a schema.'
+        'Group the substantive interviewer questions and candidate answers, combining related follow-ups. '
+        'Keep question/answer summaries brief rather than repeating full turns. Use one short exact quote '
+        'with its supplied turn ID for each question and answer. Rate relevance, accuracy, completeness '
+        'and clarity from 0 to 100, or null when unassessable, with one short sentence per reason. '
+        'A rating may omit its own evidence list to reuse that exchange\'s cited candidate answer. '
+        'Accuracy is an interview judgment, not externally verified truth. Map main job requirements '
+        'using short exact JD excerpts; use unexplored with empty evidence when not discussed. '
+        'Omit uncertain details instead of inventing citations or forcing every optional field. '
+        'Classify conversation_status as interview, no_interview or uncertain. Use no_interview only '
+        'for clearly unrelated conversation, with representative exact conversation_evidence and no '
+        'pairs/scores. Missing audio is insufficient evidence, not proof that no interview happened.'
     ),
     'claims': (
         'Compare only job-related CV claims with candidate interview statements. Copy each claim and its '
@@ -86,15 +86,20 @@ def validate_qa(result, source):
     previous = -1
     for pair in result["pairs"]:
         answer_ids = set()
+        question_index = min(order[item["turn_id"]] for item in pair["question_evidence"])
+        if question_index < previous:
+            raise ValueError("Questions must remain chronological")
+        previous = question_index
+        exchange_index = question_index
         for exchange in [pair, *pair["follow_ups"]]:
             validate_evidence(exchange["question_evidence"], source, "interviewer")
             validate_evidence(exchange["answer_evidence"], source, "candidate")
             if bool(exchange["answer"]) != bool(exchange["answer_evidence"]):
                 raise ValueError("An answer must have matching candidate evidence")
             question_index = min(order[item["turn_id"]] for item in exchange["question_evidence"])
-            if question_index < previous:
+            if question_index < exchange_index:
                 raise ValueError("Questions and follow-ups must remain chronological")
-            previous = question_index
+            exchange_index = question_index
             if any(order[item["turn_id"]] < question_index for item in exchange["answer_evidence"]):
                 raise ValueError("An answer cannot precede its question")
             answer_ids.update(item["turn_id"] for item in exchange["answer_evidence"])
@@ -117,6 +122,8 @@ def validate_output(kind, output, source):
     result = OUTPUTS[kind].model_validate_json(output).model_dump()
     if kind == "qa":
         result = normalize_qa(result, source)
+        validate_qa(result, source)
+        return result
     def resolve(value):
         if isinstance(value, dict):
             if "turn_id" in value and "quote" in value:
@@ -132,9 +139,7 @@ def validate_output(kind, output, source):
             for item in value:
                 resolve(item)
     resolve(result)
-    if kind == "qa":
-        validate_qa(result, source)
-    elif kind == "claims":
+    if kind == "claims":
         validate_claims(result, source)
     elif kind == "scores":
         for key in SCORE_DIMENSIONS:
@@ -153,30 +158,56 @@ def validate_output(kind, output, source):
 def normalize_qa(result, source):
     warnings = []
     turns = {turn["id"]: turn for turn in source["turns"]}
+    texts = {identity: normalized(turn["text"]) for identity, turn in turns.items()}
+    order = {turn["id"]: index for index, turn in enumerate(source["turns"])}
+    matches_cache = {}
+    accepted = set()
+    unmatched = False
 
-    def evidence(items):
+    def evidence(items, speaker=None, allowed_ids=None, after=None):
+        nonlocal unmatched
         values = []
+        seen = set()
+
+        def eligible(identity):
+            return ((not speaker or turns[identity]["speaker"] == speaker)
+                    and (allowed_ids is None or identity in allowed_ids)
+                    and (after is None or order[identity] >= after))
+
         for item in items or []:
             quote = (item.get("quote") or "").strip()
             if not quote:
                 warnings.append("Incomplete evidence reference omitted.")
                 continue
+            key = normalized(quote)
             turn_id = item.get("turn_id")
             turn = turns.get(turn_id)
-            if not turn or normalized(quote) not in normalized(turn["text"]):
-                matches = [row for row in turns.values() if normalized(quote) in normalized(row["text"])]
+            if not turn or key not in texts[turn_id] or not eligible(turn_id):
+                if key not in matches_cache:
+                    matches_cache[key] = [identity for identity, text in texts.items() if key in text]
+                matches = [identity for identity in matches_cache[key] if eligible(identity)]
                 if len(matches) != 1:
-                    raise ValueError("Transcript evidence does not uniquely match a source turn")
-                turn_id = matches[0]["id"]
-            values.append({"turn_id": turn_id, "quote": quote})
+                    unmatched = True
+                    warnings.append("Unmatched, ambiguous or unrelated transcript citation omitted.")
+                    continue
+                turn_id = matches[0]
+            reference = (turn_id, quote)
+            if reference not in seen:
+                values.append({"turn_id": turn_id, "quote": quote})
+                seen.add(reference)
+                accepted.add(reference)
         return values
 
-    def exchange(row):
-        question_evidence = evidence(row.get("question_evidence"))
-        answer_evidence = evidence(row.get("answer_evidence"))
+    def first_question(row):
+        return min(order[item["turn_id"]] for item in row["question_evidence"])
+
+    def exchange(row, after=None):
+        question_evidence = evidence(row.get("question_evidence"), "interviewer", after=after)
         if not question_evidence:
             warnings.append("Uncited question or incomplete exchange omitted.")
             return None
+        question_index = min(order[item["turn_id"]] for item in question_evidence)
+        answer_evidence = evidence(row.get("answer_evidence"), "candidate", after=question_index)
         if row.get("answer") and not answer_evidence:
             warnings.append("Answer without source evidence left unassessed.")
         return {"question": row.get("question") or " ".join(item["quote"] for item in question_evidence)[:2000],
@@ -188,28 +219,46 @@ def normalize_qa(result, source):
         pair = exchange(row)
         if not pair:
             continue
-        pair["follow_ups"] = [value for follow in row.get("follow_ups") or [] if (value := exchange(follow))]
+        follow_ups = [value for follow in row.get("follow_ups") or [] if (value := exchange(follow, first_question(pair)))]
+        pair["follow_ups"] = sorted(follow_ups, key=first_question)
+        answer_evidence = [item for value in [pair, *pair["follow_ups"]] for item in value["answer_evidence"]]
+        answer_ids = {item["turn_id"] for item in answer_evidence}
         for key in ["relevance", "accuracy", "completeness", "clarity"]:
             rating = row.get(key) or {}
-            citations = evidence(rating.get("evidence"))
+            citations = evidence(rating.get("evidence"), "candidate", answer_ids)
+            if rating.get("score") is not None and not rating.get("evidence") and answer_evidence:
+                citations = answer_evidence[:10]
             score = rating.get("score") if citations else None
             if rating.get("score") is not None and not citations:
                 warnings.append("Uncited numeric rating left unassessed.")
-            pair[key] = {"score": score, "reason": rating.get("reason") or "No assessment explanation supplied.", "evidence": citations}
+            reason = rating.get("reason") or "No assessment explanation supplied."
+            if rating.get("score") is not None and not citations:
+                reason = "Not assessed because valid evidence for this answer was unavailable."
+            pair[key] = {"score": score, "reason": reason, "evidence": citations}
         pairs.append(pair)
+    pairs.sort(key=first_question)
     coverage = []
+    job_text = normalized(source["job"]["description"] + "\n" + source["job"]["requirements"])
     for row in result.get("coverage") or []:
-        if not (row.get("requirement") or "").strip():
+        requirement = (row.get("requirement") or "").strip()
+        if not requirement:
+            continue
+        if normalized(requirement) not in job_text:
+            warnings.append("Coverage without an exact job requirement omitted.")
             continue
         citations = evidence(row.get("evidence"))
-        coverage.append({"requirement": row["requirement"], "status": row.get("status") or ("explored" if citations else "unexplored"), "evidence": citations})
+        status = "explored" if citations else "unexplored"
+        if row.get("status") and row["status"] != status:
+            warnings.append("Requirement coverage status corrected to match available evidence.")
+        coverage.append({"requirement": requirement, "status": status, "evidence": citations})
     if not coverage:
         from types import SimpleNamespace
         from app.modules.screening.service import requirements
-        job_text = normalized(source["job"]["description"] + "\n" + source["job"]["requirements"])
         coverage = [{"requirement": text, "status": "unexplored", "evidence": []}
                     for text in requirements(SimpleNamespace(**source["job"])) if normalized(text) in job_text]
     classification_evidence = evidence(result.get("conversation_evidence"))
+    if unmatched and not accepted:
+        raise ValueError("Transcript evidence does not match any usable source turn")
     status = result.get("conversation_status") or ("interview" if pairs else "uncertain")
     if status == "no_interview" and (pairs or not classification_evidence):
         status = "uncertain"

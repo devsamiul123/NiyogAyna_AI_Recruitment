@@ -128,18 +128,20 @@ def test_queued_analysis_survives_logout_and_saves_grounded_pairs_and_gaps(clien
     assert db.get(InterviewAnalysis, identifier) is None
 
 
-def test_output_rejects_invented_evidence_and_wrong_speaker(client, db, analysis_provider):
+def test_qa_omits_invented_evidence_and_wrong_speaker_without_losing_valid_content(client, db, analysis_provider):
     path, _ = completed(client, db)
     review(client, path)
     source = db.get(InterviewAnalysis, queue(client, path)).source
     output = qa_result(source)
     output["pairs"][0]["accuracy"]["evidence"][0]["quote"] = "not in the transcript"
-    with pytest.raises(ValueError):
-        validate_output("qa", json.dumps(output), source)
+    result = validate_output("qa", json.dumps(output), source)
+    assert result["pairs"][0]["answer"] is None
+    assert result["pairs"][0]["accuracy"]["score"] is None
+    assert result["warnings"]
     output = qa_result(source)
     output["pairs"][0]["question_evidence"][0] = {"turn_id": source["turns"][1]["id"], "quote": source["turns"][1]["text"]}
-    with pytest.raises(ValueError):
-        validate_output("qa", json.dumps(output), source)
+    result = validate_output("qa", json.dumps(output), source)
+    assert result["pairs"] == [] and result["conversation_status"] == "uncertain"
 
 
 def test_source_change_prevents_publishing_stale_analysis(client, db, analysis_provider):
