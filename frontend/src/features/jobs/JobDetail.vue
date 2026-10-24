@@ -1,8 +1,8 @@
 <script setup>
 import { computed, onUnmounted, reactive, ref } from 'vue'
-import { useAISelection } from '../../composables/useAISelection.js'
-import { request } from '../../services/api'
-import { statusLabel, activeStatuses } from '../ai/status'
+import { useAISelection } from '../../shared/ai/useAISelection.js'
+import { request } from '../../shared/services/api'
+import { statusLabel, activeStatuses } from '../../shared/ai/status'
 import JobDocument from './JobDocument.vue'
 import { executionEvents } from './document.js'
 

@@ -5,7 +5,7 @@ const account = { id: 'candidate-id', role: 'candidate', full_name: 'Sample Cand
 const response = (data, status = 200) => new Response(data === null ? null : JSON.stringify(data), { status })
 
 test('profile editing updates the cached account from the authorized API response', async (t) => {
-  const { useAuth } = await import('../src/composables/useAuth.js?profile')
+  const { useAuth } = await import('../src/shared/auth/useAuth.js?profile')
   const auth = useAuth()
   t.mock.method(globalThis, 'fetch', async () => response(account))
   await auth.restore()
@@ -21,7 +21,7 @@ test('profile editing updates the cached account from the authorized API respons
 })
 
 test('candidate deletion keeps the session on failure and clears it only after server success', async (t) => {
-  const { useAuth } = await import('../src/composables/useAuth.js?delete')
+  const { useAuth } = await import('../src/shared/auth/useAuth.js?delete')
   const auth = useAuth()
   t.mock.method(globalThis, 'fetch', async () => response(account))
   await auth.restore()
@@ -39,7 +39,7 @@ test('candidate deletion keeps the session on failure and clears it only after s
 })
 
 test('expired profile requests trigger the same login redirect event as protected data requests', async (t) => {
-  const { request } = await import('../src/services/api.js')
+  const { request } = await import('../src/shared/services/api.js')
   const events = []
   globalThis.window = { dispatchEvent: (event) => events.push(event.type) }
   t.after(() => { delete globalThis.window })

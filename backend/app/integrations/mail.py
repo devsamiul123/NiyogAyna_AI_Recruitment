@@ -6,7 +6,7 @@ from email.message import EmailMessage
 from email.policy import SMTP
 from email.utils import format_datetime
 from email_validator import EmailNotValidError, validate_email
-from app.modules.invitations.templates import render_body
+from app.modules.interviews.schedule.invitations.templates import render_body
 
 
 class MailError(Exception):

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { accountPayload } from '../src/features/auth/registration.js'
-import { request } from '../src/services/api.js'
-import { useAuth } from '../src/composables/useAuth.js'
+import { accountPayload } from '../src/shared/auth/registration.js'
+import { request } from '../src/shared/services/api.js'
+import { useAuth } from '../src/shared/auth/useAuth.js'
 
 const form = { full_name: 'Sample User', email: 'sample@example.com', password: 'sample-password-123', confirm_password: 'sample-password-123', role: 'admin' }
 

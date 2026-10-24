@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 from pydantic import SecretStr
 from app.core.config import Settings
-from app.modules.interviews.speech import SpeechRecognizer
+from app.modules.interviews.room.speech import SpeechRecognizer
 
 
 def audio(silence=False):
@@ -58,7 +58,7 @@ def test_cloud_transcription_uses_english_language_and_preserves_recognizer_outp
 
 def test_worker_warms_recognizer_before_running_two_channels(monkeypatch):
     from app.core.config import get_settings
-    from app.modules.interviews.transcript_worker import TranscriptWorker
+    from app.modules.interviews.room.transcript_worker import TranscriptWorker
     monkeypatch.setattr(get_settings(), "interview_transcription_concurrency", 2)
     state = {"warm": False, "active": 0, "peak": 0}
     class Recognizer:

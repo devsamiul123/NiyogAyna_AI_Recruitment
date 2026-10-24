@@ -12,14 +12,14 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import get_settings
 from app.db.base import Base
 from app.db.models import load_models
-from app.modules.auth.models import User
+from app.shared.auth.models import User
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview, InterviewAudioChunk
 from app.modules.jobs.models import Job
-from app.modules.post_interview.models import InterviewAnalysis, TranscriptReview
-from app.modules.post_interview.schemas import AnalysisInput, ReviewInput
-from app.modules.post_interview.service import fingerprint, queue_analysis, save_review, transcript_source
-from app.modules.post_interview.worker import AnalysisWorker
+from app.modules.analysis_reports.analysis.models import InterviewAnalysis, TranscriptReview
+from app.modules.analysis_reports.analysis.schemas import AnalysisInput, ReviewInput
+from app.modules.analysis_reports.analysis.service import fingerprint, queue_analysis, save_review, transcript_source
+from app.modules.analysis_reports.analysis.worker import AnalysisWorker
 
 url = get_settings().db_url
 if make_url(url).database != "niyogayna_module4_check":

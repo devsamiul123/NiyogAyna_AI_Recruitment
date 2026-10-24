@@ -5,18 +5,18 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select
 from app.modules.interviews.models import Interview, InterviewAccessGrant, InterviewGuestSession
-from app.modules.applications.models import ApplicationCV
-from app.modules.auth.security import hash_token
-from app.modules.auth.models import User
-from app.modules.interviews.guest_access import GUEST_COOKIE, issue_access
-from app.modules.invitations.models import InterviewInvitation
+from app.shared.applications.models import ApplicationCV
+from app.shared.auth.security import hash_token
+from app.shared.auth.models import User
+from app.modules.interviews.room.guest_access import GUEST_COOKIE, issue_access
+from app.modules.interviews.schedule.invitations.models import InterviewInvitation
 from test_invitations import ranked, smtp_settings, FakeMailer, payload, processor
 from test_screening import scoring_provider, drain
 
 
 def delivered_link(client, db, ranked):
     job_id, _, rows = ranked
-    response = client.post(f'/api/v1/invitations/jobs/{job_id}', json=payload(rows[:1]))
+    response = client.post(f'/api/v1/interviews/invitations/jobs/{job_id}', json=payload(rows[:1]))
     assert response.status_code == 202, response.text
     invitation = response.json()[0]
     mailer = FakeMailer()
@@ -30,8 +30,8 @@ def test_guest_link_joins_only_one_room_without_account_and_can_signal(client, d
     identifier = invitation["interview_id"]
     account_count = len(db.scalars(select(User)).all())
     client.cookies.clear()
-    prefix = f'/api/v1/interview-sessions/{identifier}'
-    assert client.post(f'/api/v1/interview-sessions/{uuid4()}/access', json={"token": token}).status_code == 403
+    prefix = f'/api/v1/interviews/sessions/{identifier}'
+    assert client.post(f'/api/v1/interviews/sessions/{uuid4()}/access', json={"token": token}).status_code == 403
     response = client.post(prefix + '/access', json={"token": token})
     assert response.status_code == 200, response.text
     assert 'HttpOnly' in response.headers['set-cookie'] and 'SameSite=strict' in response.headers['set-cookie']
@@ -56,7 +56,7 @@ def test_guest_link_joins_only_one_room_without_account_and_can_signal(client, d
     media = client.post(prefix + '/livekit-token')
     assert media.status_code == 200, media.text
     assert media.json()['url'] == 'wss://fictional.livekit.cloud'
-    for path in ['/api/v1/auth/me', '/api/v1/interview-sessions', '/api/v1/admin/users', prefix + '/transcript', prefix + '/identity', f'/api/v1/interview-sessions/{uuid4()}']:
+    for path in ['/api/v1/auth/me', '/api/v1/interviews/sessions', '/api/v1/admin/users', prefix + '/transcript', prefix + '/identity', f'/api/v1/interviews/sessions/{uuid4()}']:
         assert client.get(path).status_code in {401, 403}
     assert client.post(prefix + '/start').status_code in {401, 403}
     assert client.post(prefix + '/access', json={"token": token}).status_code == 200
@@ -74,7 +74,7 @@ def test_guest_cookie_is_revoked_when_invitation_sources_change(client, db, rank
     invitation, token = delivered_link(client, db, ranked)
     identifier = UUID(invitation['interview_id'])
     client.cookies.clear()
-    prefix = f'/api/v1/interview-sessions/{identifier}'
+    prefix = f'/api/v1/interviews/sessions/{identifier}'
     assert client.post(prefix + '/access', json={"token": token}).status_code == 200
     record = db.get(Interview, identifier)
     if change == 'ended':
@@ -103,7 +103,7 @@ def test_guest_cookie_is_revoked_when_invitation_sources_change(client, db, rank
 def test_guest_exchange_rejects_cross_site_and_tampered_tokens(client, db, ranked, monkeypatch):
     invitation, token = delivered_link(client, db, ranked)
     client.cookies.clear()
-    path = '/api/v1/interview-sessions/' + invitation['interview_id'] + '/access'
+    path = '/api/v1/interviews/sessions/' + invitation['interview_id'] + '/access'
     assert client.post(path, json={"token": token}, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
     assert client.post(path, json={"token": token[:-1] + ('a' if token[-1] != 'a' else 'b')}).status_code == 403
     from app.core.config import get_settings
@@ -120,7 +120,7 @@ def test_latest_runtime_origin_is_used_when_sending_and_stopped_tunnel_blocks_in
     monkeypatch.setattr(config, 'quick_tunnel_enabled', True)
     monkeypatch.setattr(config, 'public_link_state_file', str(tmp_path / 'tunnel.json'))
     job_id, _, rows = ranked
-    path = f'/api/v1/invitations/jobs/{job_id}'
+    path = f'/api/v1/interviews/invitations/jobs/{job_id}'
     assert client.post(path, json=payload(rows[:1])).status_code == 503
     publish_link_state(config, 'running', 'https://fictional-first.trycloudflare.com')
     response = client.post(path, json=payload(rows[:1]))
@@ -138,7 +138,7 @@ def test_latest_runtime_origin_is_used_when_sending_and_stopped_tunnel_blocks_in
 def test_owner_can_replace_a_sent_link_and_revoke_its_previous_guest_cookie(client, db, ranked):
     from test_auth import login
     invitation, token = delivered_link(client, db, ranked)
-    prefix = '/api/v1/interview-sessions/' + invitation['interview_id']
+    prefix = '/api/v1/interviews/sessions/' + invitation['interview_id']
     client.cookies.clear()
     assert client.post(prefix + '/access', json={"token": token}).status_code == 200
     guest_cookie = client.cookies.get(GUEST_COOKIE)

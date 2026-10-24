@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { useInterviewSession } from '../src/composables/useInterviewSession.js'
-import { candidateReturn, loginDestination } from '../src/features/auth/access.js'
+import { useInterviewSession } from '../src/features/interviews/room/useInterviewSession.js'
+import { candidateReturn, loginDestination } from '../src/shared/auth/access.js'
 
 function timers() {
   let callback

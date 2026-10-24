@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { usePostInterview } from '../src/composables/usePostInterview.js'
+import { useInterviewAnalysis } from '../src/features/analysis_reports/analysis/useInterviewAnalysis.js'
 
 test('loading saved analysis never queues work and polls only active requests', async () => {
   const calls = [],
@@ -9,7 +9,7 @@ test('loading saved analysis never queues work and polls only active requests', 
     calls.push({ path, options })
     return { analyses: [{ status: 'running', progress: 35 }] }
   }
-  const view = usePostInterview(
+  const view = useInterviewAnalysis(
     api,
     (fn) => {
       timers.push(fn)
@@ -35,7 +35,7 @@ test('switching interview ignores old workspace responses', async () => {
           finish = resolve
         })
       : Promise.resolve({ interview_id: 'two', analyses: [] })
-  const view = usePostInterview(api)
+  const view = useInterviewAnalysis(api)
   const old = view.load('one')
   await view.load('two')
   finish({ interview_id: 'one', analyses: [] })
@@ -50,7 +50,7 @@ test('speaker review uses PUT and saving never starts AI analysis', async () => 
     if (options) writes.push({ path, options })
     return { analyses: [] }
   }
-  const view = usePostInterview(api)
+  const view = useInterviewAnalysis(api)
   await view.load('one')
   await view.act('transcript-review', { segments: [] }, 'PUT')
   assert.equal(writes.length, 1)
@@ -66,7 +66,7 @@ test('losing access clears the previously visible interview source and stops pol
     if (denied) throw Object.assign(new Error('Interviewer access required'), { status: 403 })
     return { analyses: [], candidate_name: 'Private candidate', turns: [{ text: 'Private transcript' }] }
   }
-  const view = usePostInterview(api, (fn) => { timers.push(fn); return 1 }, () => {})
+  const view = useInterviewAnalysis(api, (fn) => { timers.push(fn); return 1 }, () => {})
   await view.load('one')
   assert.equal(view.workspace.value.candidate_name, 'Private candidate')
   denied = true

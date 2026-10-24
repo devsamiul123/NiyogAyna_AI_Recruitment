@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { openInterview } from '../src/features/interviews/invitationAccess.js'
-import { formatMailTime, renderBody } from '../src/features/interviews/invitationTemplate.js'
+import { openInterview } from '../src/features/interviews/room/invitationAccess.js'
+import { formatMailTime, renderBody } from '../src/features/interviews/schedule/invitationTemplate.js'
 
 test('invitation token is removed from the URL before exchanging it in a POST body', async () => {
   const calls = []
@@ -12,15 +12,15 @@ test('invitation token is removed from the URL before exchanging it in a POST bo
   assert.equal(calls[0][0], 'replace')
   assert.equal(calls[0][1], '/interviews/room')
   assert.equal(calls[0][2].current, '/interviews/room')
-  assert.equal(calls[1][0], '/interview-sessions/room/access')
+  assert.equal(calls[1][0], '/interviews/sessions/room/access')
   assert.deepEqual(JSON.parse(calls[1][1].body), { token: 'fictional-secret' })
-  assert.equal(calls[2][0], '/interview-sessions/room/access-status')
+  assert.equal(calls[2][0], '/interviews/sessions/room/access-status')
 })
 
 test('room reload checks the scoped cookie without retaining or replaying a link token', async () => {
   const calls = []
   await openInterview('room', async url => { calls.push(url); return { guest: true } }, { hash: '', pathname: '/interviews/room', search: '' })
-  assert.deepEqual(calls, ['/interview-sessions/room/access-status'])
+  assert.deepEqual(calls, ['/interviews/sessions/room/access-status'])
 })
 
 test('mail preview uses the delivery UTC time format and never expands inserted names recursively', () => {

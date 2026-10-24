@@ -1,5 +1,5 @@
 import pytest
-from app.modules.invitations.templates import DEFAULT_BODY, render_body, validate_template
+from app.modules.interviews.schedule.invitations.templates import DEFAULT_BODY, render_body, validate_template
 
 
 @pytest.mark.parametrize("value", ["No placeholders", "Hello {{candidate_name}}", "{{unknown}} {{candidate_name}} {{meeting_url}}", "{{candidate_name}} {{meeting_url}} {{broken"])

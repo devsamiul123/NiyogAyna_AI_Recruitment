@@ -10,13 +10,13 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db.base import Base
 from app.db.models import load_models
-from app.modules.auth.models import User
+from app.shared.auth.models import User
 from app.modules.jobs.models import Job
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
-from app.modules.invitations.models import InterviewInvitation
-from app.modules.applications.models import ApplicationCV
-from app.modules.screening.models import SemanticSearch, ScoringBatch, ScoringItem
+from app.modules.interviews.schedule.invitations.models import InterviewInvitation
+from app.shared.applications.models import ApplicationCV
+from app.modules.cv_workspace.screening.models import SemanticSearch, ScoringBatch, ScoringItem
 
 url = get_settings().db_url
 if make_url(url).database != "niyogayna_invitation_check":

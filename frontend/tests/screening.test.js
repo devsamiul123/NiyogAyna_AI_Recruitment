@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { useScreening } from "../src/composables/useScreening.js";
+import { useScreening } from "../src/features/cv_workspace/screening/useScreening.js";
 const workspace = (id) => ({
   job: { id },
   matches: [],
@@ -23,7 +23,7 @@ function fixture(onAction) {
     if (path.includes("/shortlist")) return { candidates: [], total: 0 };
     if (path.includes("/results/"))
       return { id: "result", cv_id: "cv", contact: { name: "Test" } };
-    return workspace(path.split("/")[3].split("?")[0]);
+    return workspace(path.split("/")[4].split("?")[0]);
   };
 }
 function clock() {
@@ -83,7 +83,7 @@ test("search settings are submitted once and persisted progress is polled", asyn
   });
   await timer.tick();
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].path, "/screening/jobs/job/search");
+  assert.equal(calls[0].path, "/cv-workspace/screening/jobs/job/search");
   assert.deepEqual(JSON.parse(calls[0].options.body), {
     cv_ids: ["one-cv"], retry_failed: false,
   });
@@ -118,7 +118,7 @@ test("changing jobs ignores slow earlier ranking responses", async () => {
   const screen = useScreening(
     "scoring",
     async (path, options) =>
-      path.startsWith("/screening/jobs/old?")
+      path.startsWith("/cv-workspace/screening/jobs/old?")
         ? new Promise((resolve) => {
             release = resolve;
           })
@@ -148,8 +148,8 @@ test("cancellation targets the search or scoring batch without starting new work
   await screen.cancelSearch("search-id");
   await screen.cancelBatch("batch-id");
   assert.deepEqual(paths, [
-    "/screening/jobs/job/search/search-id/cancel",
-    "/screening/jobs/job/batches/batch-id/cancel",
+    "/cv-workspace/screening/jobs/job/search/search-id/cancel",
+    "/cv-workspace/screening/jobs/job/batches/batch-id/cancel",
   ]);
   screen.stop();
 });
@@ -173,7 +173,7 @@ test("contact edits use the private CV endpoint and refresh displayed contact", 
     address: null,
   });
   assert.equal(action.options.method, "PATCH");
-  assert.equal(action.path, "/screening/jobs/job/files/cv/contact");
+  assert.equal(action.path, "/cv-workspace/screening/jobs/job/files/cv/contact");
   assert.equal(screen.detail.value.contact.email, "reviewed@example.invalid");
   screen.stop();
 });
@@ -190,7 +190,7 @@ test('scoring workspace loads the unscored shortlist and paginates it', async ()
   await screen.load('job')
   assert.equal(screen.shortlist.value.candidates[0].cv_id, 'pending')
   await screen.filterShortlist(25)
-  assert.ok(paths.includes('/screening/jobs/job/shortlist?limit=25&offset=25'))
+  assert.ok(paths.includes('/cv-workspace/screening/jobs/job/shortlist?limit=25&offset=25'))
   screen.stop()
 })
 
@@ -199,7 +199,7 @@ test('individual semantic cancellation targets only the selected CV item', async
   const screen = useScreening('search', fixture(path => { paths.push(path); return {id:'cancelled'} }), () => 1, () => {})
   await screen.load('job')
   await screen.cancelMatch('batch', 'cv-item')
-  assert.deepEqual(paths, ['/screening/jobs/job/search/batch/items/cv-item/cancel'])
+  assert.deepEqual(paths, ['/cv-workspace/screening/jobs/job/search/batch/items/cv-item/cancel'])
   screen.stop()
 })
 

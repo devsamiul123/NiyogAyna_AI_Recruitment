@@ -15,7 +15,7 @@ def test_livekit_credentials_are_scoped_short_lived_and_private(client, db, monk
     monkeypatch.setenv("LIVEKIT_API_SECRET", "fictional-secret-" * 4)
     get_settings.cache_clear()
     session = session_setup(client, db)
-    path = "/api/v1/interview-sessions/" + session["id"]
+    path = "/api/v1/interviews/sessions/" + session["id"]
     assert client.post(path + "/livekit-token").status_code == 409
     client.post(path + "/join")
     response = client.post(path + "/livekit-token")
@@ -32,7 +32,7 @@ def test_livekit_credentials_are_scoped_short_lived_and_private(client, db, monk
     expected = hmac.new(("fictional-secret-" * 4).encode(), (header + "." + payload).encode(), hashlib.sha256).digest()
     assert base64.urlsafe_b64encode(expected).rstrip(b"=").decode() == signature
     assert "fictional-secret" not in response.text
-    assert client.post(f"/api/v1/interview-sessions/{uuid4()}/livekit-token").status_code == 404
+    assert client.post(f"/api/v1/interviews/sessions/{uuid4()}/livekit-token").status_code == 404
     assert client.post(path + "/livekit-token", headers={"X-Requested-With": ""}).status_code == 403
     login(client, "candidate")
     client.post(path + "/join")
@@ -56,7 +56,7 @@ def test_livekit_room_cleanup_and_completed_token_rejection(client, db, monkeypa
         return httpx.Response(200, json={}, request=httpx.Request("POST", url))
     monkeypatch.setattr(httpx.AsyncClient, "post", post)
     session = session_setup(client, db)
-    path = "/api/v1/interview-sessions/" + session["id"]
+    path = "/api/v1/interviews/sessions/" + session["id"]
     client.post(path + "/join")
     assert client.post(path + "/end").status_code == 200
     assert calls[0][0] == "https://fictional.livekit.cloud/twirp/livekit.RoomService/DeleteRoom"

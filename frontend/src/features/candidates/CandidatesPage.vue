@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue'
-import { listRecords, request } from '../../services/api.js'
+import { listRecords, request } from '../../shared/services/api.js'
 const jobs = ref([]),
   jobId = ref(''),
   candidates = ref([]),

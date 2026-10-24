@@ -3,7 +3,7 @@ import json
 import re
 from urllib.parse import quote, urlsplit
 import httpx
-from app.modules.publishing.service import blogger_content
+from app.modules.jobs.publishing.service import blogger_content
 
 
 class PublishingError(Exception):

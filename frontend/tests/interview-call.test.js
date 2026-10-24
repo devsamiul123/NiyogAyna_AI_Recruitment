@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { useInterviewCall } from '../src/composables/useInterviewCall.js'
+import { useInterviewCall } from '../src/features/interviews/room/useInterviewCall.js'
 const flush = async () => { for (let i = 0; i < 4; i++) await new Promise((resolve) => setImmediate(resolve)) }
 function fixture() {
   const tracks = ['audio', 'video'].map((kind) => ({ kind, enabled: true, stopped: false, stop() { this.stopped = true } }))
@@ -31,7 +31,7 @@ test('call captures both media tracks, negotiates, mutes, toggles camera and rel
   const call = useInterviewCall(f.options)
   assert.equal(await call.connect('room', 'candidate'), true)
   const ws = f.sockets[0]
-  assert.equal(ws.url, 'ws://localhost:8080/api/v1/interview-sessions/room/signal')
+  assert.equal(ws.url, 'ws://localhost:8080/api/v1/interviews/sessions/room/signal')
   assert.deepEqual(ws.protocols, ['niyogayna-call', 'ticket.single-use-2'])
   assert.equal(f.requests[1].init.method, 'POST')
   ws.message({ type: 'ready', peer_present: true })

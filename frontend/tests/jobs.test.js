@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { useJobWorkspace } from '../src/composables/useJobWorkspace.js'
+import { useJobWorkspace } from '../src/features/jobs/useJobWorkspace.js'
 
 function clock() {
   let task

@@ -10,7 +10,7 @@ from app.db.session import get_db
 from app.modules.jobs.models import Job, JobVersion, JobManualUpdate
 from app.modules.jobs.schemas import JobCreate, JobRead, JobSummary, JobUpdate, VersionAction, WeightsUpdate, ScoreWeights
 from app.modules.jobs.service import advance_version, check_version, delete_job_records, ensure_idle, ensure_saved_version, owned_job
-from app.modules.auth.dependencies import CurrentUser
+from app.shared.auth.dependencies import CurrentUser
 from app.core.logging import log_event
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])

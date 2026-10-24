@@ -5,8 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 from app.core.config import get_settings
 from app.modules.interviews.models import Interview, InterviewIdentityReference
-from app.modules.interviews.identity_retention import IdentityRetentionWorker
-from app.modules.applications.models import ApplicationCV
+from app.modules.interviews.room.identity_retention import IdentityRetentionWorker
+from app.shared.applications.models import ApplicationCV
 from test_interview_sessions import session_setup
 from test_auth import login
 
@@ -26,7 +26,7 @@ def enrollment(client, path):
 
 def setup_identity(client, db):
     value = session_setup(client, db)
-    path = "/api/v1/interview-sessions/" + value["id"]
+    path = "/api/v1/interviews/sessions/" + value["id"]
     login(client, "candidate")
     assert client.post(path + "/join").status_code == 200
     return value, path
@@ -39,7 +39,7 @@ def test_explicit_consent_encrypted_reference_and_unknown_states(client, db):
     assert enrollment(client, path).status_code == 201
     row = db.scalar(select(InterviewIdentityReference))
     assert b"[1.0" not in row.encrypted_descriptor
-    from app.modules.interviews.identity_store import decrypt_descriptor
+    from app.modules.interviews.room.identity_store import decrypt_descriptor
     assert decrypt_descriptor(row.encrypted_descriptor) == vector()
     matched = client.post(path + "/identity/check", json={"descriptor": vector()}).json()
     assert matched["state"] == "matched" and matched["similarity"] == 1
@@ -133,7 +133,7 @@ def test_identity_access_deletion_and_completed_room(client, db):
 
 def test_profile_uses_only_current_scores_and_candidate_cannot_read_them(client, db):
     from app.modules.jobs.models import Job
-    from app.modules.screening.models import SemanticSearch, ScoringBatch, ScoringItem
+    from app.modules.cv_workspace.screening.models import SemanticSearch, ScoringBatch, ScoringItem
     value, path = setup_identity(client, db)
     record = db.get(Interview, UUID(value["id"]))
     job = db.get(Job, record.job_id)

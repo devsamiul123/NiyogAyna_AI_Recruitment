@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.config import get_settings
 from app.integrations.ai import Providers
-from app.modules.cvs.profile import extract_profile
+from app.modules.cv_workspace.collection.profile import extract_profile
 
 
 async def verify(model):

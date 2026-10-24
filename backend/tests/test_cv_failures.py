@@ -32,7 +32,7 @@ def test_rate_limit_is_specific_private_and_respects_retry_after(client, db, pro
     waits = []
     async def sleep(delay):
         waits.append(delay)
-    monkeypatch.setattr("app.modules.cvs.worker.asyncio.sleep", sleep)
+    monkeypatch.setattr("app.modules.cv_workspace.collection.worker.asyncio.sleep", sleep)
     job = make_job(client)
     cv_id = upload(client, job["id"]).json()["results"][0]["cv_id"]
     queue_batch(client, job["id"])

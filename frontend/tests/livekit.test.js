@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { joinLiveKit } from '../src/features/interviews/livekit.js'
+import { joinLiveKit } from '../src/features/interviews/room/livekit.js'
 
 test('LiveKit publishes isolated microphone/camera tracks and updates remote media and reconnect state', async () => {
   const old = globalThis.MediaStream

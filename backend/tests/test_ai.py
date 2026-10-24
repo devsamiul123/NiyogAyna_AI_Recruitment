@@ -10,10 +10,10 @@ from app.core.config import Settings, get_settings
 from app.core.logging import log_event, setup_logging
 from app.integrations.ai import ProviderError, Providers, get_providers, provider_options
 from app.main import app
-from app.modules.ai.models import AIJob
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
-from app.modules.ai.worker import Worker
+from app.shared.ai.models import AIJob
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
+from app.shared.ai.worker import TextGenerationWorker
 from test_auth import login
 
 class FakeProviders:
@@ -40,7 +40,7 @@ def new_job(client, **values):
     return response.json()
 
 def worker(db, providers):
-    return Worker(sessionmaker(bind=db.bind, expire_on_commit=False), providers, Settings(), no_sleep)
+    return TextGenerationWorker(sessionmaker(bind=db.bind, expire_on_commit=False), providers, Settings(), no_sleep)
 
 @pytest.mark.parametrize("provider", ["ollama", "gemini", "mistral", "groq", "openrouter", "cloudflare"])
 def test_provider_catalog_and_generation(provider):

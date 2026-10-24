@@ -85,7 +85,7 @@ No separate host PostgreSQL installation is needed. Compose also exposes the dat
 Create the first administrator:
 
 ```bash
-docker compose exec backend python -m app.modules.auth.create_admin --email admin@example.com --name "Administrator"
+docker compose exec backend python -m app.shared.auth.create_admin --email admin@example.com --name "Administrator"
 ```
 
 Replace the example email/name with your own. The command asks for a password twice; input is hidden. Passwords must contain 12-128 characters. There is no default admin password.
@@ -155,10 +155,10 @@ docker compose up -d --no-deps --force-recreate backend worker
 
 ### 7. Prepare speech recognition
 
-Local transcription uses CPU **faster-whisper small**. The current recognizer explicitly passes English (`language="en"`) for local and Groq transcription; language handling is in `backend/app/modules/interviews/speech.py`. Prepare the model before the first call:
+Local transcription uses CPU **faster-whisper small**. The current recognizer explicitly passes English (`language="en"`) for local and Groq transcription; language handling is in `backend/app/modules/interviews/room/speech.py`. Prepare the model before the first call:
 
 ```bash
-docker compose exec worker python -m app.modules.interviews.speech
+docker compose exec worker python -m app.modules.interviews.room.speech
 ```
 
 The initial download needs internet; weights persist in the `speech_models` volume. No host Whisper installation is needed. Latency depends on CPU speed, noise and speech boundaries.
@@ -435,19 +435,21 @@ For demonstrations, use the [demo guide](docs/delivery.md) and [editable slides]
 
 Delivery references: [architecture](docs/architecture.md), [verification results and repeat commands](docs/verification.md), [demo guide](docs/delivery.md), and [planned versus actual WBS](docs/wbs-actuals.md). The recorded 20-CV benchmark uses real native file parsing with controlled AI responses; real-provider performance, a live two-device call and a blank-machine Docker installation remain acceptance checks.
 
-Docker is the recommended installation path. For local development, use Python 3.12, Node.js 24, PostgreSQL with pgvector, and Tesseract English/Bengali data for OCR. See [development and testing](docs/development.md) for virtual environments, local API/worker/frontend commands and isolated checks.
+Docker is the recommended installation path. For local development, use Python 3.12, Node.js 24, PostgreSQL with pgvector, and Tesseract English/Bengali data for OCR. See [development and testing](docs/development.md) and the [page-to-source map](docs/codebase-map.md) for virtual environments, local API/worker/frontend commands and isolated checks.
 
 | Folder | Purpose |
 | --- | --- |
-| `backend/app/modules/` | Feature-owned authentication, jobs, CVs, screening, interviews, invitations, analysis and assessment code. |
-| `backend/app/modules/cvs/workflow_*.py` | Durable job-wide CV stage coordinator and its API, guards and worker. |
-| `backend/app/modules/reviews/interview_workflow.py` | Orchestrates the five interview analysis/report steps. |
-| `backend/app/modules/assessments/` | Saved assessments, comparison and HTML reports. |
+| `backend/app/modules/` | Page/workspace modules for admin, jobs, CV workspace, interviews, Analysis & Reports, candidates and the candidate portal. |
+| `backend/app/modules/cv_workspace/workflow/` | Durable job-wide CV stage coordinator and its API, guards and worker. |
+| `backend/app/modules/analysis_reports/batches/interview_workflow.py` | Orchestrates the five interview analysis/report steps. |
+| `backend/app/modules/analysis_reports/assessments/` | Saved assessments, comparison and HTML reports. |
 | `backend/app/integrations/` | AI, mail, publishing, Google Drive and the optional MCP adapter. |
 | `backend/app/worker.py` | Starts the background processing loops. |
-| `backend/app/modules/*/workflow.py` | LangGraph steps belonging to that feature. |
+| `backend/app/shared/` | Reusable authentication, AI queue, applications/CVs, processing policy and office scheduling. |
 | `backend/migrations/` | Alembic database schema upgrades. |
-| `frontend/src/` | Vue pages, navigation, components and API composables. |
+| `frontend/src/features/` | Page/workspace components and their local composables, mirroring backend module boundaries. |
+| `frontend/src/shared/` | Reusable UI, session/authentication, AI selection and API helpers. |
+| `frontend/src/router/` | Named page routes, compatibility aliases and access guards. |
 | `infra/postgres/` | PostgreSQL image build with pgvector; application logic stays in backend/frontend. |
 | `docs/` | Design, setup details, verification records, WBS and Redmine text. |
 

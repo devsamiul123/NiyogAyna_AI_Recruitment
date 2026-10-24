@@ -4,9 +4,9 @@ from uuid import UUID, uuid4
 from zipfile import ZipFile
 import pytest
 from sqlalchemy import select
-from app.modules.applications.models import ApplicationCV
-from app.modules.cvs.models import CVExtractionBatch, CVExtractionItem
-from app.modules.cvs.worker import CVRemoved
+from app.shared.applications.models import ApplicationCV
+from app.modules.cv_workspace.collection.models import CVExtractionBatch, CVExtractionItem
+from app.modules.cv_workspace.collection.worker import CVRemoved
 from test_cvs import Profiles, profiles, queue_batch, upload, worker, drain, AI_PAYLOAD
 from test_documents import pdf
 from test_foundation import make_job
@@ -143,20 +143,20 @@ def test_synthetic_input_validation_and_cancel_ownership(client, profiles):
     job = make_job(client)
     for settings in [{"count": 51}, {"matched_percent": 80, "close_percent": 40}, {"min_years": 9, "max_years": 1}, {"sections": ["score"]}, {"email": "wrong"}, {"email": "demo@example.com\nBCC:other@example.com"}]:
         assert client.post(prefix(job) + "/synthetic", json=settings).status_code == 422
-    assert client.post(f"/api/v1/cvs/jobs/{uuid4()}/synthetic", json={}).status_code == 404
+    assert client.post(f"/api/v1/cv-workspace/jobs/{uuid4()}/synthetic", json={}).status_code == 404
     assert client.post(prefix(job) + f"/batches/{uuid4()}/cancel").status_code == 404
     assert client.get(prefix(job) + f"/synthetic/{uuid4()}/download").status_code == 404
 
 
 @pytest.mark.parametrize("file_type", ["pdf", "docx"])
 def test_synthetic_image_files_reach_ocr_and_preserve_image_text(client, db, profiles, file_type, monkeypatch):
-    from app.modules.cvs.extract import extract_cv
-    from app.modules.applications.service import cv_path
+    from app.modules.cv_workspace.collection.extract import extract_cv
+    from app.shared.applications.service import cv_path
     job = make_job(client)
     response = client.post(prefix(job) + "/synthetic", json={"count": 1, "file_type": file_type, "scanned_percent": 100})
     assert response.status_code == 201, response.text
     file = response.json()["files"][0]
-    monkeypatch.setattr("app.modules.cvs.extract.ocr", lambda image: "Fictional synthetic image CV Python")
+    monkeypatch.setattr("app.modules.cv_workspace.collection.extract.ocr", lambda image: "Fictional synthetic image CV Python")
     sections = extract_cv(cv_path(UUID(file["id"]), file_type), file_type)
     assert any(section["method"] == "ocr" and "Python" in section["text"] for section in sections)
 
@@ -166,17 +166,17 @@ def test_cancelled_parser_is_stopped_while_waiting_for_output(tmp_path, monkeypa
     import subprocess
     import sys
     import time
-    from app.modules.cvs.worker import read_cv
+    from app.modules.cv_workspace.collection.worker import read_cv
     original = subprocess.Popen
     children = []
     def start(command, **options):
-        if "app.modules.cvs.extract" in command:
+        if "app.modules.cv_workspace.collection.extract" in command:
             command = [sys.executable, "-c", "import time; time.sleep(30)"]
             child = original(command, **options)
             children.append(child)
             return child
         return original(command, **options)
-    monkeypatch.setattr("app.modules.cvs.worker.subprocess.Popen", start)
+    monkeypatch.setattr("app.modules.cv_workspace.collection.worker.subprocess.Popen", start)
     started = time.monotonic()
     def check():
         if time.monotonic() - started > 0.2:

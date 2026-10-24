@@ -14,11 +14,11 @@ async function compile(path) {
     const name = match[1]
     let target
     if (name === 'vue-router') target = 'data:text/javascript,' + encodeURIComponent('export const useRoute = () => ({ params: { sessionId: "room" } })')
-    else if (name.includes('/composables/') && !name.includes('useInvitations') && !name.includes('useAISelection')) {
+    else if (/\buse(?:Auth|Interview\w+)\b/.test(name)) {
       const functionName = /use\w+/.exec(name)[0]
       target = 'data:text/javascript,' + encodeURIComponent(`export const ${functionName} = () => globalThis.interviewTestMocks.${functionName}`)
     } else if (name.endsWith('.vue')) {
-      const component = await compile(name.slice(2))
+      const component = await compile(new URL(name, url).pathname.split('/features/interviews/')[1])
       globalThis.InterviewTestComponents ||= {}
       globalThis.InterviewTestComponents[name] = component
       target = 'data:text/javascript,' + encodeURIComponent('export default globalThis.InterviewTestComponents[' + JSON.stringify(name) + ']')
@@ -27,11 +27,11 @@ async function compile(path) {
   }
   return (await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))).default
 }
-const Sessions = await compile('InterviewSessionsPage.vue')
-const Room = await compile('InterviewRoomPage.vue')
-const Identity = await compile('IdentityPanel.vue')
-const SessionList = await compile('InterviewSessionList.vue')
-const OfficePicker = await compile('OfficeDatePicker.vue')
+const Sessions = await compile('schedule/InterviewSessionsPage.vue')
+const Room = await compile('room/InterviewRoomPage.vue')
+const Identity = await compile('room/IdentityPanel.vue')
+const SessionList = await compile('schedule/InterviewSessionList.vue')
+const OfficePicker = await compile('schedule/OfficeDatePicker.vue')
 function element(type, text = '') {
   const el = { type, text, props: {}, style: {}, children: [], parent: null, value: '', listeners: {}, tagName: type.toUpperCase(),
     getRootNode: () => globalThis.document, play: async () => {},
@@ -70,10 +70,10 @@ test('one scheduling form creates a session without email or a manual CV choice'
   const original = globalThis.fetch
   const calls = []
   globalThis.fetch = async (url, options) => {
-    if (url.includes('/dummy-transcript')) return new Response('[]')
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
+    if (url.includes('/interviews/synthetic/')) return new Response('[]')
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     calls.push({ url, options })
-    const value = url.includes('/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
+    const value = url.includes('/interviews/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
       : url.includes('/ranking') ? { candidates: [{ id: 'score', candidate_id: 'candidate', cv_id: 'cv', contact: { name: 'Alex' }, result: { total_score: 80 }, match: { label: 'matching' } }], cohort: null }
       : url.includes('/candidates') ? [{ id: 'candidate', job_id: 'job', full_name: 'Alex', user_id: 'account' }]
       : url.includes('/jobs') ? [{ id: 'job', title: 'Engineer' }] : []
@@ -99,10 +99,10 @@ test('one scheduling form creates a session without email or a manual CV choice'
     await ui.find(el => el.type === 'form').props.onSubmit({ preventDefault() {} })
     const sent = calls.find(call => call.options.method === 'POST')
     const payload = JSON.parse(sent.options.body)
-    assert.equal(sent.url, '/api/v1/interview-sessions/bulk')
+    assert.equal(sent.url, '/api/v1/interviews/sessions/bulk')
     assert.deepEqual(payload.candidate_ids, ['candidate'])
     assert.equal('cv_id' in payload, false)
-    assert.equal(calls.some(call => call.options.method === 'POST' && call.url.includes('/invitations/')), false)
+    assert.equal(calls.some(call => call.options.method === 'POST' && call.url.includes('/interviews/invitations/')), false)
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
@@ -155,10 +155,10 @@ test('bulk scheduling shares the selected job, candidate list and staggered star
   globalThis.interviewTestMocks = { useAuth: { user: ref({ role: 'interviewer' }) } }
   const original = globalThis.fetch, actions = []
   globalThis.fetch = async (url, options) => {
-    if (url.includes('/dummy-transcript')) return new Response('[]')
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
+    if (url.includes('/interviews/synthetic/')) return new Response('[]')
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') { actions.push({ url, body: JSON.parse(options.body) }); return new Response('[]') }
-    const value = url.includes('/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
+    const value = url.includes('/interviews/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
       : url.includes('/ranking') ? { candidates: ['one', 'two'].map(id => ({ id: 'score-' + id, candidate_id: id, cv_id: 'cv-' + id, result: { total_score: 80 }, match: { label: 'matching' } })) }
       : url.includes('/candidates') ? [{ id: 'one', job_id: 'job', full_name: 'Alex' }, { id: 'two', job_id: 'job', full_name: 'Robin' }]
       : url.includes('/jobs') ? [{ id: 'job', title: 'Engineer' }] : []
@@ -184,7 +184,7 @@ test('bulk scheduling shares the selected job, candidate list and staggered star
     await flush()
     assert(content(ui.root).includes('2 interviews to schedule'))
     await ui.find(el => el.type === 'form').props.onSubmit({ preventDefault() {} })
-    assert.equal(actions[0].url, '/api/v1/interview-sessions/bulk')
+    assert.equal(actions[0].url, '/api/v1/interviews/sessions/bulk')
     assert.deepEqual(actions[0].body.candidate_ids, ['one', 'two'])
     assert.equal(actions[0].body.interval_minutes, 45)
   } finally { ui.stop(); globalThis.fetch = original }
@@ -198,10 +198,10 @@ test('schedule and email share one job/time form and refresh saved rooms plus li
   const candidate = { id: 'score', cv_id: 'cv', filename: 'alex.pdf', contact: { name: 'Alex', email: 'alex@example.com' }, result: { total_score: 80 }, match: { label: 'matching' } }
   const session = { id: 'room', job_id: 'job', candidate_id: 'candidate', candidate_name: 'Alex', job_title: 'Engineer', scheduled_at: '2030-01-01T10:00:00Z', status: 'scheduled', candidate_account_linked: true }
   globalThis.fetch = async (url, options) => {
-    if (url.includes('/dummy-transcript')) return new Response('[]')
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
+    if (url.includes('/interviews/synthetic/')) return new Response('[]')
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') { actions.push({ url, body: JSON.parse(options.body) }); saved = true; return new Response('[]') }
-    const value = url.includes('/invitations/') ? { configured: true, invitations: saved ? [{ id: 'invitation', interview_id: 'room', candidate_name: 'Alex', recipient: 'alex@example.com', scheduled_at: session.scheduled_at, meeting_url: 'http://localhost:8080/candidate/interviews', status: 'queued', attempts: 0, job_version: 1 }] : [], total: saved ? 1 : 0, reserved_cv_ids: saved ? ['cv'] : [] }
+    const value = url.includes('/interviews/invitations/') ? { configured: true, invitations: saved ? [{ id: 'invitation', interview_id: 'room', candidate_name: 'Alex', recipient: 'alex@example.com', scheduled_at: session.scheduled_at, meeting_url: 'http://localhost:8080/candidate/interviews', status: 'queued', attempts: 0, job_version: 1 }] : [], total: saved ? 1 : 0, reserved_cv_ids: saved ? ['cv'] : [] }
       : url.includes('/ranking') ? { candidates: [candidate], cohort: null }
       : url.includes('/candidates') ? []
       : url.includes('/jobs') ? [{ id: 'job', title: 'Engineer', current_version: 1, approved_version: 1 }]
@@ -229,7 +229,7 @@ test('schedule and email share one job/time form and refresh saved rooms plus li
     await ui.find(el => el.type === 'button' && content(el).trim() === 'Send invitation').props.onClick()
     await flush(); await flush()
     assert.equal(actions.length, 1)
-    assert.equal(actions[0].url, '/api/v1/invitations/jobs/job')
+    assert.equal(actions[0].url, '/api/v1/interviews/invitations/jobs/job')
     assert.deepEqual(actions[0].body.score_ids, ['score'])
     assert.equal(actions[0].body.interval_minutes, 30)
     assert(content(ui.root).includes('Sessions saved and invitations queued'))
@@ -247,7 +247,7 @@ test('candidate interview view never loads private ranking or delivery history',
   const ui = mount(Sessions)
   try {
     await flush()
-    assert(calls.every(url => url.includes('/interview-sessions?')))
+    assert(calls.every(url => url.includes('/interviews/sessions?')))
     assert(!content(ui.root).includes('History') && !content(ui.root).includes('Schedule & invite'))
   } finally { ui.stop(); globalThis.fetch = original }
 })
@@ -262,8 +262,8 @@ test('session list follows its job, searches candidate names, and confirms delet
     { id: 'other', job_id: 'other-job', candidate_name: 'Alex', job_title: 'Designer', status: 'scheduled', scheduled_at: '2030-01-02T10:00:00Z' },
   ]
   globalThis.fetch = async (url, options) => {
-    if (url.includes('/dummy-transcript')) return new Response('[]')
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 }); calls.push({ url, method: options.method }); return new Response(null, { status: 204 }) }
+    if (url.includes('/interviews/synthetic/')) return new Response('[]')
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 }); calls.push({ url, method: options.method }); return new Response(null, { status: 204 }) }
   const ui = mount(SessionList, { sessions, jobId: 'job', role: 'interviewer', onDeleted: () => { deleted++ } })
   let guest
   try {
@@ -282,7 +282,7 @@ test('session list follows its job, searches candidate names, and confirms delet
     await ui.find(el => el.props['aria-label'] === 'Delete interview session for Alex').props.onClick()
     await flush()
     await ui.find(el => el.type === 'button' && content(el).trim() === 'Delete session and data').props.onClick()
-    assert.deepEqual(calls, [{ url: '/api/v1/interview-sessions/one', method: 'DELETE' }])
+    assert.deepEqual(calls, [{ url: '/api/v1/interviews/sessions/one', method: 'DELETE' }])
     assert.equal(deleted, 1)
     guest = mount(SessionList, { sessions, jobId: 'job', role: 'candidate' })
     assert.equal(guest.find(el => el.props['aria-label']?.startsWith('Delete interview session')), undefined)
@@ -325,7 +325,7 @@ test('session batch selection confirms before sending one job-scoped deletion an
     await ui.find(el => el.type === 'button' && content(el).trim() === 'Delete selected sessions and data').props.onClick()
     await flush()
     assert.equal(calls.length, 1)
-    assert.equal(calls[0].url, '/api/v1/interview-sessions/bulk')
+    assert.equal(calls[0].url, '/api/v1/interviews/sessions/bulk')
     assert.equal(calls[0].options.method, 'DELETE')
     assert.deepEqual(JSON.parse(calls[0].options.body), { job_id: 'job', session_ids: ['one', 'two'] })
     assert.equal(deleted, 1)

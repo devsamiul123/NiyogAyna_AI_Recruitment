@@ -11,7 +11,7 @@ from app.db.session import get_db
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.schemas import CandidateRead
 from app.modules.jobs.models import Job
-from app.modules.auth.dependencies import CurrentUser
+from app.shared.auth.dependencies import CurrentUser
 
 router = APIRouter(prefix="/candidates", tags=["Candidates"])
 Database = Annotated[Session, Depends(get_db)]
@@ -27,7 +27,7 @@ async def remove_candidates(payload: DeleteCandidates, user: CurrentUser, db: Da
     if len(set(payload.candidate_ids)) != len(payload.candidate_ids):
         raise HTTPException(422, "Choose unique candidates")
     from app.modules.candidates.service import delete_candidates
-    from app.modules.interviews.signaling import close_session_connections
+    from app.modules.interviews.room.signaling import close_session_connections
     sessions = delete_candidates(db, payload.candidate_ids, user.id)
     await asyncio.gather(*(close_session_connections(identifier) for identifier in sessions))
 
@@ -43,8 +43,8 @@ def list_candidates(user: CurrentUser, db: Database, job_id: UUID | None = None,
 @router.get("/directory")
 def candidate_directory(user: CurrentUser, db: Database, job_id: UUID | None = None, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100)):
     from app.modules.interviews.models import Interview
-    from app.modules.applications.models import JobApplication, ApplicationCV
-    from app.modules.screening.service import current_matches, match_read, ranking
+    from app.shared.applications.models import JobApplication, ApplicationCV
+    from app.modules.cv_workspace.screening.service import current_matches, match_read, ranking
     if user.role != "interviewer":
         raise HTTPException(403, "Interviewer access required")
     jobs = {job.id: job for job in db.scalars(select(Job).where(Job.owner_id == user.id))}

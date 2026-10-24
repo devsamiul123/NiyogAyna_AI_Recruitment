@@ -10,14 +10,14 @@ import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from sqlalchemy import func, select
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
-from app.modules.documents.extract import DocumentError, extract_sections
-from app.modules.documents.models import CompanyDocument, DocumentChunk
-from app.modules.documents.service import make_chunks, retrieve_sources
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
+from app.modules.admin.company_documents.extract import DocumentError, extract_sections
+from app.modules.admin.company_documents.models import CompanyDocument, DocumentChunk
+from app.modules.admin.company_documents.service import make_chunks, retrieve_sources
 from app.core.files import MAX_FILE_BYTES
-from app.modules.documents.storage import storage_path
-from app.modules.documents.worker import DocumentWorker
+from app.modules.admin.company_documents.storage import storage_path
+from app.modules.admin.company_documents.worker import DocumentWorker
 from test_auth import login
 
 URL = "/api/v1/admin/documents"
@@ -199,7 +199,7 @@ def test_worker_recovery_and_fresh_process(admin_client, db):
     processor.recover()
     db.expire_all()
     assert db.get(CompanyDocument, UUID(document["id"])).status == "queued"
-    script = "import asyncio; from app.db.session import SessionLocal; from app.modules.documents.worker import DocumentWorker; assert asyncio.run(DocumentWorker(SessionLocal).run_one())"
+    script = "import asyncio; from app.db.session import SessionLocal; from app.modules.admin.company_documents.worker import DocumentWorker; assert asyncio.run(DocumentWorker(SessionLocal).run_one())"
     process = subprocess.run([sys.executable, "-c", script], capture_output=True, timeout=40)
     assert process.returncode == 0, process.stderr
     assert admin_client.get(URL + "/" + document["id"]).json()["status"] == "ready"

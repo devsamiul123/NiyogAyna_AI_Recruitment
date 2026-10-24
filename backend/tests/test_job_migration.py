@@ -11,7 +11,7 @@ from app.core.config import get_settings
 from app.db.base import Base
 from app.modules.jobs.models import JobVersion
 from app.modules.jobs.models import Job, JobManualUpdate
-from app.modules.ai.models import AIJob
+from app.shared.ai.models import AIJob
 
 
 def test_job_revision_migration_preserves_existing_generation_and_matches_orm(tmp_path, monkeypatch):

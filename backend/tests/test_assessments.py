@@ -2,18 +2,18 @@ from uuid import UUID, uuid4
 import json
 import pytest
 from sqlalchemy import func, select
-from app.modules.applications.models import ApplicationCV
-from app.modules.assessments.models import CandidateAssessment
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
+from app.shared.applications.models import ApplicationCV
+from app.modules.analysis_reports.assessments.models import CandidateAssessment
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
 from app.modules.jobs.models import Job
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview, InterviewAudioChunk
-from app.modules.post_interview.analysis import validate_output
-from app.modules.post_interview.models import InterviewAnalysis
-from app.modules.post_interview.service import fingerprint, snapshot
-from app.modules.screening.analysis import validate_score
-from app.modules.screening.models import ScoringBatch, ScoringItem, SemanticMatch, SemanticSearch
+from app.modules.analysis_reports.analysis.analysis import validate_output
+from app.modules.analysis_reports.analysis.models import InterviewAnalysis
+from app.modules.analysis_reports.analysis.service import fingerprint, snapshot
+from app.modules.cv_workspace.screening.analysis import validate_score
+from app.modules.cv_workspace.screening.models import ScoringBatch, ScoringItem, SemanticMatch, SemanticSearch
 from test_auth import login
 from test_interview_analysis import completed, review, qa_result
 
@@ -50,7 +50,7 @@ def assessment_sources(client, db):
                            result=validate_output("qa", json.dumps(qa_result(source)), source))
     db.add_all([item, qa])
     db.commit()
-    return {"path": f"/api/v1/assessments/interviews/{interview.id}", "interview": interview, "cv": cv, "job": job, "qa": qa, "item": item}
+    return {"path": f"/api/v1/analysis-reports/assessments/interviews/{interview.id}", "interview": interview, "cv": cv, "job": job, "qa": qa, "item": item}
 
 
 def save(client, values):
@@ -144,7 +144,7 @@ def another_candidate(db, values, same_candidate=False):
         timeout_seconds=120, status="succeeded", source_hash=fingerprint(source), source=source,
         result=validate_output("qa", json.dumps(qa_result(source)), source)))
     db.commit()
-    return {**values, "interview": interview, "path": f"/api/v1/assessments/interviews/{interview.id}"}
+    return {**values, "interview": interview, "path": f"/api/v1/analysis-reports/assessments/interviews/{interview.id}"}
 
 
 def compare_path(values, ids):
@@ -209,7 +209,7 @@ def test_bulk_session_delete_cascades_assessments_analysis_and_audio_preserving_
     keep = another_candidate(db, assessment_sources)
     keep_assessment = save(client, keep)
     selected = [assessment_sources["interview"].id, second["interview"].id]
-    response = client.request("DELETE", "/api/v1/interview-sessions/bulk", json={
+    response = client.request("DELETE", "/api/v1/interviews/sessions/bulk", json={
         "job_id": str(assessment_sources["job"].id), "session_ids": [str(identifier) for identifier in selected]})
     assert response.status_code == 204, response.text
     db.expire_all()

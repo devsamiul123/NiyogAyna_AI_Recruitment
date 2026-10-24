@@ -1,6 +1,6 @@
 <script setup>
 import { onUnmounted, reactive, ref } from 'vue'
-import { request } from '../../services/api'
+import { request } from '../../shared/services/api'
 
 const props = defineProps({ job: { type: Object, required: true } })
 const emit = defineEmits(['saved', 'cancel'])

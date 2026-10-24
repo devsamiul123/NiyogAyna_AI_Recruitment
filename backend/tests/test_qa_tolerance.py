@@ -3,9 +3,9 @@ from copy import deepcopy
 import json
 import pytest
 from sqlalchemy.orm import sessionmaker
-from app.modules.post_interview.analysis import validate_output
-from app.modules.post_interview.models import InterviewAnalysis
-from app.modules.post_interview.worker import AnalysisWorker
+from app.modules.analysis_reports.analysis.analysis import validate_output
+from app.modules.analysis_reports.analysis.models import InterviewAnalysis
+from app.modules.analysis_reports.analysis.worker import AnalysisWorker
 from test_interview_analysis import analysis_provider, completed, qa_result, queue, review
 
 DIMENSIONS = ["relevance", "accuracy", "completeness", "clarity"]

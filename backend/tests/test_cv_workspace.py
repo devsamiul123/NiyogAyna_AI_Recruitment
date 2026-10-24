@@ -1,5 +1,5 @@
-from app.modules.applications.models import ApplicationCV
-from app.modules.screening.models import ScoringBatch
+from app.shared.applications.models import ApplicationCV
+from app.modules.cv_workspace.screening.models import ScoringBatch
 from test_assessments import assessment_sources
 
 

@@ -1,14 +1,14 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import RequestState from '../../components/RequestState.vue'
+import RequestState from '../../shared/components/RequestState.vue'
 import JobDetail from './JobDetail.vue'
 import JobEditor from './JobEditor.vue'
 import JobWeights from './JobWeights.vue'
-import { request } from '../../services/api'
-import { useAISelection } from '../../composables/useAISelection.js'
-import { useJobWorkspace } from '../../composables/useJobWorkspace'
-import { statusLabel, activeStatuses } from '../ai/status'
+import { request } from '../../shared/services/api'
+import { useAISelection } from '../../shared/ai/useAISelection.js'
+import { useJobWorkspace } from './useJobWorkspace'
+import { statusLabel, activeStatuses } from '../../shared/ai/status'
 
 const route = useRoute()
 const router = useRouter()

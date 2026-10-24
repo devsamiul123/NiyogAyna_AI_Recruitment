@@ -1,5 +1,11 @@
 from importlib import import_module
 
 def load_models():
-    for module in ["auth", "jobs", "candidates", "interviews", "ai", "documents", "publishing", "applications", "cvs", "screening", "invitations", "post_interview", "assessments", "scheduling", "reviews", "admin"]:
-        import_module(f"app.modules.{module}.models")
+    for module in (
+        "shared.auth", "shared.ai", "shared.applications", "shared.processing", "shared.scheduling",
+        "modules.jobs", "modules.jobs.publishing", "modules.candidates", "modules.interviews",
+        "modules.interviews.schedule.invitations", "modules.interviews.synthetic",
+        "modules.admin.company_documents", "modules.cv_workspace.collection", "modules.cv_workspace.screening", "modules.cv_workspace.workflow",
+        "modules.analysis_reports.analysis", "modules.analysis_reports.assessments", "modules.analysis_reports.batches",
+    ):
+        import_module(f"app.{module}.models")

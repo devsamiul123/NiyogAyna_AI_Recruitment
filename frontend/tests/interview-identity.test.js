@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { faceConfig, faceObservation, createFaceDetector } from '../src/features/interviews/face.js'
-import { useInterviewIdentity } from '../src/composables/useInterviewIdentity.js'
+import { faceConfig, faceObservation, createFaceDetector } from '../src/features/interviews/room/face.js'
+import { useInterviewIdentity } from '../src/features/interviews/room/useInterviewIdentity.js'
 const flush = async () => { for (let index = 0; index < 4; index++) await new Promise((resolve) => setImmediate(resolve)) }
 const vector = Array.from({ length: 256 }, (_, index) => index === 0 ? 1 : 0)
 

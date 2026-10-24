@@ -16,8 +16,8 @@ async function compile(url) {
   }
   return 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 }
-const Page = (await import(await compile(new URL('../src/features/assessments/AssessmentsPage.vue', import.meta.url)))).default
-const Report = (await import(await compile(new URL('../src/features/assessments/AssessmentReport.vue', import.meta.url)))).default
+const Page = (await import(await compile(new URL('../src/features/analysis_reports/assessments/AssessmentComparison.vue', import.meta.url)))).default
+const Report = (await import(await compile(new URL('../src/features/analysis_reports/assessments/AssessmentReport.vue', import.meta.url)))).default
 
 globalThis.Document = class {}
 globalThis.document = Object.assign(new Document(), { activeElement: null })
@@ -46,7 +46,7 @@ function mount(api, reviewApi, Component = Page, props = { jobId: 'job' }) {
   const oldFetch = globalThis.fetch
   globalThis.fetch = async (path, options) => {
     calls.push({ path, options })
-    const data = path.includes('/reviews/') && reviewApi ? await reviewApi(path, options) : path.includes('/batches/history') ? [] : path.includes('/reviews/') ? {
+    const data = (path.includes('/analysis-reports/jobs/') || path.includes('/analysis-reports/batches/')) && reviewApi ? await reviewApi(path, options) : path.endsWith('/batches') ? [] : (path.includes('/analysis-reports/jobs/') || path.includes('/analysis-reports/batches/')) ? {
       entries: [{ id: 'round', name: 'Candidate', scheduled_at: '2026-10-14T10:00:00Z', status: 'attention', selectable: false, message: 'Complete current question and answer analysis' }], total: 1, counts: { attention: 1 },
     } : await api(path, options)
     return { ok: true, json: async () => data }
@@ -94,7 +94,7 @@ test('saved report controls and evidence are available in the combined candidate
     ({ preview: null, saved: { saved_at: '2030-01-01T10:00:00Z', stale: false, result }, error: null }), null, Report, { interviewId: 'round' })
   try {
     await settle()
-    assert.ok(nodes(view.root).some(node => node.props?.href === '/api/v1/assessments/interviews/round/report'))
+    assert.ok(nodes(view.root).some(node => node.props?.href === '/api/v1/analysis-reports/assessments/interviews/round/report'))
     assert.match(text(view.root), /Report ready/)
     assert.ok(nodes(view.root).some(node => node.type === 'details' && text(node).includes('Full assessment')))
     assert.equal(nodes(view.root).find(node => node.props?.role === 'dialog'), undefined)

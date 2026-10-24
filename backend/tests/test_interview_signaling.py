@@ -2,16 +2,16 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from app.main import app
-from app.modules.interviews.signaling import rooms
+from app.modules.interviews.room.signaling import rooms
 from test_interview_sessions import session_setup
 from test_auth import login
 
 
 def test_authenticated_peer_signaling_routes_only_to_the_other_participant(client, db):
     value = session_setup(client, db)
-    path = "/api/v1/interview-sessions/" + value["id"]
+    path = "/api/v1/interviews/sessions/" + value["id"]
     assert client.post(path + "/join").status_code == 200
-    from app.modules.auth.dependencies import COOKIE_NAME
+    from app.shared.auth.dependencies import COOKIE_NAME
     host_token = client.cookies.get(COOKIE_NAME)
     client.cookies.clear()
     login(client, "candidate")
@@ -38,7 +38,7 @@ def test_authenticated_peer_signaling_routes_only_to_the_other_participant(clien
 @pytest.mark.parametrize("origin", ["http://evil.example", "", "null"])
 def test_socket_rejects_cross_origin_requests(client, db, origin):
     value = session_setup(client, db)
-    path = "/api/v1/interview-sessions/" + value["id"]
+    path = "/api/v1/interviews/sessions/" + value["id"]
     client.post(path + "/join")
     with pytest.raises(WebSocketDisconnect) as error:
         with client.websocket_connect(path + "/signal", headers={"Origin": origin}):
@@ -48,7 +48,7 @@ def test_socket_rejects_cross_origin_requests(client, db, origin):
 
 def test_unjoined_ended_and_role_spoofing_are_rejected(client, db):
     value = session_setup(client, db)
-    path = "/api/v1/interview-sessions/" + value["id"]
+    path = "/api/v1/interviews/sessions/" + value["id"]
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect(path + "/signal", headers={"Origin": "http://testserver"}):
             pass
@@ -67,7 +67,7 @@ def test_unjoined_ended_and_role_spoofing_are_rejected(client, db):
 def test_relay_configuration_errors_are_private_and_access_is_scoped(client, db, monkeypatch):
     from app.core.config import get_settings
     value = session_setup(client, db)
-    path = "/api/v1/interview-sessions/" + value["id"] + "/rtc-config"
+    path = "/api/v1/interviews/sessions/" + value["id"] + "/rtc-config"
     assert client.get(path).json() == {"iceServers": []}
     monkeypatch.setenv("WEBRTC_ICE_SERVERS", '[{"urls":"turn:relay.example.com","username":"demo","credential":"SECRET"}]')
     get_settings.cache_clear()
@@ -80,9 +80,9 @@ def test_relay_configuration_errors_are_private_and_access_is_scoped(client, db,
 
 
 def test_single_use_ticket_authenticates_socket_without_cookie(client, db):
-    from app.modules.auth.dependencies import COOKIE_NAME
+    from app.shared.auth.dependencies import COOKIE_NAME
     value = session_setup(client, db)
-    path = "/api/v1/interview-sessions/" + value["id"]
+    path = "/api/v1/interviews/sessions/" + value["id"]
     assert client.post(path + "/signal-ticket").status_code == 409
     client.post(path + "/join")
     response = client.post(path + "/signal-ticket")
@@ -104,17 +104,17 @@ def test_single_use_ticket_authenticates_socket_without_cookie(client, db):
 
 @pytest.mark.parametrize("invalid", ["expired", "wrong-session", "logout", "cross-origin"])
 def test_signal_tickets_preserve_expiry_session_origin_and_login_checks(client, db, invalid):
-    from app.modules.interviews import signaling
-    from app.modules.auth.security import hash_token
+    from app.modules.interviews.room import signaling
+    from app.shared.auth.security import hash_token
     value = session_setup(client, db)
-    path = "/api/v1/interview-sessions/" + value["id"]
+    path = "/api/v1/interviews/sessions/" + value["id"]
     client.post(path + "/join")
     ticket = client.post(path + "/signal-ticket").json()["ticket"]
     origin = "http://testserver"
     if invalid == "expired":
         signaling.signal_tickets[hash_token(ticket)]["expires_at"] = 0
     elif invalid == "wrong-session":
-        path = "/api/v1/interview-sessions/00000000-0000-0000-0000-000000000000"
+        path = "/api/v1/interviews/sessions/00000000-0000-0000-0000-000000000000"
     elif invalid == "logout":
         client.post("/api/v1/auth/logout")
     else:

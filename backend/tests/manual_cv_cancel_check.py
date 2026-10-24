@@ -3,13 +3,13 @@ from threading import Barrier
 from sqlalchemy import select, text
 from app.core.config import get_settings
 from app.db.session import SessionLocal
-from app.modules.auth.models import User
+from app.shared.auth.models import User
 from app.modules.jobs.models import Job
 from app.modules.jobs.service import owned_job
-from app.modules.applications.models import ApplicationCV
-from app.modules.cvs.models import CVExtractionBatch
-from app.modules.cvs.service import queue_extraction, cancel_batch, schedule_job_cv_cleanup
-from app.modules.cvs.worker import CVWorker
+from app.shared.applications.models import ApplicationCV
+from app.modules.cv_workspace.collection.models import CVExtractionBatch
+from app.modules.cv_workspace.collection.service import queue_extraction, cancel_batch, schedule_job_cv_cleanup
+from app.modules.cv_workspace.collection.worker import CVWorker
 
 assert get_settings().postgres_db == "niyogayna_feature25_check"
 with SessionLocal() as db:

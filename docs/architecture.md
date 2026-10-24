@@ -19,21 +19,23 @@ flowchart LR
     MCP -->|authenticated existing APIs| API
 ```
 
+See the [page-to-source map](codebase-map.md) for current folders, named browser routes, API prefixes and compatibility paths.
+
 ## Code ownership
 
 | Area | Entry points and responsibilities |
 | --- | --- |
-| API and access | `backend/app/main.py`, `api/router.py`, `modules/auth/`: same-origin sessions, role checks, safe errors and job ownership. Session tokens are opaque; only their hashes and expiry are stored. |
+| API and access | `backend/app/main.py`, `api/router.py`, `shared/auth/`: same-origin sessions, role checks, safe errors and job ownership. Session tokens are opaque; only their hashes and expiry are stored. |
 | Persistence | `db/session.py`, `db/base.py`, `db/models.py`; feature-owned `models.py` and Alembic `migrations/versions/`. The API applies migrations before serving. |
 | Worker | `app/worker.py` starts feature-owned loops. Queues, source snapshots, attempts and results live in PostgreSQL. One worker/API process is supported. |
-| Jobs and RAG | `modules/jobs/` owns generation routes, JD graph, evidence/output helpers, editing and approval. `modules/documents/` owns company upload, parsing, chunks and lexical source retrieval. |
-| CV intake and processing | `modules/applications/` owns application links/private-file cleanup. `modules/cvs/` owns upload, Drive import, text/OCR, nullable summaries, synthetic data and the durable four-stage coordinator. |
-| Semantic matching/scoring | `modules/screening/`: 768-dimensional Ollama embeddings, pgvector documents/chunks, job-scoped matching and evidence-backed weighted scores. Each CV is compared with the approved JD and fixed thresholds, independently of cohort size. Only matching/close CVs pass to scoring. |
-| Scheduling and mail | `modules/scheduling/` validates the office calendar and finds slots. `modules/interviews/sessions.py` creates repeated rounds. `modules/invitations/` queues delivery and session links; `integrations/mail.py` sends SMTP messages. |
-| Calls/transcripts | `frontend/src/composables/useInterviewCall.js` uses browser WebRTC. `interviews/signaling.py` relays SDP/ICE over WebSockets, not media. The host captures separate participant tracks; `transcript_worker.py` saves labelled text and clears raw audio. |
-| Analysis and reports | `modules/post_interview/` owns four evidence-validated analyses. `modules/reviews/` coordinates those analyses and the deterministic assessment step. `modules/assessments/` owns saved results, comparisons and report export. |
+| Jobs and RAG | `modules/jobs/` owns generation routes, JD graph, evidence/output helpers, editing and approval. `modules/admin/company_documents/` owns company upload, parsing, chunks and lexical source retrieval. |
+| CV intake and processing | `shared/applications/` owns application links/private-file cleanup. `modules/cv_workspace/collection/` owns upload, Drive import, text/OCR, nullable summaries, synthetic data and the durable four-stage coordinator. |
+| Semantic matching/scoring | `modules/cv_workspace/screening/`: 768-dimensional Ollama embeddings, pgvector documents/chunks, job-scoped matching and evidence-backed weighted scores. Each CV is compared with the approved JD and fixed thresholds, independently of cohort size. Only matching/close CVs pass to scoring. |
+| Scheduling and mail | `shared/scheduling/` validates the office calendar and finds slots. `modules/interviews/schedule/router.py` creates repeated rounds. `modules/interviews/schedule/invitations/` queues delivery and session links; `integrations/mail.py` sends SMTP messages. |
+| Calls/transcripts | `frontend/src/features/interviews/room/useInterviewCall.js` uses browser WebRTC. `interviews/room/signaling.py` relays SDP/ICE over WebSockets, not media. The host captures separate participant tracks; `transcript_worker.py` saves labelled text and clears raw audio. |
+| Analysis and reports | `modules/analysis_reports/analysis/` owns four evidence-validated analyses. `modules/analysis_reports/batches/` coordinates those analyses and the deterministic assessment step. `modules/analysis_reports/assessments/` owns saved results, comparisons and report export. |
 | Integration boundary | `app/integrations/` holds provider, SMTP, platform and Drive transports. `recruitment_mcp.py` provides bounded read-only tools using existing owner-scoped APIs. It cannot write records, mail candidates or execute SQL. |
-| Frontend | `src/features/` owns page/feature components, `src/composables/` owns reusable request/state behavior and `src/components/` owns shared UI. The sidebar AI selection is shared; each new queue submission snapshots it. Speech and embeddings have independent configuration. |
+| Frontend | `src/features/` owns page/feature components, feature-local composables own request/state behavior and `src/shared/` owns reusable authentication, AI selection, UI and HTTP helpers. The sidebar AI selection is shared; each new queue submission snapshots it. Speech and embeddings have independent configuration. |
 
 ## Durable processing
 
@@ -41,7 +43,7 @@ Applied Jobs snapshots the current CV set, job version, selected text model and 
 
 Analysis & reports processes completed rounds through Q&A, CV claims, interview scores, interview quality and assessment/report saving. Missing evidence and failures remain visible. Current saved steps are reused; source fingerprints make outdated results explicit. The assessment step combines saved evidence without another LLM call. Human review remains necessary.
 
-LangGraph graphs live in `modules/ai/workflow.py`, `modules/jobs/workflow.py` and `modules/post_interview/workflow.py`. Persisted database coordinators manage bulk progression outside those graphs. Queue recovery is feature-specific; interrupted text generation may require retry, while CV/review coordinators resume from saved state. This is not distributed LangGraph checkpoint recovery.
+LangGraph graphs live in `shared/ai/workflow.py`, `modules/jobs/generation/workflow.py` and `modules/analysis_reports/analysis/workflow.py`. Persisted database coordinators manage bulk progression outside those graphs. Queue recovery is feature-specific; interrupted text generation may require retry, while CV/review coordinators resume from saved state. This is not distributed LangGraph checkpoint recovery.
 
 ## Storage and deletion
 

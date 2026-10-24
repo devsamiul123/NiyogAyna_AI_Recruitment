@@ -48,4 +48,4 @@ def test_actual_stdio_handshake_and_evidence_tool(client, db, tmp_path, assessme
         api.shutdown()
         api.server_close()
         thread.join(timeout=5)
-    assert len(requests) == 1 and requests[0].startswith("/api/v1/assessments/interviews/")
+    assert len(requests) == 1 and requests[0].startswith("/api/v1/analysis-reports/assessments/interviews/")

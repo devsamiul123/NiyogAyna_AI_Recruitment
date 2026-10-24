@@ -16,16 +16,16 @@ from app.core.config import get_settings
 from app.db.base import Base
 from app.integrations.ai import ProviderError, get_providers
 from app.main import app
-from app.modules.applications.models import ApplicationCV
-from app.modules.applications.service import cv_path
-from app.modules.applications.worker import ApplicationWorker
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
-from app.modules.cvs.extract import extract_cv
-from app.modules.cvs.models import CVExtractionBatch, CVExtractionItem
-from app.modules.cvs.profile import validate_profile
-from app.modules.cvs.worker import CVWorker, read_cv
-from app.modules.documents.extract import DocumentError
+from app.shared.applications.models import ApplicationCV
+from app.shared.applications.service import cv_path
+from app.shared.applications.worker import ApplicationWorker
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
+from app.modules.cv_workspace.collection.extract import extract_cv
+from app.modules.cv_workspace.collection.models import CVExtractionBatch, CVExtractionItem
+from app.modules.cv_workspace.collection.profile import validate_profile
+from app.modules.cv_workspace.collection.worker import CVWorker, read_cv
+from app.modules.admin.company_documents.extract import DocumentError
 from test_auth import login
 from test_documents import docx, pdf
 from test_foundation import make_job
@@ -61,13 +61,13 @@ def worker(db, profiles):
 
 
 def upload(client, job_id, files=None):
-    return client.post(f"/api/v1/cvs/jobs/{job_id}/upload", files=files or [("files", ("cv.pdf", pdf("Candidate Python engineer"), "application/pdf"))])
+    return client.post(f"/api/v1/cv-workspace/jobs/{job_id}/upload", files=files or [("files", ("cv.pdf", pdf("Candidate Python engineer"), "application/pdf"))])
 
 
 def queue_batch(client, job_id, **extra):
     operation = extra.pop("operation", "text")
     path = "analyze" if operation == "analysis" else "extract"
-    response = client.post(f"/api/v1/cvs/jobs/{job_id}/{path}", json={**(AI_PAYLOAD if operation == "analysis" else PAYLOAD), **extra})
+    response = client.post(f"/api/v1/cv-workspace/jobs/{job_id}/{path}", json={**(AI_PAYLOAD if operation == "analysis" else PAYLOAD), **extra})
     assert response.status_code == 202, response.text
     return response.json()
 
@@ -153,8 +153,8 @@ def test_failures_are_isolated_and_retry_reuses_saved_text(client, db, profiles)
 def test_workspace_requires_interviewer_and_mutation_protection(anonymous_client, role):
     if role:
         login(anonymous_client, role)
-    assert anonymous_client.get("/api/v1/cvs/jobs").status_code == (403 if role else 401)
-    assert anonymous_client.post(f"/api/v1/cvs/jobs/{uuid4()}/extract", json=PAYLOAD).status_code == (403 if role else 401)
+    assert anonymous_client.get("/api/v1/cv-workspace/jobs").status_code == (403 if role else 401)
+    assert anonymous_client.post(f"/api/v1/cv-workspace/jobs/{uuid4()}/extract", json=PAYLOAD).status_code == (403 if role else 401)
 
 
 def test_other_owners_cannot_access_cv_text_queue_or_files(client, db, profiles):
@@ -169,7 +169,7 @@ def test_other_owners_cannot_access_cv_text_queue_or_files(client, db, profiles)
         assert client.get(path).status_code == 404
     assert client.post(prefix + "/extract", json=PAYLOAD).status_code == 404
     assert upload(client, job["id"]).status_code == 404
-    assert client.get("/api/v1/cvs/jobs").json() == []
+    assert client.get("/api/v1/cv-workspace/jobs").json() == []
 
 
 def test_candidate_docx_submission_joins_collection_but_never_exposes_text_or_profiles(client, db, profiles):
@@ -182,7 +182,7 @@ def test_candidate_docx_submission_joins_collection_but_never_exposes_text_or_pr
     assert client.get(path).json()["status"] == "submitted"
     assert client.get(path + "/cv").headers["content-type"].startswith("application/vnd.openxmlformats")
     login(client, "interviewer")
-    prefix = f"/api/v1/cvs/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/jobs/{job_id}"
     assert client.get(prefix).json()["files"][0]["source"] == "candidate"
     queue_batch(client, job_id)
     asyncio.run(drain(worker(db, profiles)))
@@ -268,7 +268,7 @@ def test_docx_ocr_reads_embedded_images_even_with_native_text(tmp_path, monkeypa
     path.write_bytes(docx("Native contact text"))
     with ZipFile(path, "a", ZIP_DEFLATED) as archive:
         archive.writestr("word/media/image1.png", image.getvalue())
-    monkeypatch.setattr("app.modules.cvs.extract.ocr", lambda image: "Python engineer from image")
+    monkeypatch.setattr("app.modules.cv_workspace.collection.extract.ocr", lambda image: "Python engineer from image")
     sections = extract_cv(path, "docx")
     assert sections[0]["method"] == "text"
     assert sections[-1] == {"location": "Image 1", "text": "Python engineer from image", "method": "ocr"}
@@ -280,13 +280,13 @@ def test_pdf_scanned_and_native_extraction_sources(tmp_path, monkeypatch):
     assert extract_cv(text_path, "pdf")[0]["text"] == "Native Python CV"
     scanned = tmp_path / "scanned.pdf"
     Image.new("RGB", (500, 500), "white").save(scanned, "PDF", resolution=150)
-    monkeypatch.setattr("app.modules.cvs.extract.ocr", lambda image: "Scanned candidate Python")
+    monkeypatch.setattr("app.modules.cv_workspace.collection.extract.ocr", lambda image: "Scanned candidate Python")
     assert extract_cv(scanned, "pdf")[0]["method"] == "ocr"
 
 
 def test_ocr_missing_engine_is_a_safe_actionable_error(monkeypatch):
     monkeypatch.setenv("CV_TESSERACT_COMMAND", "missing-synthetic-tesseract")
-    from app.modules.cvs.extract import ocr
+    from app.modules.cv_workspace.collection.extract import ocr
     with pytest.raises(DocumentError, match="OCR is unavailable"):
         ocr(Image.new("RGB", (100, 100)))
 
@@ -306,7 +306,7 @@ def test_profile_failure_saves_text_and_retry_does_not_read_original_again(clien
     assert detail["status"] == "failed" and detail["sections"] and detail["profile"] is None
     assert "Private" not in detail["error_message"]
     queue_batch(client, job["id"], operation="analysis", cv_ids=[cv_id], retry_failed=True)
-    monkeypatch.setattr("app.modules.cvs.worker.read_cv", lambda *args: pytest.fail("Saved text must be reused"))
+    monkeypatch.setattr("app.modules.cv_workspace.collection.worker.read_cv", lambda *args: pytest.fail("Saved text must be reused"))
     asyncio.run(drain(worker(db, profiles)))
     assert client.get(f"/api/v1/cvs/jobs/{job['id']}/files/{cv_id}").json()["status"] == "ready"
 

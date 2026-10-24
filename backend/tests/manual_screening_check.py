@@ -14,17 +14,17 @@ from app.db.base import Base
 from app.db.session import SessionLocal, engine
 from app.main import app
 from app.integrations.ai import get_providers
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
 from app.modules.jobs.models import Job
-from app.modules.applications.models import ApplicationCV
-from app.modules.applications.service import cv_path
-from app.modules.cvs.extract import extract_cv
-from app.modules.cvs.synthetic import render_pdf, render_docx
-from app.modules.screening.embeddings import Embeddings
-from app.modules.screening.models import CVVectorChunk, ScoringItem
-from app.modules.screening.worker import ScreeningWorker
-from app.modules.screening.analysis import EMAIL
+from app.shared.applications.models import ApplicationCV
+from app.shared.applications.service import cv_path
+from app.modules.cv_workspace.collection.extract import extract_cv
+from app.modules.cv_workspace.collection.synthetic import render_pdf, render_docx
+from app.modules.cv_workspace.screening.embeddings import Embeddings
+from app.modules.cv_workspace.screening.models import CVVectorChunk, ScoringItem
+from app.modules.cv_workspace.screening.worker import ScreeningWorker
+from app.modules.cv_workspace.screening.analysis import EMAIL
 
 assert get_settings().postgres_db == "niyogayna_feature26_check", "Synthetic database only"
 WEIGHTS = {"technical_skills": 50, "relevant_experience": 30, "qualifications": 20}
@@ -222,7 +222,7 @@ def exercise():
     import time
     from concurrent.futures import ThreadPoolExecutor
     from uuid import UUID
-    from app.modules.screening.models import CVVectorDocument, SemanticSearch, SemanticMatch, ScoringBatch
+    from app.modules.cv_workspace.screening.models import CVVectorDocument, SemanticSearch, SemanticMatch, ScoringBatch
 
     headers = {"X-Requested-With": "NiyogAyna"}
     with httpx.Client(base_url="http://127.0.0.1:8000", headers=headers, timeout=30) as client:
@@ -238,7 +238,7 @@ def exercise():
         path = "/api/v1/jobs/" + job_id
         assert client.put(path + "/weights", json={"base_version": 1, "score_weights": WEIGHTS}).status_code == 200
         assert client.post(path + "/approve", json={"base_version": 2}).status_code == 200
-        prefix = "/api/v1/screening/jobs/" + job_id
+        prefix = "/api/v1/cv-workspace/screening/jobs/" + job_id
         with SessionLocal() as db:
             originals = db.scalars(select(ApplicationCV).where(ApplicationCV.job_id != UUID(job_id))).all()
             templates = [cv for cv in originals if cv.filename.startswith(("Alex-", "Robin-", "Casey-"))]
@@ -246,7 +246,7 @@ def exercise():
         for original in templates:
             data = cv_path(original.id, original.file_type).read_bytes()
             response = client.post(
-                "/api/v1/cvs/jobs/" + job_id + "/upload",
+                "/api/v1/cv-workspace/jobs/" + job_id + "/upload",
                 files={"files": (original.filename.replace(". ", "."), data, "application/octet-stream")},
             )
             assert response.status_code == 201, response.text

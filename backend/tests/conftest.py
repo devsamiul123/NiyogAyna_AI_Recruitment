@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.main import app
 from app.db.session import get_db
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def db(anonymous_client):
 
 @pytest.fixture
 def processing_policy(db):
-    from app.modules.admin.models import ProcessingSettings
+    from app.shared.processing.models import ProcessingSettings
 
     def configure(timeout_seconds=120, max_attempts=3):
         record = db.get(ProcessingSettings, 1)

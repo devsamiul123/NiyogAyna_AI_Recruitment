@@ -12,8 +12,8 @@ sys.path.insert(0, str(Path.cwd()))
 
 def seed():
     from app.db.session import SessionLocal
-    from app.modules.auth.models import User
-    from app.modules.auth.security import hash_password
+    from app.shared.auth.models import User
+    from app.shared.auth.security import hash_password
     with SessionLocal() as db:
         for role in ["interviewer", "candidate"]:
             db.add(User(full_name="Synthetic " + role, email=role + "@example.com", role=role,
@@ -40,8 +40,8 @@ def worker(kind):
     import asyncio
     from app.core.config import get_settings
     from app.db.session import SessionLocal
-    from app.modules.applications.worker import ApplicationWorker
-    from app.modules.publishing.worker import PostingWorker
+    from app.shared.applications.worker import ApplicationWorker
+    from app.modules.jobs.publishing.worker import PostingWorker
     class SyntheticPlatforms:
         async def publish(self, post, mark_sent):
             await mark_sent()
@@ -49,7 +49,7 @@ def worker(kind):
         async def remove(self, cleanup):
             return None
     if kind == "cv":
-        from app.modules.cvs.worker import CVWorker
+        from app.modules.cv_workspace.collection.worker import CVWorker
         from manual_cv_check import Profiles
         processor = CVWorker(SessionLocal, Profiles())
         async def drain():
@@ -67,11 +67,11 @@ def verify(url):
     from sqlalchemy import func, select
     from app.db.base import Base
     from app.db.session import SessionLocal, engine
-    from app.modules.applications.models import JobApplication
-    from app.modules.applications.service import cv_path
-    from app.modules.applications.worker import ApplicationWorker
-    from app.modules.publishing.models import JobPosting
-    from app.modules.publishing.worker import PostingWorker
+    from app.shared.applications.models import JobApplication
+    from app.shared.applications.service import cv_path
+    from app.shared.applications.worker import ApplicationWorker
+    from app.modules.jobs.publishing.models import JobPosting
+    from app.modules.jobs.publishing.worker import PostingWorker
     with engine.connect() as db:
         assert compare_metadata(MigrationContext.configure(db), Base.metadata) == []
     headers = {"X-Requested-With": "NiyogAyna"}
@@ -118,9 +118,9 @@ def verify(url):
         assert file_path.stat().st_mode & 0o777 == 0o600
         assert request("GET", path)["status"] == "submitted" and attached["status"] == "stored"
         with SessionLocal() as db:
-            from app.modules.cvs.service import queue_extraction
+            from app.modules.cv_workspace.collection.service import queue_extraction
             from app.modules.jobs.service import owned_job
-            from app.modules.auth.models import User
+            from app.shared.auth.models import User
             owner = db.scalar(select(User).where(User.role == "interviewer"))
             queue_extraction(db, owned_job(db, UUID(job["id"]), owner.id), "ollama", "synthetic-model")
         subprocess.run([sys.executable, __file__, "cv"], check=True, stdout=subprocess.DEVNULL)

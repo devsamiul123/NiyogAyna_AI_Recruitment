@@ -8,7 +8,7 @@ from app.core.config import Settings
 from app.core.logging import JsonFormatter, log_event, logger
 from app.db.session import get_db
 from app.main import app
-from app.modules.screening.analysis import score_cv, scoring_sections
+from app.modules.cv_workspace.screening.analysis import score_cv, scoring_sections
 from test_screening import FakeScorer, WEIGHTS
 
 
@@ -78,6 +78,7 @@ def test_dependency_pins_secret_defaults_and_persistent_volumes():
         assert package[group] == lock["packages"][""][group]
         assert all(version[0].isdigit() for version in package[group].values())
     settings = Settings(_env_file=None)
+    assert Settings.model_fields["cv_storage_dir"].default == "data/cvs"
     assert all(not getattr(settings, field).get_secret_value() for field in ["gemini_api_key", "groq_api_key", "smtp_password", "postgres_password"])
     text = (root / "compose.yaml").read_text()
     assert "postgres_data:/var/lib/postgresql/data" in text

@@ -1,5 +1,15 @@
 # Implementation progress
 
+## Workspace structure and workflow naming (2026-10-24)
+
+WBS 8.1.2 refactor implemented: grouped backend modules around admin, jobs, CV workspace, interviews, Analysis & Reports, candidates and the candidate portal. Reusable authentication, AI queues, application/CV records, processing policy and office scheduling live under app/shared. Frontend feature folders mirror the pages, with local composables, shared UI/services and named route definitions. Synthetic interview models/generation now belong to interviews; CV coordination has its own workflow package. Reusable CV/job/session access rules were removed from unrelated routers/services. Ambiguous endpoint, worker and graph entry names were clarified; unused legacy page components were removed. The codebase map, development guide, architecture and README point to current source locations.
+
+Canonical workspace API/browser routes now match those boundaries; old API operations and browser bookmarks retain compatibility. Upload limits, guest scope and Nginx WebSocket handling cover both path families. Admin diagrams use current text/JD/evidence/pipeline names, include coordinator stage order and constrain preview height to the viewport while preserving full SVG exports.
+
+Verification: all 584 distinct backend cases are covered across the three-group full run and successful focused reruns. The main run passed 569 cases and reported 15 failures: outdated origin/prefix fixtures, a remaining test-only signaling import and a repository-layout test run without the repository root. Corrected follow-up checks passed 35 cases, authorization/route compatibility 10, signaling/assessments 24 and repository security/storage 4. The storage check also caught an overbroad URL rename affecting the local CV directory default; data/cvs and the existing volume assertion were restored and protected. Final frontend suite: 172 passed. Production backend/frontend builds, Nginx configuration, fresh SQLite migration/ORM comparison, API readiness, worker imports and protected canonical-route smoke checks passed. A previous-commit comparison preserves all 157 HTTP/WebSocket operations and all 43 table names. No environment variables, storage paths, persisted workflow keys or schema migrations were changed.
+
+Limits: browser visual verification was unavailable (computer-use reported Browser is not available: iab). Live provider/media/PostgreSQL runtime deployment was not repeated. Existing bundle-size warnings remain. Rebuild backend, worker and frontend together to load the reorganized code; the application stack was not restarted. No commit or Redmine output was requested.
+
 ## Assessment step initial status (2026-10-24)
 
 WBS 4.1 presentation follow-up: step 5 stays Not analyzed while assessment prerequisites are pending before its first attempt. Persisted failed/blocked attempts and invalidated saved assessments retain Needs attention. Source-readiness guards remain in place.

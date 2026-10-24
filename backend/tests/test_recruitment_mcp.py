@@ -8,8 +8,8 @@ from mcp import Client
 from mcp.server.mcpserver.exceptions import ToolError
 from app.main import app
 from app.integrations.recruitment_mcp import RecruitmentGateway, bounded, create_server, evidence_projection, login_session, logout_session, read_session
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
 from test_assessments import assessment_sources, save, another_candidate
 from test_auth import login
 
@@ -130,8 +130,8 @@ def test_mcp_login_rotation_private_file_and_logout(client, db, tmp_path, monkey
     login_session(gateway)
     second = read_session(gateway.session_file)
     assert first != second
-    from app.modules.auth.models import AuthSession
-    from app.modules.auth.security import hash_token
+    from app.shared.auth.models import AuthSession
+    from app.shared.auth.security import hash_token
     db.expire_all()
     assert db.get(AuthSession, hash_token(first)) is None
     assert db.get(AuthSession, hash_token(second)) is not None
@@ -143,8 +143,8 @@ def test_mcp_login_rotation_private_file_and_logout(client, db, tmp_path, monkey
 
 def test_mcp_expired_session_is_rechecked_on_each_read(client, db, tmp_path, assessment_sources):
     from datetime import datetime, timedelta, timezone
-    from app.modules.auth.models import AuthSession
-    from app.modules.auth.security import hash_token
+    from app.shared.auth.models import AuthSession
+    from app.shared.auth.security import hash_token
     gateway = gateway_for(client, tmp_path)
     session = db.get(AuthSession, hash_token(read_session(gateway.session_file)))
     session.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { createRenderer, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { useAISelection } from '../src/composables/useAISelection.js'
+import { useAISelection } from '../src/shared/ai/useAISelection.js'
 
 async function compile(url) {
   const { descriptor } = parse(await readFile(url, 'utf8'))
@@ -17,10 +17,10 @@ async function compile(url) {
   }
   return 'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
 }
-const Page = (await import(await compile(new URL('../src/features/post_interview/PostInterviewPage.vue', import.meta.url)))).default
-const AppliedJobs = (await import(await compile(new URL('../src/features/cvs/CVLibraryPage.vue', import.meta.url)))).default
-const QAResults = (await import(await compile(new URL('../src/features/post_interview/QAResults.vue', import.meta.url)))).default
-const ScoreResults = (await import(await compile(new URL('../src/features/post_interview/ScoreResults.vue', import.meta.url)))).default
+const Page = (await import(await compile(new URL('../src/features/analysis_reports/AnalysisReportsPage.vue', import.meta.url)))).default
+const AppliedJobs = (await import(await compile(new URL('../src/features/cv_workspace/CVWorkspacePage.vue', import.meta.url)))).default
+const QAResults = (await import(await compile(new URL('../src/features/analysis_reports/analysis/QAResults.vue', import.meta.url)))).default
+const ScoreResults = (await import(await compile(new URL('../src/features/analysis_reports/analysis/ScoreResults.vue', import.meta.url)))).default
 const listeners = new Map()
 globalThis.Document = class {}
 globalThis.document = Object.assign(new Document(), { activeElement: null, body: { style: { overflow: 'auto' } },
@@ -48,15 +48,15 @@ async function flush() { for (let index = 0; index < 20; index++) { await Promis
 test('analysis findings are inside a closable drawer and failed history stays collapsed', async () => {
   const oldFetch = globalThis.fetch
   globalThis.fetch = async path => {
-    const value = path.includes('/post-interview/') ? { job_id: 'job', candidate_name: 'Candidate', job_title: 'Role', interview_id: 'round', analyses: [{ kind: 'qa', status: 'succeeded', progress: 100, result: { summary: 'Saved findings', pairs: [], coverage: [], warnings: [] }, source: { turns: [] } }] }
+    const value = path.includes('/analysis-reports/interviews/') ? { job_id: 'job', candidate_name: 'Candidate', job_title: 'Role', interview_id: 'round', analyses: [{ kind: 'qa', status: 'succeeded', progress: 100, result: { summary: 'Saved findings', pairs: [], coverage: [], warnings: [] }, source: { turns: [] } }] }
       : path.includes('/jobs?') ? [{ id: 'job', title: 'Role' }]
-      : path.includes('/batches/history') ? [{ id: 'batch', kind: 'qa', status: 'failed', total: 1, counts: { succeeded: 0, queued: 0, running: 0, failed: 1 }, items: [{ interview_id: 'round', error_message: 'Provider failed safely' }] }]
-      : path.includes('/reviews/') ? { entries: [{ id: 'round', name: 'Candidate', scheduled_at: '2030-01-01T10:00:00Z', status: 'attention', message: 'Model failed', selectable: true }], total: 1, counts: { attention: 1 } }
+      : path.endsWith('/batches') ? [{ id: 'batch', kind: 'qa', status: 'failed', total: 1, counts: { succeeded: 0, queued: 0, running: 0, failed: 1 }, items: [{ interview_id: 'round', error_message: 'Provider failed safely' }] }]
+      : (path.includes('/analysis-reports/jobs/') || path.includes('/analysis-reports/batches/')) ? { entries: [{ id: 'round', name: 'Candidate', scheduled_at: '2030-01-01T10:00:00Z', status: 'attention', message: 'Model failed', selectable: true }], total: 1, counts: { attention: 1 } }
       : []
     return new Response(JSON.stringify(value), { status: 200 })
   }
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/interview-analysis/:interviewId?', component: Page }, { path: '/interviews/:id', component: {} }] })
-  await router.push('/interview-analysis/round')
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/analysis-reports/:interviewId?', component: Page }, { path: '/interviews/:id', component: {} }] })
+  await router.push('/analysis-reports/round')
   const root = element('root'), app = renderer.createApp({ render: () => h(Page) })
   app.use(router); app.mount(root)
   try {
@@ -72,13 +72,13 @@ test('analysis findings are inside a closable drawer and failed history stays co
     assert(nodes(root).some(el => el.type === 'summary' && text(el) === 'Details'))
     await nodes(dialog).find(el => el.props['aria-label'] === 'Close interview details').props.onClick()
     await flush()
-    assert.equal(router.currentRoute.value.path, '/interview-analysis')
+    assert.equal(router.currentRoute.value.path, '/analysis-reports')
     assert.equal(nodes(root).find(el => el.props.role === 'dialog'), undefined)
     assert.equal(document.body.style.overflow, 'auto')
-    await router.push('/interview-analysis/round'); await flush()
+    await router.push('/analysis-reports/round'); await flush()
     listeners.get('keydown')({ key: 'Escape', preventDefault() {} })
     await flush()
-    assert.equal(router.currentRoute.value.path, '/interview-analysis')
+    assert.equal(router.currentRoute.value.path, '/analysis-reports')
     assert.equal(nodes(root).find(el => el.props.role === 'dialog'), undefined)
   } finally { app.unmount(); globalThis.fetch = oldFetch }
 })
@@ -88,11 +88,11 @@ test('merged analysis page selects the first job and exposes five stages without
   globalThis.fetch = async (path, options = {}) => {
     if (options.method === 'POST') writes.push(path)
     return new Response(JSON.stringify(path.includes('/jobs?') ? [{ id: 'first', title: 'First job' }, { id: 'second', title: 'Second job' }]
-      : path.includes('/batches/history') || path.includes('/assessments/') ? []
+      : path.endsWith('/batches') || path.includes('/analysis-reports/assessments/') ? []
       : { entries: [], total: 0, interview_total: 0, counts: {}, step_counts: {}, ready: 0 }))
   }
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/interview-analysis/:interviewId?', component: Page }] })
-  await router.push('/interview-analysis')
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/analysis-reports/:interviewId?', component: Page }] })
+  await router.push('/analysis-reports')
   const root = element('root'), app = renderer.createApp({ render: () => h(Page) })
   app.use(router); app.mount(root)
   try {
@@ -151,9 +151,9 @@ test('Applied Jobs opens its first job and one action starts the complete CV wor
     if (options.method === 'POST') { writes.push({ path, body: JSON.parse(options.body) }); started = true; return new Response('{}') }
     const value = path.endsWith('/ai/providers') ? [{ id: 'gemini', label: 'Gemini', configured: true }]
       : path.includes('/ai/models') ? [{ id: 'gemini-3.5-flash-lite', label: 'Gemini' }]
-      : path.includes('/cvs/jobs?') ? [{ id: 'job', title: 'First job', stats }]
-      : path.includes('/cv-workflows/') ? started ? [{ id: 'run', status: 'running', stage: 'text', total: 2, steps: {}, created_at: '2030-01-01T10:00:00Z' }] : []
-      : path.includes('/screening/jobs/') ? { job: { id: 'job', approved: true }, workflow: { total: 2, text: 0, analysis: 0, semantic: 0, matched: 0, scored: 0 }, scorable_ids: [], file_states: [], active_searches: [] }
+      : path.includes('/cv-workspace/jobs?') ? [{ id: 'job', title: 'First job', stats }]
+      : path.includes('/cv-workspace/workflows/') ? started ? [{ id: 'run', status: 'running', stage: 'text', total: 2, steps: {}, created_at: '2030-01-01T10:00:00Z' }] : []
+      : path.includes('/cv-workspace/screening/jobs/') ? { job: { id: 'job', approved: true }, workflow: { total: 2, text: 0, analysis: 0, semantic: 0, matched: 0, scored: 0 }, scorable_ids: [], file_states: [], active_searches: [] }
       : path.includes('/batches?') ? { batches: [], total: 0 }
       : path.endsWith('/worker-status') ? { online: true }
       : path.endsWith('/drive') ? { configured: false }
@@ -161,20 +161,20 @@ test('Applied Jobs opens its first job and one action starts the complete CV wor
     return new Response(JSON.stringify(value))
   }
   await ai.initialize('applied-workflow-ui')
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/cv-library/:jobId?', component: AppliedJobs }] })
-  await router.push('/cv-library')
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/cv-workspace/:jobId?', component: AppliedJobs }] })
+  await router.push('/cv-workspace')
   const root = element('root'), app = renderer.createApp({ render: () => h(AppliedJobs) })
   app.use(router); app.mount(root)
   try {
     await flush(); await flush()
-    assert.equal(router.currentRoute.value.path, '/cv-library/job')
+    assert.equal(router.currentRoute.value.path, '/cv-workspace/job')
     assert.equal(nodes(root).filter(el => el.type === 'progress').length, 4)
     assert(!nodes(root).some(el => String(el.props.class).split(' ').includes('cv-collections')))
     const button = nodes(root).find(el => el.type === 'button' && text(el).trim() === 'Start processing')
     assert(button && !button.props.disabled)
     assert(!nodes(root).some(el => el.type === 'button' && ['Extract text', 'Analyze saved text', 'Semantic matching', 'Score eligible CVs'].includes(text(el).trim())))
     await button.props.onClick(); await flush()
-    assert.deepEqual(writes, [{ path: '/api/v1/cv-workflows/jobs/job', body: { provider: 'gemini', model: 'gemini-3.5-flash-lite' } }])
+    assert.deepEqual(writes, [{ path: '/api/v1/cv-workspace/workflows/jobs/job', body: { provider: 'gemini', model: 'gemini-3.5-flash-lite' } }])
     assert(nodes(root).some(el => el.type === 'button' && text(el).trim() === 'Cancel run'))
   } finally { app.unmount(); ai.reset(); globalThis.fetch = oldFetch }
 })

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { accessRedirect, loginDestination } from '../src/features/auth/access.js'
-import { request } from '../src/services/api.js'
-import { useAuth } from '../src/composables/useAuth.js'
+import { accessRedirect, loginDestination } from '../src/shared/auth/access.js'
+import { request } from '../src/shared/services/api.js'
+import { useAuth } from '../src/shared/auth/useAuth.js'
 
 const interviewer = { id: 'interviewer-id', role: 'interviewer', email: 'interviewer@example.com', full_name: 'Sample Interviewer' }
 const candidate = { id: 'candidate-id', role: 'candidate', email: 'candidate@example.com', full_name: 'Sample Candidate' }
@@ -86,7 +86,7 @@ test('session restoration retries after outages, retains failed logout, and swit
 })
 
 test('anonymous restoration clears an outage message after the API recovers', async (t) => {
-  const { useAuth: isolatedAuth } = await import('../src/composables/useAuth.js?anonymous')
+  const { useAuth: isolatedAuth } = await import('../src/shared/auth/useAuth.js?anonymous')
   const auth = isolatedAuth()
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('Offline') })
   await assert.rejects(auth.restore(), /Offline/)

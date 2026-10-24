@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { recipientRows } from '../src/features/interviews/recipients.js'
+import { recipientRows } from '../src/features/interviews/schedule/recipients.js'
 
 test('application identity keeps a single applicant row when the reviewed email changes', () => {
   const applicants = [{ id: 'person', full_name: 'Fictional applicant', email: 'old@example.com' }]

@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 from app.modules.interviews.models import Interview, InterviewAudioChunk
-from app.modules.interviews.transcript_worker import TranscriptWorker
+from app.modules.interviews.room.transcript_worker import TranscriptWorker
 from test_interview_sessions import session_setup
 from test_auth import login
 
@@ -22,7 +22,7 @@ def audio(seconds=1):
 
 def setup_capture(client, db):
     value = session_setup(client, db)
-    path = "/api/v1/interview-sessions/" + value["id"]
+    path = "/api/v1/interviews/sessions/" + value["id"]
     client.post(path + "/join")
     client.post(path + "/transcription-consent", json={"enabled": True})
     login(client, "candidate")
@@ -91,7 +91,7 @@ def test_mixed_call_audio_is_interviewer_only_and_newest_caption_is_first(client
 
 def test_consent_start_and_future_timestamp_guards(client, db):
     value = session_setup(client, db)
-    path = "/api/v1/interview-sessions/" + value["id"]
+    path = "/api/v1/interviews/sessions/" + value["id"]
     assert send(client, path).status_code == 409
     value, path = setup_capture(client, db)
     assert send(client, path, offset=100000).status_code == 422

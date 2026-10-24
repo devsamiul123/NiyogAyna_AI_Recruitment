@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { createRenderer, h, nextTick, reactive } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { useAISelection } from '../src/composables/useAISelection.js'
+import { useAISelection } from '../src/shared/ai/useAISelection.js'
 
 globalThis.Document = class {}
 globalThis.document = Object.assign(new Document(), { activeElement: null })
@@ -342,9 +342,9 @@ test('dedicated creation form submits once and navigates to the progress/details
 })
 
 
-const PublishingPage = (await import(await compileComponent(new URL('../src/features/publishing/PublishingPage.vue', import.meta.url)))).default
-const ProcessingStep = (await import(await compileComponent(new URL('../src/features/cvs/ProcessingStep.vue', import.meta.url)))).default
-const ExtractionBatch = (await import(await compileComponent(new URL('../src/features/cvs/ExtractionBatch.vue', import.meta.url)))).default
+const PublishingPage = (await import(await compileComponent(new URL('../src/features/jobs/publishing/PublishingPage.vue', import.meta.url)))).default
+const ProcessingStep = (await import(await compileComponent(new URL('../src/features/cv_workspace/collection/ProcessingStep.vue', import.meta.url)))).default
+const ExtractionBatch = (await import(await compileComponent(new URL('../src/features/cv_workspace/collection/ExtractionBatch.vue', import.meta.url)))).default
 
 test('job child screens return to the same job description, including edit cancel and save', async () => {
   const originalFetch = globalThis.fetch

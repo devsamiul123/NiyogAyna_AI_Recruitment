@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 from sqlalchemy import delete, select
 from app.core.logging import log_event
-from app.modules.applications.models import ApplicationCV, CVFileCleanup, JobApplication
+from app.shared.applications.models import ApplicationCV, CVFileCleanup, JobApplication
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
 from app.modules.jobs.models import Job

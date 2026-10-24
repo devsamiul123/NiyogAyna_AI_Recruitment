@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { useCVWorkspace } from '../src/composables/useCVWorkspace.js'
+import { useCVWorkspace } from '../src/features/cv_workspace/useCVWorkspace.js'
 
 const jobId = '11111111-1111-4111-8111-111111111111'
 const jobs = [{ id: jobId, title: 'Developer', stats: { total: 1, stored: 1 } }]
 const value = (id = jobId) => ({ job: { id, title: 'Developer' }, stats: { total: 1, stored: 1, ready: 0, queued: 0, running: 0, failed: 0 }, files: [], active_batches: [], file_count: 0 })
 const fixture = handler => async (path, options = {}) => {
   if (options.method) return handler?.(path, options)
-  if (path.startsWith('/cvs/jobs?')) return jobs
+  if (path.startsWith('/cv-workspace/jobs?')) return jobs
   if (path === '/ai/providers') return [{ id: 'ollama', configured: true, local: true }]
   if (path === '/ai/worker-status') return { online: true }
   if (path.includes('/batches')) return { batches: [], total: 0 }
   if (path.includes('/files/')) return { id: 'cv', status: 'stored', sections: null, profile: null }
-  if (path.includes('/cvs/jobs/')) return value(path.split('/')[3].split('?')[0])
+  if (path.includes('/cv-workspace/jobs/')) return value(path.split('/')[3].split('?')[0])
   return []
 }
 
@@ -31,7 +31,7 @@ test('CV uploads store files explicitly without triggering extraction', async ()
   await cv.selectJob(jobId)
   assert.equal(await cv.upload([new File(['PDF'], 'cv.pdf'), new File(['DOCX'], 'cv.docx')]), true)
   assert.equal(calls.length, 1)
-  assert.equal(calls[0].path, '/cvs/jobs/' + jobId + '/upload')
+  assert.equal(calls[0].path, '/cv-workspace/jobs/' + jobId + '/upload')
   assert.equal(calls[0].options.body.getAll('files').length, 2)
   assert.ok(cv.notice.value.includes('wait until you click Extract text'))
   cv.stop()
@@ -66,7 +66,7 @@ test('switching jobs ignores a slow earlier workspace response', async () => {
   const other = '22222222-2222-4222-8222-222222222222'
   let release
   const base = fixture()
-  const cv = useCVWorkspace(async path => path.startsWith('/cvs/jobs/' + jobId + '?') ? new Promise(resolve => { release = resolve }) : base(path), () => 1, () => {})
+  const cv = useCVWorkspace(async path => path.startsWith('/cv-workspace/jobs/' + jobId + '?') ? new Promise(resolve => { release = resolve }) : base(path), () => 1, () => {})
   const first = cv.selectJob(jobId)
   await cv.selectJob(other)
   release(value(jobId))

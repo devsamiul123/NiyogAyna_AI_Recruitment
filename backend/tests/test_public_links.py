@@ -78,7 +78,7 @@ def test_missing_cloudflared_returns_safe_error_and_invalid_origin_is_rejected(t
 def test_public_tunnel_controls_are_admin_only_and_opt_in(client, db, monkeypatch):
     from sqlalchemy import select
     from app.core.config import get_settings
-    from app.modules.auth.models import User
+    from app.shared.auth.models import User
     from test_auth import login
     monkeypatch.setattr(get_settings(), 'quick_tunnel_enabled', False)
     path = '/api/v1/admin/public-access'

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
-import { audioQueue, pcmWav } from '../src/features/interviews/audio.js'
-import { useInterviewTranscript } from '../src/composables/useInterviewTranscript.js'
+import { audioQueue, pcmWav } from '../src/features/interviews/room/audio.js'
+import { useInterviewTranscript } from '../src/features/interviews/room/useInterviewTranscript.js'
 const flush = async () => { for (let index = 0; index < 6; index++) await new Promise((resolve) => setImmediate(resolve)) }
 
 test('browser audio retention removes old and undated chunks across sessions before upload', async () => {

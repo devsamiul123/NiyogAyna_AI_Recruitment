@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { createRenderer, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { accessRedirect, candidateReturn, loginDestination } from '../src/features/auth/access.js'
-import { clearSession } from '../src/composables/useAuth.js'
+import { accessRedirect, candidateReturn, loginDestination } from '../src/shared/auth/access.js'
+import { clearSession } from '../src/shared/auth/useAuth.js'
 
 globalThis.document = { activeElement: null }
 globalThis.Document = class {}
@@ -23,12 +23,12 @@ async function compiled(url) {
   return 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 }
 async function component(name) { return (await import(await compiled(new URL('../src/features/' + name + '.vue', import.meta.url)))).default }
-const ApplyPage = await component('applications/ApplyPage')
-const CandidateJobs = await component('applications/CandidateJobsPage')
-const Applications = await component('applications/ApplicationsPage')
-const Publishing = await component('publishing/PublishingPage')
-const DriveImport = await component('cvs/DriveImport')
-const Registration = await component('auth/RegistrationPage')
+const ApplyPage = await component('candidate_portal/ApplyPage')
+const CandidateJobs = await component('candidate_portal/CandidateJobsPage')
+const Applications = await component('candidate_portal/ApplicationsPage')
+const Publishing = await component('jobs/publishing/PublishingPage')
+const DriveImport = await component('cv_workspace/collection/DriveImport')
+const Registration = await component('../shared/auth/RegistrationPage')
 function element(type, text = '') {
   const node = { type, tagName: type.toUpperCase(), text, props: {}, children: [], parent: null, value: '', listeners: {},
     getRootNode() { return globalThis.document },
@@ -174,7 +174,7 @@ test('Drive panel queues only explicit imports into the selected job and display
   const ui = await mount(DriveImport, '/jobs', { jobId: id })
   try {
     assert.equal(calls.length, 1)
-    assert.equal(calls[0].path, '/api/v1/cvs/jobs/' + id + '/drive')
+    assert.equal(calls[0].path, '/api/v1/cv-workspace/jobs/' + id + '/drive')
     assert.ok(content(ui.root).includes('2 imported'))
     await dispatch(ui.find(node => node.props.id === 'drive-folder-' + id), 'input', 'https://drive.google.com/drive/folders/new_folder')
     await dispatch(ui.find(node => node.type === 'form'), 'submit')

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
-import { request } from '../../services/api'
-import { activeStatuses } from '../ai/status'
+import { request } from '../../shared/services/api'
+import { activeStatuses } from '../../shared/ai/status'
 
 const props = defineProps({ job: { type: Object, required: true } })
 const emit = defineEmits(['updated'])

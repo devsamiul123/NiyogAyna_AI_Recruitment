@@ -115,13 +115,13 @@ def create_server(gateway=None):
     @server.tool(description="List completed owned job rounds and assessment IDs without candidate names or contacts.", annotations=annotations, structured_output=True)
     async def list_completed_candidates(job_id: UUID, offset: Annotated[int, Field(ge=0, le=10000)] = 0,
                                         limit: Annotated[int, Field(ge=1, le=50)] = 20) -> dict[str, Any]:
-        rows = await gateway.get(f"/assessments/jobs/{job_id}/interviews", {"offset": offset, "limit": limit})
+        rows = await gateway.get(f"/analysis-reports/assessments/jobs/{job_id}/interviews", {"offset": offset, "limit": limit})
         return bounded({"candidates": [{key: row[key] for key in ["interview_id", "candidate_id", "scheduled_at", "synthetic", "assessment_id"]} for row in rows],
                         "next_offset": offset + limit if len(rows) == limit else None})
 
     @server.tool(description="Read a saved assessment and CV/transcript citations; stale results are explicitly labelled. Identity/contact fields are omitted.", annotations=annotations, structured_output=True)
     async def get_candidate_evidence(interview_id: UUID, include_turns: bool = False) -> dict[str, Any]:
-        workspace = await gateway.get(f"/assessments/interviews/{interview_id}")
+        workspace = await gateway.get(f"/analysis-reports/assessments/interviews/{interview_id}")
         if not workspace.get("saved"):
             raise ToolError("Save this assessment in the application before requesting evidence.")
         return evidence_projection(workspace["saved"], include_turns)
@@ -129,7 +129,7 @@ def create_server(gateway=None):
     @server.tool(description="Read a bounded current job ranking with model/version metadata and no candidate contacts.", annotations=annotations, structured_output=True)
     async def get_job_ranking(job_id: UUID, offset: Annotated[int, Field(ge=0, le=10000)] = 0,
                               limit: Annotated[int, Field(ge=1, le=50)] = 20) -> dict[str, Any]:
-        data = await gateway.get(f"/screening/jobs/{job_id}/ranking", {"offset": offset, "limit": limit})
+        data = await gateway.get(f"/cv-workspace/screening/jobs/{job_id}/ranking", {"offset": offset, "limit": limit})
         names = [row.get("contact", {}).get("name") for row in data["candidates"]]
         value = {"cohort": data["cohort"], "candidates": [{**{key: row[key] for key in ["id", "cv_id", "rank", "stale"]}, "result": score_projection(row["result"])} for row in data["candidates"]],
                  "next_offset": offset + limit if len(data["candidates"]) == limit else None,
@@ -138,7 +138,7 @@ def create_server(gateway=None):
 
     @server.tool(description="Compare 2-4 current saved assessments for different candidates in the same owned job. No winner is selected.", annotations=annotations, structured_output=True)
     async def compare_candidates(job_id: UUID, interview_ids: Annotated[list[UUID], Field(min_length=2, max_length=4)]) -> dict[str, Any]:
-        data = await gateway.get(f"/assessments/jobs/{job_id}/compare", [("interview_ids", str(value)) for value in interview_ids])
+        data = await gateway.get(f"/analysis-reports/assessments/jobs/{job_id}/compare", [("interview_ids", str(value)) for value in interview_ids])
         return bounded({"job_id": data["job_id"], "job_version": data["job_version"], "model_warning": data["model_warning"],
                         "synthetic_warning": data.get("synthetic_warning"),
                         "note": data["note"], "candidates": [evidence_projection(row) for row in data["candidates"]]})
