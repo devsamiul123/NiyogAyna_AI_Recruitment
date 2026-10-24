@@ -101,10 +101,9 @@ onUnmounted(() => { stopped = true; version++; clearTimeout(timer); clearTimeout
         </div>
         <div v-if="data.entries.length" class="table-scroll">
           <table class="data-table analysis-workflow-table">
-            <thead><tr><th>Select</th><th>Candidate / round</th><th>Progress</th><th>Status</th><th>Result</th></tr></thead>
+            <thead><tr><th>Candidate / round</th><th>Progress</th><th>Status</th><th>Result</th></tr></thead>
             <tbody><tr v-for="row in data.entries" :key="row.id">
-              <td><input v-if="row.selectable" v-model="selected" type="checkbox" :value="row.id" :disabled="busy" :aria-label="'Select interview ' + row.name" /></td>
-              <td><strong>{{ row.name }}</strong> <span v-if="row.synthetic" class="pill">Dummy</span><small>{{ new Date(row.scheduled_at).toLocaleString() }} · {{ row.id.slice(0, 8) }}</small></td>
+              <td><div class="analysis-candidate"><input v-if="row.selectable" v-model="selected" type="checkbox" :value="row.id" :disabled="busy" :aria-label="'Select interview ' + row.name" /><div><strong>{{ row.name }}</strong> <span v-if="row.synthetic" class="pill">Dummy</span><small>{{ new Date(row.scheduled_at).toLocaleString() }} · {{ row.id.slice(0, 8) }}</small></div></div></td>
               <td><div class="analysis-row-steps"><span v-for="(label, key) in labels" :key="key" :class="row.steps?.[key]?.status" :title="label + ': ' + (row.steps?.[key]?.message || 'Not started')">{{ Object.keys(labels).indexOf(key) + 1 }}</span></div><small>{{ row.completed_steps || 0 }}/5 complete</small></td>
               <td>{{ titles[row.status] }}<details v-if="row.status === 'attention'"><summary>Details</summary><p>{{ row.message }}</p><p v-for="(step, key) in row.steps" :key="key">{{ labels[key] }}: {{ step.message }}</p></details></td>
               <td><button class="secondary" @click="emit('view', row.id)">View summary</button></td>
@@ -155,6 +154,11 @@ onUnmounted(() => { stopped = true; version++; clearTimeout(timer); clearTimeout
 .analysis-history-column { display: grid; gap: 14px; }
 .analysis-content-grid .table-scroll { max-height: 65vh; overflow: auto; }
 .analysis-workflow-table th, .analysis-workflow-table td { padding: 9px; font-size: 12px; }
+.analysis-workflow-table td { vertical-align: middle; }
+.analysis-candidate { display: flex; align-items: center; gap: 10px; }
+.analysis-candidate > div { min-width: 0; }
+.analysis-workflow-table input[type="checkbox"] { width: auto; height: auto; min-height: 0; padding: 0; margin: 0; }
+.analysis-candidate input[type="checkbox"] { flex: 0 0 auto; }
 @media (max-width: 1050px) { .analysis-content-grid { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .analysis-workflow-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }.analysis-run-heading { align-items: start; flex-direction: column; } }
 @media (max-width: 550px) { .analysis-workflow-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

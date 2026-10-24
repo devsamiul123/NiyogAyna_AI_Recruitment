@@ -74,7 +74,7 @@ test('one scheduling form creates a session without email or a manual CV choice'
     if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     calls.push({ url, options })
     const value = url.includes('/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
-      : url.includes('/ranking') ? { candidates: [{ id: 'score', candidate_id: 'candidate', cv_id: 'cv', contact: { name: 'Alex' }, result: { total_score: 80 } }], cohort: null }
+      : url.includes('/ranking') ? { candidates: [{ id: 'score', candidate_id: 'candidate', cv_id: 'cv', contact: { name: 'Alex' }, result: { total_score: 80 }, match: { label: 'matching' } }], cohort: null }
       : url.includes('/candidates') ? [{ id: 'candidate', job_id: 'job', full_name: 'Alex', user_id: 'account' }]
       : url.includes('/jobs') ? [{ id: 'job', title: 'Engineer' }] : []
     return new Response(JSON.stringify(value), { status: 200 })
@@ -159,7 +159,7 @@ test('bulk scheduling shares the selected job, candidate list and staggered star
     if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') { actions.push({ url, body: JSON.parse(options.body) }); return new Response('[]') }
     const value = url.includes('/invitations/') ? { configured: false, invitations: [], total: 0, reserved_cv_ids: [] }
-      : url.includes('/ranking') ? { candidates: ['one', 'two'].map(id => ({ id: 'score-' + id, candidate_id: id, cv_id: 'cv-' + id, result: { total_score: 80 } })) }
+      : url.includes('/ranking') ? { candidates: ['one', 'two'].map(id => ({ id: 'score-' + id, candidate_id: id, cv_id: 'cv-' + id, result: { total_score: 80 }, match: { label: 'matching' } })) }
       : url.includes('/candidates') ? [{ id: 'one', job_id: 'job', full_name: 'Alex' }, { id: 'two', job_id: 'job', full_name: 'Robin' }]
       : url.includes('/jobs') ? [{ id: 'job', title: 'Engineer' }] : []
     return new Response(JSON.stringify(value))
@@ -195,7 +195,7 @@ test('schedule and email share one job/time form and refresh saved rooms plus li
   globalThis.interviewTestMocks = { useAuth: { user: ref({ role: 'interviewer' }) } }
   const original = globalThis.fetch, actions = []
   let saved = false
-  const candidate = { id: 'score', cv_id: 'cv', filename: 'alex.pdf', contact: { name: 'Alex', email: 'alex@example.com' } }
+  const candidate = { id: 'score', cv_id: 'cv', filename: 'alex.pdf', contact: { name: 'Alex', email: 'alex@example.com' }, result: { total_score: 80 }, match: { label: 'matching' } }
   const session = { id: 'room', job_id: 'job', candidate_id: 'candidate', candidate_name: 'Alex', job_title: 'Engineer', scheduled_at: '2030-01-01T10:00:00Z', status: 'scheduled', candidate_account_linked: true }
   globalThis.fetch = async (url, options) => {
     if (url.includes('/dummy-transcript')) return new Response('[]')

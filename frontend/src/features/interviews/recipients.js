@@ -11,6 +11,7 @@ export function recipientRows(applicants, scores, reserved = [], sessions = []) 
     filename: score?.filename || '',
     name: applicant?.full_name || score?.contact?.name || score?.filename,
     result: score?.result,
+    match: score?.match,
     stale: Boolean(score?.stale),
     reserved: reserved.includes(score?.cv_id),
   })

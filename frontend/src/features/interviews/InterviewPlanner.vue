@@ -27,7 +27,9 @@ const sendEmail = ref(true)
 const step = ref('candidates'), editingBody = ref(false), previewIndex = ref(0)
 const bodyTemplate = ref(defaultBody), bodyDraft = ref(defaultBody)
 const interval = ref(30)
-const candidateQuery = ref('')
+const minimumScore = ref(70)
+const semanticMatch = ref('matching')
+const semanticOptions = { matching: 'Matching', close: 'Close match', unmatched: 'Unmatched' }
 const selected = ref([])
 const time = ref('')
 const defaultMeeting = (globalThis.location?.origin || 'http://localhost:8080') + '/candidate/interviews'
@@ -57,7 +59,8 @@ async function loadCalendar() {
 onMounted(loadCalendar)
 const applicants = computed(() => recipientRows(props.manualCandidates, props.candidates, data.value.reserved_cv_ids, props.sessions))
 const visibleCandidates = computed(() => applicants.value.filter(candidate =>
-  [candidate.name, candidate.contact.email, candidate.filename].some(value => value?.toLowerCase().includes(candidateQuery.value.toLowerCase()))
+  !candidate.stale && Number.isFinite(candidate.result?.total_score) && candidate.result.total_score >= minimumScore.value &&
+  (semanticMatch.value === 'all' || candidate.match?.label === semanticMatch.value)
 ))
 function canSelect(candidate) {
   return Boolean(candidate.candidate_id || (candidate.score_id && !props.stale && !candidate.stale && !candidate.reserved && candidate.contact.email))
@@ -220,14 +223,19 @@ async function page(direction) {
 }
 watch(() => props.jobId, (id) => {
   selected.value = []
+  minimumScore.value = 70
+  semanticMatch.value = 'matching'
   editors.value = {}
   time.value = ''; step.value = 'candidates'; bodyTemplate.value = bodyDraft.value = defaultBody; editingBody.value = false
   meeting.value = defaultMeeting
   offset.value = 0
   mail.load(id)
 }, { immediate: true })
-watch(() => applicants.value.map(row => [row.id, row.score_id, row.candidate_id, row.contact.email, row.stale, row.reserved].join(':')).join('|'), () => {
-  selected.value = selected.value.filter((id) => applicants.value.some((row) => row.id === id && canSelect(row)))
+watch([minimumScore, semanticMatch], () => {
+  selected.value = selected.value.filter(id => visibleCandidates.value.some(row => row.id === id && canSelect(row)))
+})
+watch(() => applicants.value.map(row => [row.id, row.score_id, row.candidate_id, row.contact.email, row.stale, row.reserved, row.result?.total_score, row.match?.label].join(':')).join('|'), () => {
+  selected.value = selected.value.filter((id) => visibleCandidates.value.some((row) => row.id === id && canSelect(row)))
   for (const cvId of Object.keys(editors.value)) {
     if (!applicants.value.some((row) => row.cv_id === cvId)) delete editors.value[cvId]
   }
@@ -263,7 +271,14 @@ onUnmounted(() => {
         </ol>
         <div class="interview-schedule-grid">
           <div v-if="step === 'candidates'" class="recipient-selection">
-            <label class="interview-recipient-search">Find candidate<input v-model="candidateQuery" type="search" placeholder="Name, email or CV" /></label>
+            <div class="interview-recipient-filters">
+              <label :for="formId + '-score'">Minimum score <output :for="formId + '-score'">{{ minimumScore }}/100</output>
+                <input :id="formId + '-score'" v-model.number="minimumScore" type="range" min="0" max="100" step="1" :disabled="busy" />
+              </label>
+              <label :for="formId + '-semantic'">Semantic match
+                <select :id="formId + '-semantic'" v-model="semanticMatch" :disabled="busy"><option value="all">All semantic matches</option><option v-for="(label, value) in semanticOptions" :key="value" :value="value">{{ label }}</option></select>
+              </label>
+            </div>
             <div class="recipient-toolbar">
               <span>{{ selectionCount }} selected</span>
               <button type="button" class="text-button" :disabled="busy || catalogLoading" @click="selectVisible">Select all</button>
@@ -372,8 +387,12 @@ onUnmounted(() => {
 .invitation-email-editor { display: grid; gap: .5rem; margin-top: .75rem; }
 .interview-schedule-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 12px; align-items: start; }
 .recipient-selection, .interview-plan-form { min-width: 0; }
-.interview-recipient-search { display: block; min-width: 0; max-width: none; margin: 0; }
-.interview-recipient-search input { display: block; margin-top: 5px; }
+.interview-recipient-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, .7fr); gap: 16px; align-items: end; }
+.interview-recipient-filters label { display: block; margin: 0; min-width: 0; }
+.interview-recipient-filters output { float: right; font-variant-numeric: tabular-nums; }
+.interview-recipient-filters input, .interview-recipient-filters select { display: block; margin-top: 5px; }
+.interview-recipient-filters input[type="range"] { padding: 0; min-height: 32px; accent-color: #2456a6; }
+@media (max-width: 550px) { .interview-recipient-filters { grid-template-columns: 1fr; gap: 10px; } }
 .recipient-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px; font-size: 11px; }
 .recipient-toolbar > span { margin-right: auto; }
 .recipient-toolbar button { padding: 4px; font-size: 11px; }

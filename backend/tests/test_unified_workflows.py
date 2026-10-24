@@ -70,12 +70,19 @@ def test_blocked_claim_step_does_not_prevent_other_analysis_and_resumes_only_mis
     path, interview = completed(client, db)
     review(client, path)
     endpoint = f"/api/v1/reviews/jobs/{interview.job_id}/interview"
+    entry = client.get(endpoint).json()["entries"][0]
+    assert entry["completed_steps"] == 0
+    assert entry["steps"]["assessment"]["status"] == "not_analyzed"
+    assert entry["steps"]["assessment"]["source_hash"] is None
     response = client.post(endpoint, json={"settings": SETTINGS})
     assert response.status_code == 202, response.text
+    assert client.get(endpoint + "?status=all").json()["entries"][0]["steps"]["assessment"]["status"] == "not_analyzed"
     batch = run_workflow(db, analysis_provider, UUID(response.json()["id"]))
     assert batch.status == "failed"
     item = db.scalar(select(ReviewItem).where(ReviewItem.batch_id == batch.id))
     assert item.steps["claims"]["status"] == "blocked"
+    assert item.steps["assessment"]["status"] == "blocked"
+    assert client.get(endpoint + "?status=all").json()["entries"][0]["steps"]["assessment"]["status"] == "attention"
     assert all(item.steps[kind]["status"] == "succeeded" for kind in ["qa", "scores", "quality"])
     previous = {row.kind: row.run_id for row in db.scalars(select(InterviewAnalysis))}
     cv = ApplicationCV(job_id=interview.job_id, filename="fictional.pdf", size_bytes=100,

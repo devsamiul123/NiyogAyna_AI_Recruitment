@@ -39,7 +39,7 @@ function node(type, text = '') {
     tagName: type.toUpperCase(), getRootNode: () => globalThis.document,
     addEventListener(name, fn) { (this.listeners[name] ||= []).push(fn) }, removeEventListener() {} }
   Object.defineProperty(element, 'options', { get: () => descendants(element).filter((child) => child.type === 'option') })
-  Object.defineProperty(element, 'selectedIndex', { set: (index) => element.options.forEach((option, i) => { option.selected = i === index }) })
+  Object.defineProperty(element, 'selectedIndex', { set: (index) => { element.options.forEach((option, i) => { option.selected = i === index }); element.value = element.options[index]?._value ?? '' } })
   return element
 }
 function descendants(root) { return root.children.flatMap((child) => [child, ...descendants(child)]) }
@@ -70,7 +70,7 @@ async function dispatch(el, name, value) {
   await el.props['on' + name[0].toUpperCase() + name.slice(1)]?.(event)
   await flush()
 }
-const candidate = { id: 'score', cv_id: 'cv', contact: { name: 'Alex', email: 'alex@example.com' }, filename: 'alex.pdf' }
+const candidate = { id: 'score', cv_id: 'cv', contact: { name: 'Alex', email: 'alex@example.com' }, filename: 'alex.pdf', result: { total_score: 80 }, match: { label: 'matching' } }
 
 test('one interview action queues all missing steps and prevents duplicate clicks', async () => {
   const original = globalThis.fetch, writes = []
@@ -276,7 +276,7 @@ test('select all carries sixty applicants through session-only scheduling', asyn
     if (options.method === 'POST') actions.push(JSON.parse(options.body))
     return new Response(JSON.stringify({ configured: false, invitations: [], total: 0, reserved_cv_ids: [] }))
   }
-  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', manualCandidates: applicants, candidates: applicants.map(row => ({ id: 'score-' + row.id, candidate_id: row.id, cv_id: 'cv-' + row.id, result: { total_score: 80 } })) })
+  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', manualCandidates: applicants, candidates: applicants.map(row => ({ id: 'score-' + row.id, candidate_id: row.id, cv_id: 'cv-' + row.id, result: { total_score: 80 }, match: { label: 'matching' } })) })
   try {
     await flush(); await ui.button('Select all').props.onClick(); await flush()
     await ui.button('Next').props.onClick(); await flush()
@@ -286,6 +286,45 @@ test('select all carries sixty applicants through session-only scheduling', asyn
     await dispatch(ui.find(el => el.type === 'form'), 'submit')
     assert.deepEqual(actions[0].candidate_ids, applicants.map(row => row.id))
     assert.equal(ui.button('Send invitation'), undefined)
+  } finally { ui.stop(); globalThis.fetch = original }
+})
+
+test('scheduling defaults to score 70 and matching JD, and filters selection by score and semantic label', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = async url => new Response(JSON.stringify(url.includes('/scheduling/calendar')
+    ? { version: 0, settings: { enabled: false } } : { configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
+  const candidates = [
+    ['strong', 100, 'matching'], ['boundary', 70, 'matching'], ['below', 69, 'matching'], ['zero', 0, 'matching'],
+    ['close', 90, 'close'], ['unmatched', 95, 'unmatched'],
+  ].map(([id, score, label]) => ({ ...candidate, id, cv_id: id, filename: id + '.pdf', contact: { name: id, email: id + '@example.com' },
+    result: { total_score: score }, match: { label } }))
+  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', candidates })
+  const visible = () => descendants(ui.root).filter(el => el.props.type === 'checkbox').map(el => el.props['aria-label'])
+  try {
+    await flush()
+    const slider = ui.find(el => el.props.type === 'range')
+    const semantic = ui.find(el => el.type === 'select')
+    assert.equal(slider.value, 70)
+    assert.equal(slider.props.min, '0')
+    assert.equal(slider.props.max, '100')
+    assert.equal(semantic.value, 'matching')
+    assert.equal(content(ui.root).includes('Find candidate'), false)
+    assert.deepEqual(visible(), ['Select strong', 'Select boundary'])
+    await ui.button('Select all').props.onClick(); await flush()
+    assert(content(ui.root).includes('2 selected'))
+    await dispatch(slider, 'input', '100')
+    assert.deepEqual(visible(), ['Select strong'])
+    assert(content(ui.root).includes('1 selected'))
+    await dispatch(slider, 'input', '0')
+    assert.deepEqual(visible(), ['Select strong', 'Select boundary', 'Select below', 'Select zero'])
+    semantic.props['onUpdate:modelValue']('close'); await flush()
+    assert.deepEqual(visible(), ['Select close'])
+    assert(content(ui.root).includes('0 selected'))
+    semantic.props['onUpdate:modelValue']('all'); await flush()
+    assert.equal(visible().length, 6)
+    ui.props.jobId = 'another-job'; await flush()
+    assert.equal(slider.value, 70)
+    assert.equal(semantic.value, 'matching')
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
@@ -382,7 +421,7 @@ test('each invitation candidate saves a separate email and missing emails can be
   const original = globalThis.fetch
   const actions = []
   const alex = { ...candidate, contact: { name: 'Alex', email: 'wrong@example.com', phone: '+880123' } }
-  const morgan = { id: 'score-two', cv_id: 'cv-two', filename: 'morgan.pdf', contact: { name: 'Morgan', email: null } }
+  const morgan = { ...candidate, id: 'score-two', cv_id: 'cv-two', filename: 'morgan.pdf', contact: { name: 'Morgan', email: null } }
   const rows = [alex, morgan]
   globalThis.fetch = async (url, options) => {
     if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })

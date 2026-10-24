@@ -1,5 +1,19 @@
 # Implementation progress
 
+## Assessment step initial status (2026-10-24)
+
+WBS 4.1 presentation follow-up: step 5 stays Not analyzed while assessment prerequisites are pending before its first attempt. Persisted failed/blocked attempts and invalidated saved assessments retain Needs attention. Source-readiness guards remain in place.
+
+Verification: all 33 unified workflow, office/bulk review and assessment backend checks passed, including neutral assessment status before dispatch and while queued, followed by Needs attention after an actual blocked attempt. Git diff --check passed. Browser appearance and runtime deployment remain unverified.
+
+## Scheduling filters and completed-interview checkbox sizing (2026-10-24)
+
+Follow-up 4.1 presentation: removed the Completed interviews Select column and moved the existing accessible checkbox into a vertically centered candidate/details row. Selection, busy and eligibility conditions remain unchanged. All 27 affected UI checks, the production build and git diff --check passed. Browser visual alignment remains unverified.
+
+WBS 2.7.1 / 3.1.1 presentation updated: removed Find candidate search, added a 0–100 minimum-score slider defaulting to 70 and semantic match dropdown defaulting to Matching, with Close match, Unmatched and All options. Score snapshots supply semantic labels; filtering preserves existing scheduling/email eligibility. Select all respects filters, hidden selections are removed and job changes restore defaults. WBS 4.1 presentation updated: Completed interviews uses compact native checkbox dimensions consistent with other tables.
+
+Verification: all 169 frontend tests and the production build passed, including inclusive 0/70/100 thresholds, semantic filtering, default reset, filtered selection and existing scheduling/email editing. Initial checks exposed incomplete test score/match fixtures and an outdated test image missing LiveKit; fixtures and the isolated dependency image were updated. Git diff --check passed. Existing bundle warnings remain. Browser visual layout and runtime deployment remain unverified; no backend/schema changes, commit or Redmine output were requested.
+
 ## Q&A tolerance and avoidable retry reduction (2026-10-24)
 
 WBS 4.1.1, 4.1.2, 4.1.3 and 4.1.4 updated: Q&A now saves valid exchanges when isolated references or requirement excerpts are unusable, with visible omission warnings and null unsupported ratings. Local normalization restores chronological question order, permits returning/interleaved follow-ups, corrects coverage labels and reuses the same exchange's cited candidate answer when separate rating citations are omitted. Explicitly invalid rating citations cannot borrow this fallback; wrong speakers, unrelated answers and entirely unmatched supplied evidence remain excluded/rejected. Claims, interview scores and quality validation remain unchanged. Prompts request brief summaries/reasons and fewer repeated quotes; source normalization is cached and duplicate repair traversal is skipped.

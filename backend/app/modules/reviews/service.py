@@ -65,7 +65,18 @@ def review_state(db, interview, kind, ignore_reservation=False):
     try:
         source_hash = review_source(db, interview, kind)
     except HTTPException as exc:
-        return {"status": "attention", "source_hash": None, "message": exc.detail}
+        status = "attention"
+        if kind == "assessment" and not row:
+            attempt = db.execute(select(ReviewItem, ReviewBatch.kind).join(ReviewBatch).where(
+                ReviewItem.interview_id == interview.id, ReviewBatch.kind.in_(["assessment", "interview"])
+            ).order_by(ReviewItem.created_at.desc(), ReviewItem.id.desc()).limit(1)).first()
+            step_status = None
+            if attempt:
+                item, batch_kind = attempt
+                step_status = (item.steps or {}).get(kind, {}).get("status") if batch_kind == "interview" else item.status
+            if step_status not in {"failed", "blocked"}:
+                status = "not_analyzed"
+        return {"status": status, "source_hash": None, "message": exc.detail}
     if row and row.source_hash == source_hash and (kind == "assessment" or row.status == "succeeded") and row.result:
         message = "Current results saved"
         if kind == "qa" and row.result.get("conversation_status") in {"no_interview", "uncertain"}:
