@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     cv_embedding_timeout_seconds: int = Field(default=120, ge=5, le=600)
     document_storage_dir: str = "data/company_documents"
     cv_storage_dir: str = "data/cvs"
+    niyogayna_mcp_api_url: str = "http://127.0.0.1:8000"
     application_base_url: str = "http://localhost:8080"
     quick_tunnel_enabled: bool = False
     quick_tunnel_origin: str = "http://localhost:8080"

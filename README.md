@@ -315,9 +315,9 @@ In **Analysis & reports**, the fifth step saves a per-round assessment and print
 
 **View summary** and **Inspect assessment** open assessment/report details in the same right-side drawer as interview analysis. Saved findings and printable report/download controls appear inside it; Close, Escape or the backdrop returns to the list.
 
-### Optional read-only MCP access
+### Requirement advisor MCP access
 
-For compatible AI clients, an optional **read-only local MCP server** exposes saved evidence, rankings and comparisons through the existing interviewer-authorized APIs. It uses a separately authenticated, expiring session in a private Docker volume; tools cannot send mail, change records or run SQL. See [MCP setup and client configuration](docs/development.md#read-only-recruitment-mcp). Do not store session tokens in client JSON or Git.
+One **read-only local MCP server** powers the Job Requirement Feasibility Advisor and exposes the same snapshot, bottleneck, simulation and evidence tools to compatible clients. The in-app workflow uses the current interviewer session; independent clients use a separately authenticated, expiring session in a private Docker volume. Tools cannot change requirements, publish jobs or run SQL. See [MCP setup and client configuration](docs/development.md#read-only-recruitment-mcp). Do not store session tokens in client JSON or Git.
 
 Once the backend is running, authenticate a separate interviewer session from the project directory:
 
@@ -325,7 +325,7 @@ Once the backend is running, authenticate a separate interviewer session from th
 docker compose exec backend python -m app.integrations.recruitment_mcp --login
 ~~~
 
-Then configure a compatible stdio MCP client using the example in the linked guide. This session is separate from browser login; renew it after expiry. The server lets the client read existing recruitment results through authenticated tools.
+Then configure a compatible stdio MCP client using the example in the linked guide. This session is separate from browser login; renew it after expiry. Use describe_applicant_pool, then its snapshot_hash with find_requirement_bottlenecks or simulate_requirement_changes.
 
 ### Generate test data
 

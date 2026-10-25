@@ -82,6 +82,15 @@ class RequirementChange(StrictModel):
 class AdvisorRequest(StrictModel):
     pool: Pool = "live"
     changes: list[RequirementChange] = Field(default_factory=list, max_length=2)
+    snapshot_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+class EvidenceInspection(StrictModel):
+    pool: Pool = "live"
+    criterion_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,48}$")
+    snapshot_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    offset: int = Field(default=0, ge=0, le=1000)
+    limit: int = Field(default=10, ge=1, le=10)
 
 
 class ToolSnapshot(StrictModel):

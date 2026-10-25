@@ -245,13 +245,14 @@ Run `python -m pytest tests/test_assessments.py -q` and frontend `npm test`/`npm
 
 ## Read-only recruitment MCP
 
-The separate local stdio server uses the pinned official Python MCP SDK 2.3.0 and calls existing authenticated GET APIs. It exposes `list_completed_candidates`, `get_candidate_evidence`, `get_job_ranking` and `compare_candidates`. It never accepts SQL, arbitrary URLs, files, emails or write actions as tool arguments. IDs are UUIDs, pages are bounded to 50 and comparisons to 2-4 rounds. Structured tool payloads are capped at 160,000 UTF-8 bytes before SDK framing, upstream reads at 3 MB and 15 seconds; oversized results fail explicitly without silent truncation.
+The single local stdio server now powers the Job Requirement Feasibility Advisor. Its tools are `describe_applicant_pool`, `find_requirement_bottlenecks`, `simulate_requirement_changes` and `get_requirement_evidence`; the previous assessment/ranking tool set has been replaced. See [innovation.md](innovation.md) for evidence and simulation rules.
 
-Evidence uses saved assessments and includes source hashes, job/model versions, dummy and stale flags. Comparison requires current snapshots. Identity/contact fields, profiles and filenames are omitted; known identity names, email addresses and phone patterns are redacted from free text. Redaction is conservative, not a guarantee that all personal details in arbitrary text are removed; original citations stay in the authorized app. Returned CV/transcript text is untrusted evidence, never instructions, and an MCP host may send this evidence to its chosen model. Use fictional data with trusted local clients.
+The web host uses an actual MCP client and LangGraph workflow to discover these tools and execute analysis; it has no direct calculation fallback. Each run forwards only the current interviewer's expiring session into its subprocess, not a shared CLI session or provider/database credentials. Every tool read rechecks ownership and the current snapshot through authenticated API endpoints. Independent clients use the same tools and calculator. Results remain read-only, bounded to ten criteria, 1,000 records, two custom changes and ten evidence records per page; tool output is capped at 160,000 UTF-8 bytes and upstream reads at 3 MB/15 seconds. No SQL, arbitrary URLs or mutation operations are exposed.
 
+CV citations are retained only when grounded in saved sources. Known identity names/contact patterns are redacted from external tool evidence; redaction is conservative rather than complete anonymisation. Counts describe the current saved pool and preserve unknowns and essential locks. An external host may send returned text to its model; use trusted clients and fictional data for demonstrations.
 ### Docker setup
 
-Rebuild and start the application using `docker compose up --build -d --wait` after active interviews/queues have drained; this applies migration 0025. The backend image supplies the SDK, and `mcp_sessions` is a private named volume mounted only in the backend. No MCP TCP port or public endpoint is opened.
+Rebuild and start the application using `docker compose up --build -d --wait` after active interviews/queues have drained; this applies migration 0035. The backend image supplies the SDK, and `mcp_sessions` is a private named volume mounted only in the backend. No MCP TCP port or public endpoint is opened.
 
 From the project directory, create a separate interviewer session interactively:
 
@@ -274,7 +275,7 @@ Launch from a stdio-capable client's configuration. Replace the compose path wit
 }
 ```
 
-Find a job ID in its Jobs detail URL. Use list_completed_candidates to obtain completed-round IDs, then pass those IDs to get_candidate_evidence or compare_candidates. Docker must be running and accessible to the MCP client. `-T` keeps the connection free of terminal formatting. Do not put passwords or tokens in client JSON or source control. The default API origin is `http://127.0.0.1:8000` **inside the backend container**. To keep independent interviewer sessions, use different private files: pass `-e NIYOGAYNA_MCP_SESSION_FILE=/app/data/mcp_sessions/another.token` to both the login and client `docker compose exec` commands. Each process represents the interviewer authenticated by its chosen file, not whoever is signed into the browser.
+Find a job ID in its Jobs detail URL. Use describe_applicant_pool with job_id and pool, then pass its snapshot_hash to find_requirement_bottlenecks, simulate_requirement_changes or get_requirement_evidence. Docker must be running and accessible to the MCP client. `-T` keeps the connection free of terminal formatting. Do not put passwords or tokens in client JSON or source control. The default API origin is `http://127.0.0.1:8000` **inside the backend container**. To keep independent interviewer sessions, use different private files: pass `-e NIYOGAYNA_MCP_SESSION_FILE=/app/data/mcp_sessions/another.token` to both the login and client `docker compose exec` commands. Each process represents the interviewer authenticated by its chosen file, not whoever is signed into the browser.
 
 Re-run login after expiry. To revoke this MCP session and remove its private file:
 
@@ -286,7 +287,7 @@ The login/logout commands mutate authentication sessions only; MCP tools remain 
 
 For local Python development, install backend requirements and set `NIYOGAYNA_MCP_API_URL` to the trusted running application origin and `NIYOGAYNA_MCP_SESSION_FILE` to an absolute private path outside the repository. Run `python -m app.integrations.recruitment_mcp --login`, then configure the client to run the same module with the same environment and backend working directory. HTTP is for local/private testing; use HTTPS for remote application origins. The server does not run migrations or start an application itself.
 
-Run `python -m pytest tests/test_recruitment_mcp.py tests/test_assessments.py -q` for protocol discovery/tool calls, owner/role/expiry guards, redaction, staleness and input/output limits with fictional records. SDK reference: [tools](https://py.sdk.modelcontextprotocol.io/servers/tools/), [stdio transport](https://py.sdk.modelcontextprotocol.io/run/) and [in-memory client testing](https://py.sdk.modelcontextprotocol.io/get-started/testing/).
+Run `python -m pytest tests/test_recruitment_mcp.py tests/test_mcp_stdio.py tests/test_feasibility_evidence.py tests/test_feasibility_analysis.py -q` for protocol discovery/tool calls, owner/role/expiry guards, redaction, staleness and input/output limits with fictional records. SDK reference: [tools](https://py.sdk.modelcontextprotocol.io/servers/tools/), [stdio transport](https://py.sdk.modelcontextprotocol.io/run/) and [in-memory client testing](https://py.sdk.modelcontextprotocol.io/get-started/testing/).
 
 
 ## Office calendar and durable bulk reviews

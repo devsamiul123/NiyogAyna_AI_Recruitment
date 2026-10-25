@@ -18,13 +18,15 @@ def test_mermaid_uses_existing_workflows_without_execution(admin_client, monkeyp
     monkeypatch.setattr(Pregel, "ainvoke", forbidden)
     response = admin_client.get("/api/v1/admin/workflow-diagrams")
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
-    assert {row["id"] for row in response.json()} == {"text_request", "job_description", "interview_analysis", "cv_processing", "interview_review"}
+    assert {row["id"] for row in response.json()} == {"text_request", "job_description", "interview_analysis", "cv_processing", "interview_review", "requirement_feasibility"}
     for row in response.json():
         factory = diagrams.REGISTRY[row["id"]][1]
         if factory is None:
             assert row["mermaid"].startswith("flowchart LR")
             continue
-        if factory is diagrams.build_job_description_graph:
+        if factory is diagrams.build_feasibility_graph:
+            graph = factory(None, None, "live", [])
+        elif factory is diagrams.build_job_description_graph:
             graph = factory(None, None, None, None)
         elif factory is diagrams.build_interview_analysis_graph:
             graph = factory(None)

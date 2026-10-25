@@ -164,7 +164,9 @@ def requirement_evidence_page(db, job, pool, criterion_id, expected, offset=0, l
         row = rows.get(cv.id)
         current = evidence_current(row, configuration, cv, job)
         cell = next((cell for cell in row.result["cells"] if cell["criterion_id"] == criterion_id), None) if current else None
+        cell = {key: value for key, value in cell.items() if key != "reviewed_by"} | {"reviewed": bool(cell.get("reviewed_by"))} if cell else None
         entries.append({"record": index, "cv_id": str(cv.id), "source_hash": row.source_hash if current else None,
             "cell": cell or {"criterion_id": criterion_id, "state": "unknown", "reason": "Current evidence has not been saved"},
             "warnings": row.result.get("warnings", []) if current else []})
-    return {"snapshot_hash": context["snapshot_hash"], "entries": entries, "total": len(cvs), "offset": offset}
+    return {"snapshot_hash": context["snapshot_hash"], "entries": entries, "total": len(cvs), "offset": offset,
+        "redact_names": [(cv.screening_contact or {}).get("name") for cv in cvs[offset:offset + limit] if (cv.screening_contact or {}).get("name")]}
