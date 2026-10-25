@@ -1,0 +1,92 @@
+# Job Requirement Feasibility Advisor
+
+Status: implementation plan approved for Module 8 on 25 October 2026. Task verification and completion are recorded in progress.md.
+
+## Purpose and boundaries
+
+Help the owner of a job discover combinations of requirements that sharply narrow the evidence-supported applicant pool. Compare small, explicit changes while retaining essential requirements. Every count refers to saved applicants for that job and the selected pool, not the wider labour market or a prediction of future applications. The advisor never chooses candidates, changes hiring scores, edits a JD or publishes a post automatically.
+
+### Innovation rationale
+
+Recruitment software normally asks whether an applicant satisfies a job description. This advisor also asks whether the combination of requirements is creating a bottleneck in the employer's current applicant pool. A recruiter may see many individually suitable CVs but very few that document every requested skill together. An overall match score does not explain whether a narrow result comes from one scarce requirement, a combination of otherwise common requirements, or incomplete evidence.
+
+The proposed feature makes that distinction visible. The recruiter confirms a small set of requirements from the saved job description, identifies which are mandatory and locks criteria that must remain unchanged. The system extracts requirement-specific evidence from saved CV text. Each assessment distinguishes supporting evidence, explicit evidence of a gap and insufficient information. Exact source excerpts remain available for review; a missing statement is not treated as proof that a person lacks a skill.
+
+A deterministic analysis then reports the baseline, requirement coverage, and single or paired changes that would expand the evidence-supported pool. Experience requirements can be simulated at a lower explicit threshold only when the CV contains a directly stated number of years. The output shows both the gain and the requirements being changed, so the recruiter can judge the trade-off. Locked criteria are preserved. Every result records the job version, requirement revision, selected pool and evidence snapshot; changes make previous results visibly outdated.
+
+MCP is the shared execution boundary for this analysis. The application uses a real MCP client to discover and invoke the same bounded tools available to an independent client. Those tools retrieve owner-authorized data, run the calculations and return structured evidence. The application records actual tool calls rather than maintaining a second calculator beside a demonstration-only server. This makes the feature independently testable and reusable without coupling external clients to database tables or UI components.
+
+This feature was prioritised because it adds a recruiter-side decision aid to the existing CV collection and JD workflow. A general chatbot would duplicate existing evidence readers, while a timed assessment would introduce a separate candidate testing lifecycle. The advisor instead uses the platform's saved data to answer a new question with measurable outputs. Its limits remain explicit: CV statements are unverified, extraction can be wrong, small or incomplete pools are inconclusive, and essential job requirements need professional judgement. Recruiter review remains necessary before any change.
+
+## Recruiter workflow and UI
+
+1. Open Requirement advisor from job details or its CV workspace; retain the existing Back to job navigation and shared sidebar AI selection.
+2. Confirm up to ten individual requirements with an exact JD excerpt, kind, mandatory/desirable setting and essential lock. Experience criteria also specify a minimum explicitly present in that excerpt. Changing the criteria requires a current job version and revision.
+3. Select Live applicants or the separately labelled Synthetic demonstration pool. These pools never silently mix. Uploaded files with missing text remain visible in readiness counts.
+4. Build the evidence matrix using the selected text model and admin limits. This is explicit background work, survives navigation/restart, reuses current evidence and supports cancellation/retry. No model is invoked merely by visiting the page.
+5. Analyze the pool through MCP. Show evidence-supported, explicit-gap and unresolved counts, per-requirement coverage and ranked single/pair scenario cards. Display the affected criteria and retained mandatory requirements for every scenario.
+6. Explore a bounded custom simulation: make up to two unlocked requirements desirable and/or lower an unlocked experience threshold. Report counts and supporting source records, not a hiring recommendation or a probability.
+7. Inspect source evidence in the existing drawer pattern. Incorrect/ambiguous evidence can be reviewed through a source-linked correction, with provenance retained. Never accept a positive assertion without a valid saved excerpt.
+8. Review a suggested change in the existing JD editor. The advisor supplies a review note, not an automatic rewritten/published JD. Existing version, approval and scoring staleness rules continue to apply.
+
+Use compact panels, native controls, responsive two-column coverage/scenario layouts, collapsed execution history and explicit busy/error/empty/stale states. Technical MCP traces belong in expandable execution details, not the primary recruiter flow.
+
+## Evidence and calculation contract
+
+- Baseline criteria are recruiter-confirmed, job-related and anchored to the current JD. Protected-trait criteria are rejected. A locked criterion must be mandatory and cannot be changed in simulations.
+- A cell is supported, not_supported or unknown. Supported/not_supported cells require a location and exact quote in the saved CV input; malformed, missing or unsupported references become unknown with warnings. Experience values must occur explicitly in the cited excerpt; no dates-to-years inference or guessing.
+- An applicant is evidence-supported when every mandatory criterion is supported. Any explicit gap puts the record in the gap group; otherwise it is unresolved. Desirable criteria do not exclude records. These categories describe documents, not verified ability or final eligibility.
+- Use deterministic set/count calculations for the baseline, leave-one-out gains, paired bottlenecks and simulations. Report unknown/unprocessed/stale evidence separately and use the same fixed pool denominator throughout a run.
+- Default single/pair suggestions make only unlocked mandatory criteria desirable. Custom experience reductions reuse cited numeric evidence. Never suggest dropping every mandatory criterion.
+- Snapshot job version/content, requirement revision, CV identities/revisions/text and current evidence. Every MCP call rechecks ownership and snapshot consistency. Stale or deleted sources stop a mixed-snapshot result.
+- Cap requirements at 10, CVs at the existing 1,000/job limit, evidence dispatch at 100 CVs/request, custom changes at 2 and evidence pages at 10 records. Bound model input/output, tool output, tool-call duration, concurrent analysis and persisted history.
+
+## One purposeful MCP server
+
+Replace the four previous recruitment tools in app/integrations/recruitment_mcp.py with this advisor tool set; keep one server entry point and the existing optional CLI login/logout mechanism.
+
+| Tool | Responsibility |
+| --- | --- |
+| describe_applicant_pool | Establish a current snapshot with population/readiness counts, confirmed criteria and provenance. |
+| find_requirement_bottlenecks | Calculate coverage, baseline and single/pair changes from that snapshot. |
+| simulate_requirement_changes | Validate and calculate an explicit what-if change set against the same snapshot. |
+| get_requirement_evidence | Return a small page of source-linked, identity-minimised evidence for a criterion. |
+
+The backend workflow launches a stdio MCP client and calls these tools. Tools fetch a bounded evidence context through authenticated application endpoints and perform deterministic analysis inside the MCP server. The application consumes these structured outputs and saves their call trace and snapshot. There is no silent direct-service calculation fallback if MCP fails. The independent CLI/client uses the same tools and calculation engine.
+
+An in-app run passes only the current interviewer's expiring session to its own subprocess; it never borrows a shared administrator or another interviewer's session file. Recheck role and job ownership on every tool request. Keep credentials out of protocol results, UI, prompts and logs. The MCP process receives no provider keys. CLI sessions remain private files. MCP exposes no arbitrary SQL, URLs, shell operations, candidate actions, JD mutation or publication tools.
+
+MCP is replaceable technology, as any protocol is. Its concrete value here is a single discoverable, typed, permission-checked analysis capability usable by the web host and independent AI clients, with parity tests proving that both execute the same tools.
+
+## Implementation layout and persistence
+
+- Backend: modules/jobs/feasibility/{models,schemas,service,evidence,analysis,worker,workflow,router}.py. Services manage owner-scoped definitions, evidence, snapshots and report history; analysis.py is the pure tool-side calculator. A separate client.py owns MCP orchestration. Add the evidence loop to app/worker.py and explicit models to db/models.py.
+- Frontend: features/jobs/feasibility/{RequirementAdvisorPage.vue,useRequirementAdvisor.js,...}. Add /jobs/:jobId/feasibility to named routes and entry links from existing job/CV pages. Reuse shared API, AI selection, progress and drawer components.
+- Persistence: one versioned configuration per job, source-fingerprinted evidence per CV/configuration and bounded advisor run history. Foreign keys cascade with jobs/CVs. Migration 0035 preserves all existing records. No replacement of original CVs, scores or assessments.
+- Reuse mcp==2.3.0, the current LangGraph/SQLAlchemy stack and NIYOGAYNA_MCP_API_URL. API and worker must be rebuilt together. No additional cloud service, MCP listener, external posting or database credentials in the browser.
+
+## Delivery tasks and acceptance
+
+Follow the six tasks under WBS 8.2, committing each completed task on the current branch with the exact feature title and task-specific details. Do not mark later work complete in earlier commits.
+
+Acceptance covers exact counts for interacting requirements, unknown versus explicit gaps, locks and numeric changes, stale sources, pool separation, permissions, bounded inputs/outputs, source grounding, cancellation/recovery, migration/ORM equality and deletion. A real stdio SDK client must discover/call the tools; application runs must also traverse MCP and record calls. UI checks cover the connected workflow, evidence drawer, changing jobs, busy/stale/error states and existing navigation. Use fictional fixtures and clearly separate automated checks from browser/live-model/deployed checks.
+
+The demonstration uses a small fictional pool where individually common requirements rarely occur together. Show a baseline, a pair bottleneck, a custom scenario, source evidence, an unchanged locked requirement, a stale snapshot after a source edit, and the same MCP result from an independent client. No real applicant analysis is required for verification.
+
+## Documentation audit
+
+| Document | Decision and current role |
+| --- | --- |
+| document.md | Keep: authoritative assignment requirements; do not merge or rewrite the source specification. |
+| wbs.json / wbs-actuals.md | Keep separately: machine-readable planned hierarchy versus actual verification/effort limits. Update Module 8 and remove the outdated blanket deferral. |
+| foundation.md / progress.md | Keep separately: implemented design/limits versus dated verification history. Avoid copying the innovation plan into either. |
+| architecture.md / codebase-map.md | Keep: runtime/data boundaries versus page-to-source navigation. Update their MCP description after implementation. |
+| development.md | Keep: detailed developer/setup/reference commands; replace old MCP instructions when the server changes. |
+| model-discovery.md | Keep: focused provider/model discovery behaviour that would otherwise obscure the main setup guide. |
+| public-interviews.md | Keep: optional public media/tunnel setup with distinct deployment requirements. |
+| privacy.md | Keep: concise data handling/deletion limits for operators and candidates. |
+| verification.md / delivery.md | Keep separately: repeatable verification evidence versus a presentation/runbook. Date old results explicitly and update the deferred-innovation demonstration step. |
+| module3-plan.md | Remove after merging its lasting participant/consent/verification guidance into architecture.md. It is an old implementation checklist, not a needed module-specific design document. Current design and completion already live in foundation/progress. |
+| innovation.md | Keep: this feature's scope, rationale, architecture, implementation plan, acceptance and demo. |
+
+Most files are logical audience-specific documents; combining them into the already long development/foundation/progress files would make navigation harder. Redmine output, the assignment PDF/fixtures and presentation artifacts retain their separate purposes and are not regenerated by this work.

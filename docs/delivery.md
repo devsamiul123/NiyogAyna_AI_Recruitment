@@ -19,7 +19,7 @@ Local delivery candidate: `v0.6.0-rc.1`. This is a release candidate while the l
 | 11-15 min | Schedule repeated rounds within office rules and explain invitation delivery. Join a call with fictional accounts if the devices/network are verified. Show interviewer-only captions and transcription consent. |
 | 15-20 min | Use a prepared completed synthetic round. Start Analysis & reports, inspect all five outcomes in one drawer and compare current saved assessments. Explain evidence links, missing discussion and stale sources. |
 | 20-23 min | Show scoped candidate deletion using disposable fictional records, background file cleanup, safe errors and read-only MCP tool boundaries. |
-| 23-25 min | State measured versus unverified results, discuss limits, identify Module 8 as deferred and answer questions. |
+| 23-25 min | State measured versus unverified results, discuss limits, demonstrate the current Module 8 innovation with its recorded verification limits and answer questions. |
 
 Keep prepared fictional completed results for provider outages. Clearly label them as previously generated examples. Never present synthetic transcript text as a real interview. Sending actual email or publishing a real post is optional and must use an intended demonstration recipient/account.
 

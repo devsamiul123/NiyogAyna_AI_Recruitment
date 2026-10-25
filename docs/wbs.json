@@ -346,13 +346,15 @@
           ]
         },
         {
-          "feature": "8.2 Innovation feature [Required] (F11)",
+          "feature": "8.2 Job Requirement Feasibility Advisor (F11)",
           "tasks": [
-            "tasks[4]{name,hours}:",
-            "8.2.1 Define one original feature with input and output (C1, C2),0.5",
-            "8.2.2 Build its API and workflow link (C5, C6),1.5",
-            "8.2.3 Build its screen and live result (C5, C8),1.5",
-            "8.2.4 Write 300–500-word rationale (C3, P2.4),0.5"
+            "tasks[6]{name,hours}:",
+            "8.2.1 Define advisor scope and evidence and MCP contracts (C1, C2, C3),2",
+            "8.2.2 Build versioned requirements and applicant evidence matrix,4",
+            "8.2.3 Calculate pool bottlenecks and bounded what-if scenarios,3",
+            "8.2.4 Replace recruitment MCP with authenticated advisor tools and client workflow,4",
+            "8.2.5 Integrate the advisor workspace and recruiter-reviewed JD changes (C5, C6),4",
+            "8.2.6 Verify end-to-end behaviour and document demonstration and limits (C7, C8),3"
           ]
         }
       ]

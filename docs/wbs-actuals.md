@@ -2,7 +2,7 @@
 
 As of 22 October 2026. Planned effort comes from `wbs.json`. Actual engineering hours were not tracked reliably and are **not recorded**; elapsed test runtime is not a substitute for labour hours. Completion means the stated local evidence only. External acceptance remains explicit.
 
-Modules 1-5 are implemented according to the existing foundation/progress records and the user's declared scope. Their detailed evidence and limits remain in those records. Module 7 records risk mitigations, not a claim that every risk has disappeared. Module 8 is deferred by user instruction: corrections and innovation have no implementation in this delivery.
+Modules 1-5 are implemented according to the existing foundation/progress records and the user's declared scope. Their detailed evidence and limits remain in those records. Module 7 records risk mitigations, not a claim that every risk has disappeared. Module 8 corrections have since been implemented; the Job Requirement Feasibility Advisor plan was finalized on 25 October 2026. Current innovation task status is recorded in progress.md; historical delivery measurements below are unchanged.
 
 | WBS task | Planned hours | Actual status | Evidence / limits |
 | --- | ---: | --- | --- |

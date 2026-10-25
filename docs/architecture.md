@@ -54,3 +54,7 @@ Candidate erasure locks owned records and removes linked applications/CVs/rounds
 ## Deployment limits
 
 Compose exposes the frontend on port 8080 by default and binds the backend and PostgreSQL host ports to loopback. LAN HTTP needs browser secure-origin exceptions for testing; an exposed deployment needs HTTPS, secure cookies and suitable ICE/TURN configuration. WebSocket room state is in one API process. There is no built-in multi-instance signaling, automatic hiring decision or guarantee of model fairness. The latest delivery's PostgreSQL concurrency, real media call and cold-machine installation checks remain open.
+
+## Interview design and verification boundaries
+
+Interview sessions link explicit candidate accounts and owned jobs; participation, join/start/end state and transcript access remain server-authorized. Microphone/camera capture requires participant consent, channels retain speaker attribution, and optional identity references require separate consent and scoped disclosure. Automated signaling/capture tests do not establish real camera, microphone or multi-device media quality; record those checks separately. The former module3-plan implementation checklist has been retired; current design and completion are recorded in foundation.md and progress.md.

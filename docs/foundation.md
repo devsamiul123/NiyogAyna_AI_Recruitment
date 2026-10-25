@@ -1,5 +1,7 @@
 # Application foundation
 
+Module 8 innovation scope is defined in [innovation.md](innovation.md): Job Requirement Feasibility Advisor. Requirement-level evidence and bounded pool simulations will use one shared MCP execution path; this plan does not imply implementation is complete. Task status remains in progress.md.
+
 ## Code organization update (2026-10-24)
 
 Backend page/workspace code is grouped under modules/admin, jobs, cv_workspace, interviews, analysis_reports, candidates and candidate_portal; reusable auth, AI queues, application/CV records, processing limits and office scheduling are under app/shared. Frontend feature folders mirror those page boundaries, with local composables and reusable code under src/shared. The [codebase map](codebase-map.md) lists current source locations, canonical API/browser routes and compatibility aliases. Python model locations changed without changing database tables or persisted workflow keys. API, worker, CLI, subprocess, MCP and frontend references follow the new paths. Admin diagrams use current pipeline names and viewport-bounded previews; SVG exports retain full content.

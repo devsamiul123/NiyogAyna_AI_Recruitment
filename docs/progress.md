@@ -1,5 +1,9 @@
 # Implementation progress
 
+## 8.2 Job Requirement Feasibility Advisor (2026-10-25)
+
+8.2.1 complete: innovation.md defines scope, the 300?500-word rationale, confirmed requirement/evidence contracts, bounded scenarios, one real MCP execution path, user isolation, storage, UI integration and acceptance. Module 8 now has six explicit delivery tasks. Reviewed the Markdown documentation roles; retired the redundant module3-plan checklist after preserving its lasting consent/verification guidance in architecture.md. Remaining documentation has distinct audiences and is retained. JSON parsing and documentation reference checks passed; implementation tasks 8.2.2?8.2.6 are pending.
+
 ## Workspace structure and workflow naming (2026-10-24)
 
 WBS 8.1.2 refactor implemented: grouped backend modules around admin, jobs, CV workspace, interviews, Analysis & Reports, candidates and the candidate portal. Reusable authentication, AI queues, application/CV records, processing policy and office scheduling live under app/shared. Frontend feature folders mirror the pages, with local composables, shared UI/services and named route definitions. Synthetic interview models/generation now belong to interviews; CV coordination has its own workflow package. Reusable CV/job/session access rules were removed from unrelated routers/services. Ambiguous endpoint, worker and graph entry names were clarified; unused legacy page components were removed. The codebase map, development guide, architecture and README point to current source locations.
