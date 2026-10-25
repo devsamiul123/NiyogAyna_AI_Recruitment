@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -81,7 +81,7 @@ def pool_context(db, job, pool):
             "sections_hash": fingerprint(cv.sections), "evidence_hash": row.source_hash if current else None,
             "result_hash": fingerprint(row.result) if current else None})
     snapshot_hash = fingerprint({"job": [str(job.id), job.current_version, fingerprint(job.description)],
-        "requirements": configuration.criteria, "revision": configuration.revision, "pool": pool, "records": identities})
+        "requirements": configuration.criteria, "revision": configuration.revision, "pool": pool, "records": identities, "readiness": readiness})
     return {"job_id": str(job.id), "job_version": job.current_version, "requirement_revision": configuration.revision,
         "pool": pool, "snapshot_hash": snapshot_hash, "criteria": configuration.criteria,
         "readiness": readiness, "matrix": matrix}
@@ -97,13 +97,15 @@ def workspace_read(db, job, pool):
     context = pool_context(db, job, pool) if configuration and configuration.job_version == job.current_version else None
     history = db.scalars(select(FeasibilityRun).where(FeasibilityRun.job_id == job.id, FeasibilityRun.pool == pool)
         .order_by(FeasibilityRun.created_at.desc(), FeasibilityRun.id.desc()).limit(10)).all()
-    return {"job": {"id": job.id, "title": job.title, "description": job.description, "current_version": job.current_version},
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=2)
+    interrupted = {row.id for row in history if row.status == "running" and row.created_at.replace(tzinfo=timezone.utc) < cutoff}
+    return {"job": {"id": job.id, "owner_id": job.owner_id, "title": job.title, "description": job.description, "current_version": job.current_version},
         "configuration": {"revision": configuration.revision, "job_version": configuration.job_version,
             "criteria": configuration.criteria, "stale": configuration.job_version != job.current_version} if configuration else None,
         "pool": pool, "snapshot_hash": context["snapshot_hash"] if context else None,
         "readiness": context["readiness"] if context else {"total": len(pool_cvs(db, job, pool))},
-        "history": [{"id": row.id, "created_at": row.created_at, "status": row.status, "result": row.result,
-            "trace": row.trace, "error_message": row.error_message,
+        "history": [{"id": row.id, "created_at": row.created_at, "status": "failed" if row.id in interrupted else row.status, "result": row.result,
+            "trace": row.trace, "error_message": "The advisor run was interrupted. Analyze again." if row.id in interrupted else row.error_message,
             "stale": not context or row.source_hash != context["snapshot_hash"]} for row in history]}
 
 

@@ -1,0 +1,36 @@
+.requirement-advisor { display: grid; gap: 18px; }
+.requirement-advisor .page-header, .requirement-advisor .panel { margin: 0; }
+.advisor-context, .advisor-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+.advisor-context > div, .advisor-heading > div { flex: 1; min-width: 220px; }
+.advisor-context label { min-width: 220px; margin: 0; }
+.advisor-heading h2, .advisor-context h2 { margin: 0 0 6px; }
+.advisor-heading p { margin: 0; }
+.advisor-form-grid { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.advisor-form-grid > label { flex: 1; min-width: 160px; margin: 0; }
+.advisor-criterion { padding: 14px 0; border-bottom: 1px solid #d8e2ef; }
+.advisor-criterion-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.advisor-criterion textarea { min-height: 58px; }
+.advisor-flags { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 10px; }
+.advisor-flags label { display: inline-flex; align-items: center; gap: 7px; margin: 0; }
+.advisor-flags input[type="checkbox"] { width: auto; min-height: 0; margin: 0; padding: 0; }
+.advisor-jd-source { margin-top: 12px; }
+.advisor-jd-source pre { max-height: 32vh; overflow: auto; white-space: pre-wrap; padding: 12px; background: #f5f8fc; font: inherit; }
+.advisor-requirements fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.advisor-requirements .actions { margin-top: 14px; }
+.advisor-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.advisor-stats > div { display: grid; gap: 5px; background: #f5f8fc; border: 1px solid #d8e2ef; padding: 12px; border-radius: 8px; }
+.advisor-stats strong { color: #2456a6; font-size: 24px; }
+.advisor-stats span { font-size: 12px; color: #52637c; }
+.advisor-baseline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.advisor-results-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.advisor-results-grid .data-table th, .advisor-results-grid .data-table td { padding: 9px; font-size: 12px; }
+.advisor-results-grid small { display: block; }
+.advisor-scenario { border: 1px solid #d8e2ef; border-radius: 8px; padding: 14px; margin-top: 12px; }
+.advisor-scenario p { margin: 8px 0; }
+.advisor-scenario b { color: #2456a6; }
+.advisor-calculation { margin-top: 16px; font-size: 12px; }
+.advisor-change-list li { margin-bottom: 8px; }
+.advisor-history { border-top: 1px solid #d8e2ef; padding-top: 10px; margin-top: 10px; }
+.advisor-history small { display: block; margin-top: 5px; }
+@media (max-width: 1150px) { .advisor-results-grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .advisor-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }.advisor-baseline { grid-template-columns: 1fr; }.advisor-form-grid { display: grid; grid-template-columns: 1fr; } }

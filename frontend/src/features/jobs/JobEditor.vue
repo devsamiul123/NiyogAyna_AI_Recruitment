@@ -1,12 +1,14 @@
 <script setup>
 import { onUnmounted, reactive, ref } from 'vue'
 import { request } from '../../shared/services/api'
+import { takeRequirementReview } from './feasibility/reviewDrafts.js'
 
 const props = defineProps({ job: { type: Object, required: true } })
 const emit = defineEmits(['saved', 'cancel'])
 const form = reactive({ title: props.job.title, description: props.job.description, base_version: props.job.current_version })
 const saving = ref(false)
 const error = ref('')
+const requirementReview = takeRequirementReview(props.job)
 let stopped = false
 onUnmounted(() => { stopped = true })
 
@@ -31,6 +33,7 @@ async function save() {
     <h1>Edit job description</h1>
     <p class="muted">Save your own wording. Regenerate from job details whenever you want AI to incorporate further changes.</p>
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
+    <aside v-if="requirementReview" class="notice"><strong>Requirement change for review</strong><p>{{ requirementReview }}</p><p>The saved description below is ready for your own edits.</p></aside>
     <form @submit.prevent="save">
       <fieldset :disabled="saving">
         <label for="edit-jd-title">Title</label>

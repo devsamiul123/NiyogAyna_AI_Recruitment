@@ -71,6 +71,7 @@ class EvidenceOutput(StrictModel):
 
 class EvidenceCorrection(EvidenceCell):
     source_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    snapshot_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class RequirementChange(StrictModel):

@@ -107,10 +107,12 @@ def test_pool_separation_review_and_snapshot_guard(client, db, feasibility_setup
     asyncio.run(FeasibilityEvidenceWorker(sessionmaker(bind=db.get_bind(), expire_on_commit=False), analysis_provider).run_one())
     context = client.get(values['path'] + '/context').json()
     page = client.get(values['path'] + '/evidence/python?snapshot_hash=' + context['snapshot_hash']).json()
-    correction = {'criterion_id': 'python', 'state': 'supported', 'location': 'Page 1', 'quote': 'Python backend development.', 'source_hash': page['entries'][0]['source_hash']}
+    correction = {'criterion_id': 'python', 'state': 'supported', 'location': 'Page 1', 'quote': 'Python backend development.', 'source_hash': page['entries'][0]['source_hash'], 'snapshot_hash': context['snapshot_hash']}
     assert client.patch(values['path'] + '/evidence/' + str(values['cv'].id), json=correction).status_code == 200
     assert client.get(values['path'] + '/evidence/python?snapshot_hash=' + context['snapshot_hash']).status_code == 409
+    assert client.patch(values['path'] + '/evidence/' + str(values['cv'].id), json=correction).status_code == 409
     correction['quote'] = 'Fabricated evidence'
+    correction['snapshot_hash'] = client.get(values['path'] + '/context').json()['snapshot_hash']
     assert client.patch(values['path'] + '/evidence/' + str(values['cv'].id), json=correction).status_code == 422
 
 

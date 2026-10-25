@@ -185,6 +185,7 @@ onUnmounted(() => {
           <option v-for="job in jobs" :key="job.id" :value="job.id">{{ job.title }}</option>
         </select>
         <RouterLink :to="'/jobs/' + route.params.jobId" class="cv-caption">View job description</RouterLink>
+        <RouterLink :to="'/jobs/' + route.params.jobId + '/feasibility'" class="cv-caption">Requirement feasibility</RouterLink>
         <RouterLink :to="{ path: '/interviews', query: { job: route.params.jobId } }" class="cv-caption">Schedule interviews</RouterLink>
         <RouterLink :to="'/cv-workspace/' + route.params.jobId + '/synthetic-applications'" class="button secondary">Generate dummy applications</RouterLink>
       </div>

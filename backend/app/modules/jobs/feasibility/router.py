@@ -136,7 +136,8 @@ def review_requirement_evidence(job_id: UUID, cv_id: UUID, payload: EvidenceCorr
         raise HTTPException(409, "Evidence changed; rebuild or reload it before reviewing")
     if payload.criterion_id not in {item["id"] for item in configuration.criteria}:
         raise HTTPException(404, "Requirement not found")
-    corrected = ground_original(normalize_evidence({"cells": [payload.model_dump(exclude={"source_hash"})]}, row.source, reviewed_by=user.id), cv.sections or [])
+    check_snapshot(pool_context(db, job, "synthetic" if cv.source == "synthetic" else "live"), payload.snapshot_hash)
+    corrected = ground_original(normalize_evidence({"cells": [payload.model_dump(exclude={"source_hash", "snapshot_hash"})]}, row.source, reviewed_by=user.id), cv.sections or [])
     cell = next(item for item in corrected["cells"] if item["criterion_id"] == payload.criterion_id)
     if payload.state != "unknown" and cell["state"] == "unknown":
         raise HTTPException(422, "A reviewed finding needs a valid exact CV excerpt and any explicit year value")

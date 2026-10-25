@@ -1,6 +1,6 @@
 # Application foundation
 
-Module 8 innovation scope is defined in [innovation.md](innovation.md): Job Requirement Feasibility Advisor. Requirement-level evidence and bounded pool simulations will use one shared MCP execution path; this plan does not imply implementation is complete. Task status remains in progress.md.
+Module 8 innovation scope is defined in [innovation.md](innovation.md): Job Requirement Feasibility Advisor. Requirement-level evidence, bounded pool simulations and the recruiter workspace use one shared MCP execution path. Current verification and remaining acceptance are recorded in progress.md.
 
 ## Code organization update (2026-10-24)
 
@@ -367,3 +367,5 @@ Verification for the interview UI refinements: all 168 frontend checks and the p
 ## 8.2 Job Requirement Feasibility Advisor
 
 Migration 0035 stores recruiter-confirmed criteria anchored to a job version, source/owner-fingerprinted evidence per CV and bounded advisor history. Evidence distinguishes supported, explicit gaps and unknown; non-unknown findings retain exact CV excerpts and directly stated experience years. The dedicated worker uses server processing limits, cancellation and source checks; malformed or missing citations stay unknown. Config edits, job/CV changes and manual source-linked corrections invalidate snapshots. Live and synthetic pools are selected separately. The feasibility plan and current task verification are in innovation.md and progress.md; The pure calculator supports bounded single/pair and explicit numeric scenarios with lock protection and fixed-pool counts. One advisor MCP server now executes snapshot, bottleneck, scenario and evidence tools for both external clients and the in-app SDK/LangGraph host. Per-run sessions are owner-scoped and the host persists source-consistent results/traces without a local calculation fallback. The UI task remains pending.
+
+The job-specific /jobs/:jobId/feasibility workspace reuses shared AI selection, progress, drawers and API controls. It confirms anchored requirements, queues evidence, runs MCP analysis/custom simulations and provides source review. A scenario passes an owner/version-scoped review note into the existing manual JD editor; only the recruiter's explicit edit/save changes the JD. Current-snapshot review guards prevent overwriting another finding; poll/read/navigation never queue work. Automated UI and protocol checks passed; browser visual/live-model/deployed acceptance remains pending.

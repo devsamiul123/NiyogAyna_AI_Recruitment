@@ -79,7 +79,7 @@ function shortInformation(message) {
             <template v-if="job.version_metadata"> · {{ timestamp(job.version_metadata.created_at) }}</template>
           </p>
         </div>
-        <div class="actions jd-document-actions"><RouterLink :to="'/jobs/' + job.id + '/publish'" class="button secondary">Publish &amp; applications</RouterLink><RouterLink :to="'/jobs/' + job.id + '/weights'" class="button secondary">Score weights</RouterLink><RouterLink v-if="job.current_version" :to="'/jobs/' + job.id + '/edit'" class="button secondary">Edit</RouterLink></div>
+        <div class="actions jd-document-actions"><RouterLink v-if="job.current_version" :to="'/jobs/' + job.id + '/feasibility'" class="button secondary">Requirement feasibility</RouterLink><RouterLink :to="'/jobs/' + job.id + '/publish'" class="button secondary">Publish &amp; applications</RouterLink><RouterLink :to="'/jobs/' + job.id + '/weights'" class="button secondary">Score weights</RouterLink><RouterLink v-if="job.current_version" :to="'/jobs/' + job.id + '/edit'" class="button secondary">Edit</RouterLink></div>
         <div class="jd-document-scroll" role="region" aria-label="Job description content" tabindex="0">
           <JobDocument v-if="job.description" :text="job.description" />
           <div v-else class="jd-awaiting">

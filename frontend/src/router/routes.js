@@ -21,6 +21,7 @@ import CandidateJobsPage from '../features/candidate_portal/CandidateJobsPage.vu
 import SyntheticCVPage from '../features/cv_workspace/collection/SyntheticCVPage.vue'
 import CVWorkspacePage from '../features/cv_workspace/CVWorkspacePage.vue'
 import ApplicationsPage from '../features/candidate_portal/ApplicationsPage.vue'
+import RequirementAdvisorPage from '../features/jobs/feasibility/RequirementAdvisorPage.vue'
 
 export const routes = [
   { path: '/login', name: 'login', component: LoginPage, meta: { guest: true } },
@@ -43,6 +44,7 @@ export const routes = [
   { path: '/jobs/:jobId/edit', name: 'job-edit', component: JobsPage, meta: { interviewer: true, jobView: 'edit' } },
   { path: '/jobs/:jobId/weights', name: 'job-weights', component: JobsPage, meta: { interviewer: true, jobView: 'weights' } },
   { path: '/jobs/:jobId/publish', name: 'job-publishing', component: PublishingPage, meta: { interviewer: true } },
+  { path: '/jobs/:jobId/feasibility', name: 'job-requirement-advisor', component: RequirementAdvisorPage, meta: { interviewer: true } },
   { path: '/jobs/:jobId', name: 'job-details', component: JobsPage, meta: { interviewer: true } },
   { path: '/synthetic-cvs', redirect: '/cv-workspace' },
   { path: '/dummy-job-apply', redirect: '/cv-workspace' },

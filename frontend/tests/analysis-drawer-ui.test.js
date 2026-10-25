@@ -21,6 +21,8 @@ const Page = (await import(await compile(new URL('../src/features/analysis_repor
 const AppliedJobs = (await import(await compile(new URL('../src/features/cv_workspace/CVWorkspacePage.vue', import.meta.url)))).default
 const QAResults = (await import(await compile(new URL('../src/features/analysis_reports/analysis/QAResults.vue', import.meta.url)))).default
 const ScoreResults = (await import(await compile(new URL('../src/features/analysis_reports/analysis/ScoreResults.vue', import.meta.url)))).default
+const RequirementAdvisor = (await import(await compile(new URL('../src/features/jobs/feasibility/RequirementAdvisorPage.vue', import.meta.url)))).default
+const JobEditor = (await import(await compile(new URL('../src/features/jobs/JobEditor.vue', import.meta.url)))).default
 const listeners = new Map()
 globalThis.Document = class {}
 globalThis.document = Object.assign(new Document(), { activeElement: null, body: { style: { overflow: 'auto' } },
@@ -44,6 +46,53 @@ const renderer = createRenderer({
   nextSibling: el => el.parent?.children[el.parent.children.indexOf(el) + 1] || null,
 })
 async function flush() { for (let index = 0; index < 20; index++) { await Promise.resolve(); await nextTick() } }
+
+test('advisor connects pool analysis and MCP source review to a recruiter-controlled JD edit', async () => {
+  const oldFetch = globalThis.fetch, calls = [], job = { id: 'job', owner_id: 'owner', title: 'Python role', description: 'Python required. AWS required.', current_version: 2 }
+  const criteria = [
+    { id: 'python', label: 'Python', source_text: 'Python required.', kind: 'skill', minimum_years: null, required: true, locked: true },
+    { id: 'aws', label: 'AWS', source_text: 'AWS required.', kind: 'skill', minimum_years: null, required: true, locked: false },
+  ]
+  const scenario = { description: 'Make AWS desirable', changes: [{ criterion_id: 'aws', action: 'make_desirable' }], additional_supported: 2, baseline: { evidence_supported: 1 }, counts: { evidence_supported: 3, unresolved: 1, total: 4 }, locked_retained: ['python'] }
+  const workspace = { job, configuration: { revision: 1, stale: false, criteria }, readiness: { total: 4, text_ready: 4, evidence_ready: 4 }, history: [], snapshot_hash: 'a'.repeat(64) }
+  globalThis.fetch = async (path, options = {}) => {
+    calls.push({ path, ...options })
+    if (path.endsWith('/analyze')) workspace.history = [{ id: 'run', status: 'succeeded', stale: false, created_at: '2030-01-01', trace: [{ tool: 'describe_applicant_pool', success: true }, { tool: 'find_requirement_bottlenecks', success: true }], result: { pool: { baseline: { evidence_supported: 1, explicit_gap: 2, unresolved: 1 }, warnings: [], job_version: 2, requirement_revision: 1, snapshot_hash: workspace.snapshot_hash }, findings: { tested_scenarios: 1, coverage: criteria.map(row => ({ ...row, criterion_id: row.id, supported: 3, not_supported: 0, unknown: 1 })), scenarios: [scenario] } } }]
+    const value = path.endsWith('/inspect') ? { snapshot_hash: workspace.snapshot_hash, offset: 0, total: 4, entries: [{ cv_id: 'cv', record: 1, source_hash: 'b'.repeat(64), cell: { criterion_id: 'python', state: 'supported', quote: 'Python services', location: 'Page 1', reason: 'Explicit statement' } }] } : workspace
+    return new Response(JSON.stringify(value))
+  }
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/jobs/:jobId/feasibility', component: RequirementAdvisor }, { path: '/jobs/:jobId/edit', component: JobEditor }, { path: '/jobs/:jobId', component: {} }, { path: '/cv-workspace/:jobId', component: {} }] })
+  await router.push('/jobs/job/feasibility')
+  const root = element('root'), app = renderer.createApp({ render: () => router.currentRoute.value.path.endsWith('/edit') ? h(JobEditor, { job }) : h(RequirementAdvisor) })
+  app.use(router); app.mount(root)
+  const button = label => nodes(root).find(el => el.type === 'button' && text(el).trim() === label)
+  try {
+    await flush()
+    assert.equal(calls.length, 1)
+    assert.equal(nodes(root).find(el => el.props.id === 'advisor-pool').options.find(option => option.selected)._value, 'live')
+    assert.equal(nodes(root).filter(el => el.type === 'progress').length, 3)
+    assert(!button('Analyze pool').props.disabled)
+    assert.equal(nodes(root).filter(el => el.type === 'option' && el._value === 'python').length, 0)
+    assert.equal(nodes(root).filter(el => el.type === 'option' && el._value === 'aws').length, 1)
+    await button('Analyze pool').props.onClick(); await flush()
+    assert(text(root).includes('Make AWS desirable'))
+    await button('Evidence').props.onClick(); await flush()
+    const dialog = nodes(root).find(el => el.props.role === 'dialog')
+    assert(text(dialog).includes('Python services'))
+    assert(calls.some(row => row.path.endsWith('/inspect') && JSON.parse(row.body).criterion_id === 'python'))
+    await button('Review finding').props.onClick(); await flush()
+    await nodes(root).find(el => el.type === 'form' && el.props.class === 'requirement-review-form').props.onSubmit({ preventDefault() {} }); await flush()
+    const review = calls.find(row => row.method === 'PATCH')
+    assert.equal(review.path, '/api/v1/jobs/job/feasibility/evidence/cv')
+    assert.equal(JSON.parse(review.body).snapshot_hash, workspace.snapshot_hash)
+    await nodes(root).find(el => el.props['aria-label'] === 'Close requirement evidence').props.onClick(); await flush()
+    await button('Review JD change').props.onClick(); await flush()
+    assert.equal(router.currentRoute.value.path, '/jobs/job/edit')
+    assert(text(root).includes('Requirement change for review'))
+    assert.equal(nodes(root).find(el => el.props.id === 'edit-jd-body').value, job.description)
+    assert(!calls.some(row => row.path === '/api/v1/jobs/job' && row.method === 'PATCH'))
+  } finally { app.unmount(); globalThis.fetch = oldFetch }
+})
 
 test('analysis findings are inside a closable drawer and failed history stays collapsed', async () => {
   const oldFetch = globalThis.fetch
