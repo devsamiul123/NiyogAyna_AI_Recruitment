@@ -31,7 +31,7 @@ Module 6 planned total: **15 hours across 17 tasks**. Actual hours: not recorded
 | WBS task | Planned hours | Actual status | Evidence / limits |
 | --- | ---: | --- | --- |
 | 8.2.1 Define advisor scope and evidence and MCP contracts (C1, C2, C3) | 2 | Implemented; local checks passed | innovation.md scope/rationale, bounded contracts, documentation audit and six-task WBS. |
-| 8.2.2 Build versioned requirements and applicant evidence matrix | 4 | Implemented; local checks passed | Versioned requirements and exact-source evidence; worker reuse/retry/cancel/source guards and owner/pool boundaries. |
+| 8.2.2 Build versioned requirements and applicant evidence matrix | 4 | Implemented; local checks passed | Versioned requirements and exact-source evidence; worker reuse/retry/cancel/source guards and ownership and all-source job coverage (updated 25 October). |
 | 8.2.3 Calculate pool bottlenecks and bounded what-if scenarios | 3 | Implemented; local checks passed | Exact baseline, interacting requirements, unknowns, locked criteria and bounded numeric simulations. |
 | 8.2.4 Replace recruitment MCP with authenticated advisor tools and client workflow | 4 | Implemented; local checks passed | One real stdio server; application/external-host parity, authentication, source inspection, safe failures and no fallback. |
 | 8.2.5 Integrate the advisor workspace and recruiter-reviewed JD changes (C5, C6) | 4 | Implemented; local checks passed | Protected workspace, responsive panels, source drawer and recruiter-controlled JD review; all 178 frontend checks passed. |

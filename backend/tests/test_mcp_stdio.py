@@ -22,12 +22,12 @@ from test_recruitment_mcp import seed_evidence
 def test_external_stdio_and_application_workflow_use_same_tools(client, db, tmp_path, monkeypatch, feasibility_setup):
     values = feasibility_setup
     seed_evidence(db, values)
-    context = pool_context(db, db.get(Job, UUID(values['job']['id'])), 'live')
+    context = pool_context(db, db.get(Job, UUID(values['job']['id'])))
     token = client.cookies.get('niyogayna_session')
     path = tmp_path / 'stdio.token'
     path.write_text(token, encoding='utf-8'); path.chmod(0o600)
     requests = []
-    page = requirement_evidence_page(db, db.get(Job, UUID(values['job']['id'])), 'live', 'python', context['snapshot_hash'])
+    page = requirement_evidence_page(db, db.get(Job, UUID(values['job']['id'])), 'python', context['snapshot_hash'])
     mutation = {'pending': False}
 
     class Handler(BaseHTTPRequestHandler):
@@ -69,7 +69,7 @@ def test_external_stdio_and_application_workflow_use_same_tools(client, db, tmp_
 
     try:
         external = asyncio.run(exercise())
-        response = client.post(values['path'] + '/analyze', json={'pool': 'live', 'snapshot_hash': context['snapshot_hash']})
+        response = client.post(values['path'] + '/analyze', json={'snapshot_hash': context['snapshot_hash']})
         assert response.status_code == 200, response.text
         saved = response.json()['history'][0]
         assert saved['result']['findings'] == external
@@ -77,7 +77,7 @@ def test_external_stdio_and_application_workflow_use_same_tools(client, db, tmp_
         assert all(row['success'] for row in saved['trace'])
         assert token not in json.dumps(saved)
         demo = subprocess.run([sys.executable, '-m', 'app.modules.jobs.feasibility.demo', '--job-id', values['job']['id'],
-            '--pool', 'live', '--make-desirable', 'aws', '--make-desirable', 'years', '--evidence', 'python'],
+            '--make-desirable', 'aws', '--make-desirable', 'years', '--evidence', 'python'],
             env={**os.environ, 'NIYOGAYNA_MCP_API_URL': address, 'NIYOGAYNA_MCP_SESSION_FILE': str(path)}, capture_output=True, text=True, timeout=50)
         assert demo.returncode == 0, demo.stderr
         example = json.loads(demo.stdout)
@@ -87,7 +87,7 @@ def test_external_stdio_and_application_workflow_use_same_tools(client, db, tmp_
         assert len(example['trace']) == 5
         assert token not in demo.stdout
         mutation['pending'] = True
-        response = client.post(values['path'] + '/analyze', json={'pool': 'live'})
+        response = client.post(values['path'] + '/analyze', json={})
         assert response.status_code == 503
         db.expire_all()
         failed = db.scalar(select(FeasibilityRun).where(FeasibilityRun.status == 'failed'))

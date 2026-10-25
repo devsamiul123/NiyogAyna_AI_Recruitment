@@ -69,13 +69,11 @@ def scenario(context, changes):
 
 def describe_pool(context):
     warnings = ["Counts describe evidence in this saved applicant pool, not verified ability or the wider labour market."]
-    if context["pool"] == "synthetic":
-        warnings.append("Synthetic demonstration data is selected; these records are not real applicants.")
     if context["readiness"]["evidence_ready"] < 5:
         warnings.append("Fewer than five CVs have current evidence; treat these results as exploratory.")
     if context["readiness"]["evidence_ready"] < context["readiness"]["total"]:
         warnings.append("Incomplete or outdated evidence remains unresolved; missing information does not prove a skill is absent.")
-    return {key: context[key] for key in ["job_id", "job_version", "requirement_revision", "pool", "snapshot_hash", "readiness"]} | {
+    return {key: context[key] for key in ["job_id", "job_version", "requirement_revision", "snapshot_hash", "readiness"]} | {
         "criteria": [{key: value for key, value in row.items() if key != "source_text"} for row in context["criteria"]],
         "baseline": pool_counts(context), "warnings": warnings}
 

@@ -49,12 +49,12 @@ worker.finish(state, normalize_evidence({'cells': [{'criterion_id': 'python', 's
 with Session(engine) as db:
     assert db.get(RequirementEvidence, evidence_id).status == 'ready'
     job = db.get(Job, job_id)
-    context = pool_context(db, job, 'synthetic')
-    run = FeasibilityRun(job_id=job_id, owner_id=owner_id, source_hash=context['snapshot_hash'], pool='synthetic', status='succeeded', result={'counts': {'total': 1}})
+    context = pool_context(db, job)
+    run = FeasibilityRun(job_id=job_id, owner_id=owner_id, source_hash=context['snapshot_hash'], status='succeeded', result={'counts': {'total': 1}})
     db.add(run); db.commit(); run_id = run.id
     db.delete(db.get(ApplicationCV, cv_id)); db.commit(); db.expire_all()
     assert db.get(RequirementEvidence, evidence_id) is None
-    assert workspace_read(db, job, 'synthetic')['history'][0]['stale']
+    assert workspace_read(db, job)['history'][0]['stale']
     db.delete(job); db.commit(); db.expire_all()
     assert db.get(FeasibilityRun, run_id) is None
     assert db.scalar(select(FeasibilityConfiguration)) is None

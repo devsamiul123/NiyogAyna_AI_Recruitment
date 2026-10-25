@@ -15,6 +15,7 @@ from app.modules.jobs.feasibility.models import FeasibilityConfiguration, Requir
 from app.modules.jobs.models import Job
 from app.shared.auth.models import AuthSession, User
 from app.shared.auth.security import hash_password, hash_token
+from app.shared.applications.models import ApplicationCV
 from test_feasibility_evidence import feasibility_setup
 from test_auth import login
 
@@ -43,15 +44,19 @@ def gateway_for(client, tmp_path):
 def test_advisor_tools_discovery_calculations_and_locks(client, db, tmp_path, feasibility_setup):
     values = feasibility_setup
     seed_evidence(db, values)
+    db.add(ApplicationCV(job_id=UUID(values['job']['id']), filename='synthetic.pdf', size_bytes=100, source='synthetic'))
+    db.commit()
     gateway = gateway_for(client, tmp_path)
     async def exercise():
         async with Client(create_server(gateway)) as mcp:
             tools = await mcp.list_tools()
             assert {tool.name for tool in tools.tools} == ADVISOR_TOOLS
+            assert all('pool' not in tool.input_schema.get('properties', {}) for tool in tools.tools)
             assert all(tool.annotations.read_only_hint for tool in tools.tools)
             result = await mcp.call_tool('describe_applicant_pool', {'job_id': values['job']['id']})
             assert not result.is_error, result
             snapshot = result.structured_content['snapshot_hash']
+            assert result.structured_content['readiness']['total'] == 2
             assert result.structured_content['baseline']['explicit_gap'] == 1
             args = {'job_id': values['job']['id'], 'snapshot_hash': snapshot}
             result = await mcp.call_tool('find_requirement_bottlenecks', args)
@@ -63,7 +68,8 @@ def test_advisor_tools_discovery_calculations_and_locks(client, db, tmp_path, fe
             result = await mcp.call_tool('simulate_requirement_changes', {**args, 'changes': [{'criterion_id': 'python', 'action': 'make_desirable'}]})
             assert result.is_error
             result = await mcp.call_tool('get_requirement_evidence', {**args, 'criterion_id': 'python'})
-            assert not result.is_error and result.structured_content['entries'][0]['cell']['quote'] == 'Python backend development.'
+            assert not result.is_error and result.structured_content['total'] == 2
+            assert any(entry['cell'].get('quote') == 'Python backend development.' for entry in result.structured_content['entries'])
             result = await mcp.call_tool('get_requirement_evidence', {**args, 'criterion_id': '../auth', 'limit': 100})
             assert result.is_error
     asyncio.run(exercise())

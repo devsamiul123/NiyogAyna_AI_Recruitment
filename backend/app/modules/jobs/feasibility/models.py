@@ -37,7 +37,6 @@ class FeasibilityRun(Record, Base):
     job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     source_hash: Mapped[str] = mapped_column(String(64))
-    pool: Mapped[str] = mapped_column(String(20))
     status: Mapped[str] = mapped_column(String(20), default="running")
     result: Mapped[dict | None] = mapped_column(JSON)
     trace: Mapped[list] = mapped_column(JSON, default=list)

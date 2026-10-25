@@ -317,7 +317,7 @@ In **Analysis & reports**, the fifth step saves a per-round assessment and print
 
 ### Requirement advisor MCP access
 
-Open a saved job or its Applied Jobs collection and choose **Requirement feasibility**. Confirm JD requirements and essential locks, build evidence using the sidebar model, then analyze coverage and single/pair bottlenecks or simulate a small change. Live and synthetic pools stay separate. Source evidence opens in a review drawer; **Review JD change** passes a note to the existing manual editor for your decision. See the [complete design, limits and demonstration](docs/innovation.md).
+Open a saved job or its Applied Jobs collection and choose **Requirement feasibility**. Confirm JD requirements and essential locks, build evidence using the sidebar model, then analyze coverage and single/pair bottlenecks or simulate a small change. Every CV saved for the job is included automatically. Source evidence opens in a review drawer; **Review JD change** passes a note to the existing manual editor for your decision. See the [complete design, limits and demonstration](docs/innovation.md).
 
 One **read-only local MCP server** powers the Job Requirement Feasibility Advisor and exposes the same snapshot, bottleneck, simulation and evidence tools to compatible clients. The in-app workflow uses the current interviewer session; independent clients use a separately authenticated, expiring session in a private Docker volume. Tools cannot change requirements, publish jobs or run SQL. See [MCP setup and client configuration](docs/development.md#read-only-recruitment-mcp). Do not store session tokens in client JSON or Git.
 
@@ -332,10 +332,10 @@ Then configure a compatible stdio MCP client using the example in the linked gui
 For an independent read-only demonstration without configuring another host:
 
 ```powershell
-docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID --pool synthetic
+docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID
 ```
 
-This prints the same structured analysis and actual MCP call trace as the workspace. No additional API keys are needed: keep the existing `NIYOGAYNA_MCP_API_URL` at the backend's reachable application origin. In-app runs use the browser session and need no separate CLI login. Rebuild backend, worker and frontend together to apply migration 0035.
+This prints the same structured analysis and actual MCP call trace as the workspace. No additional API keys are needed: keep the existing `NIYOGAYNA_MCP_API_URL` at the backend's reachable application origin. In-app runs use the browser session and need no separate CLI login. Rebuild backend, worker and frontend together to apply migrations through 0036.
 
 ### Generate test data
 

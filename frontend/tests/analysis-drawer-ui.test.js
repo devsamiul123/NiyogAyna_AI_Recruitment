@@ -69,7 +69,7 @@ test('advisor connects pool analysis and MCP source review to a recruiter-contro
   try {
     await flush()
     assert.equal(calls.length, 1)
-    assert.equal(nodes(root).find(el => el.props.id === 'advisor-pool').options.find(option => option.selected)._value, 'live')
+    assert.equal(nodes(root).find(el => el.props.id === 'advisor-pool'), undefined)
     assert.equal(nodes(root).filter(el => el.type === 'progress').length, 3)
     assert(!button('Analyze pool').props.disabled)
     assert.equal(nodes(root).filter(el => el.type === 'option' && el._value === 'python').length, 0)

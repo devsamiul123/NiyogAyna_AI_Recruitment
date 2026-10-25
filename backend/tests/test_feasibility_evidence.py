@@ -97,23 +97,34 @@ def test_source_changes_and_cancellation_discard_late_results(client, db, feasib
     assert db.scalar(select(RequirementEvidence)).status == 'cancelled'
 
 
-def test_pool_separation_review_and_snapshot_guard(client, db, feasibility_setup, analysis_provider):
+def test_all_job_cvs_share_evidence_review_and_cancellation(client, db, feasibility_setup, analysis_provider):
     values = feasibility_setup
-    db.add(ApplicationCV(job_id=UUID(values['job']['id']), filename='dummy.pdf', size_bytes=100, source='synthetic'))
+    db.add(ApplicationCV(job_id=UUID(values['job']['id']), filename='dummy.pdf', size_bytes=100, source='synthetic', text_status='ready',
+        sections=[{'location': 'Page 1', 'text': 'Python backend development. 6 years of backend experience.'}]))
     db.commit()
-    assert client.get(values['path'] + '?pool=synthetic').json()['readiness']['total'] == 1
-    client.post(values['path'] + '/evidence', json={'provider': 'ollama', 'model': 'text-model'})
+    workspace = client.get(values['path']).json()
+    assert workspace['readiness']['total'] == 2 and 'pool' not in workspace
+    assert client.post(values['path'] + '/evidence', json={'provider': 'ollama', 'model': 'text-model'}).json()['queued'] == 2
     analysis_provider.output = {'cells': []}
-    asyncio.run(FeasibilityEvidenceWorker(sessionmaker(bind=db.get_bind(), expire_on_commit=False), analysis_provider).run_one())
+    worker = FeasibilityEvidenceWorker(sessionmaker(bind=db.get_bind(), expire_on_commit=False), analysis_provider)
+    for _ in range(2):
+        assert asyncio.run(worker.run_one())
     context = client.get(values['path'] + '/context').json()
+    assert context['readiness']['evidence_ready'] == 2 and len(context['matrix']) == 2
     page = client.get(values['path'] + '/evidence/python?snapshot_hash=' + context['snapshot_hash']).json()
-    correction = {'criterion_id': 'python', 'state': 'supported', 'location': 'Page 1', 'quote': 'Python backend development.', 'source_hash': page['entries'][0]['source_hash'], 'snapshot_hash': context['snapshot_hash']}
+    entry = next(row for row in page['entries'] if row['cv_id'] == str(values['cv'].id))
+    correction = {'criterion_id': 'python', 'state': 'supported', 'location': 'Page 1', 'quote': 'Python backend development.', 'source_hash': entry['source_hash'], 'snapshot_hash': context['snapshot_hash']}
     assert client.patch(values['path'] + '/evidence/' + str(values['cv'].id), json=correction).status_code == 200
     assert client.get(values['path'] + '/evidence/python?snapshot_hash=' + context['snapshot_hash']).status_code == 409
     assert client.patch(values['path'] + '/evidence/' + str(values['cv'].id), json=correction).status_code == 409
     correction['quote'] = 'Fabricated evidence'
     correction['snapshot_hash'] = client.get(values['path'] + '/context').json()['snapshot_hash']
     assert client.patch(values['path'] + '/evidence/' + str(values['cv'].id), json=correction).status_code == 422
+    assert client.put(values['path'] + '/requirements', json={'base_version': values['job']['current_version'], 'revision': 1, 'criteria': values['criteria']}).status_code == 200
+    assert client.post(values['path'] + '/evidence', json={'provider': 'ollama', 'model': 'text-model'}).json()['queued'] == 2
+    assert client.post(values['path'] + '/evidence/cancel').status_code == 200
+    db.expire_all()
+    assert {row.status for row in db.scalars(select(RequirementEvidence))} == {'cancelled'}
 
 
 def test_role_ownership_and_schema_match(client, db, feasibility_setup):

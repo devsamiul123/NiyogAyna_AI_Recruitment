@@ -18,7 +18,7 @@ def context():
         ]})
     matrix.append({'record': 6, 'cells': []})
     return {'criteria': criteria, 'matrix': matrix, 'snapshot_hash': 'a' * 64, 'job_id': 'job', 'job_version': 1,
-        'requirement_revision': 1, 'pool': 'live', 'readiness': {'total': 6, 'evidence_ready': 5}}
+        'requirement_revision': 1, 'readiness': {'total': 6, 'evidence_ready': 5}}
 
 
 def test_counts_unknowns_and_numeric_simulation_are_exact():
@@ -60,8 +60,7 @@ def test_desirable_criteria_and_missing_numeric_evidence_do_not_invent_support()
     source['matrix'][0]['cells'][2]['observed_years'] = None
     result = pool_counts(source)
     assert result['evidence_supported'] == 1 and result['unresolved'] == 3
-    source['pool'] = 'synthetic'
-    assert any('Synthetic' in item for item in describe_pool(source)['warnings'])
+    assert any('Incomplete' in item for item in describe_pool(source)['warnings'])
     source['criteria'] = source['criteria'][:1]
     assert find_bottlenecks(source)['scenarios'] == []
 

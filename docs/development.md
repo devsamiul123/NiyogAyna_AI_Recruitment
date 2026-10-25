@@ -245,14 +245,14 @@ Run `python -m pytest tests/test_assessments.py -q` and frontend `npm test`/`npm
 
 ## Read-only recruitment MCP
 
-The single local stdio server now powers the Job Requirement Feasibility Advisor. Its tools are `describe_applicant_pool`, `find_requirement_bottlenecks`, `simulate_requirement_changes` and `get_requirement_evidence`; the previous assessment/ranking tool set has been replaced. See [innovation.md](innovation.md) for evidence and simulation rules.
+The single local stdio server now powers the Job Requirement Feasibility Advisor. All CVs saved for the owned job are included; no pool/source argument is accepted by the tools or request bodies. Its tools are `describe_applicant_pool`, `find_requirement_bottlenecks`, `simulate_requirement_changes` and `get_requirement_evidence`; the previous assessment/ranking tool set has been replaced. See [innovation.md](innovation.md) for evidence and simulation rules.
 
 The web host uses an actual MCP client and LangGraph workflow to discover these tools and execute analysis; it has no direct calculation fallback. Each run forwards only the current interviewer's expiring session into its subprocess, not a shared CLI session or provider/database credentials. Every tool read rechecks ownership and the current snapshot through authenticated API endpoints. Independent clients use the same tools and calculator. Results remain read-only, bounded to ten criteria, 1,000 records, two custom changes and ten evidence records per page; tool output is capped at 160,000 UTF-8 bytes and upstream reads at 3 MB/15 seconds. No SQL, arbitrary URLs or mutation operations are exposed.
 
 CV citations are retained only when grounded in saved sources. Known identity names/contact patterns are redacted from external tool evidence; redaction is conservative rather than complete anonymisation. Counts describe the current saved pool and preserve unknowns and essential locks. An external host may send returned text to its model; use trusted clients and fictional data for demonstrations.
 ### Docker setup
 
-Rebuild and start the application using `docker compose up --build -d --wait` after active interviews/queues have drained; this applies migration 0035. The backend image supplies the SDK, and `mcp_sessions` is a private named volume mounted only in the backend. No MCP TCP port or public endpoint is opened.
+Rebuild and start the application using `docker compose up --build -d --wait` after active interviews/queues have drained; this applies migrations through 0036. The backend image supplies the SDK, and `mcp_sessions` is a private named volume mounted only in the backend. No MCP TCP port or public endpoint is opened.
 
 From the project directory, create a separate interviewer session interactively:
 
@@ -275,9 +275,9 @@ Launch from a stdio-capable client's configuration. Replace the compose path wit
 }
 ```
 
-Find a job ID in its Jobs detail URL. Use describe_applicant_pool with job_id and pool, then pass its snapshot_hash to find_requirement_bottlenecks, simulate_requirement_changes or get_requirement_evidence. Docker must be running and accessible to the MCP client. `-T` keeps the connection free of terminal formatting. Do not put passwords or tokens in client JSON or source control. The default API origin is `http://127.0.0.1:8000` **inside the backend container**. To keep independent interviewer sessions, use different private files: pass `-e NIYOGAYNA_MCP_SESSION_FILE=/app/data/mcp_sessions/another.token` to both the login and client `docker compose exec` commands. Each process represents the interviewer authenticated by its chosen file, not whoever is signed into the browser.
+Find a job ID in its Jobs detail URL. Use describe_applicant_pool with job_id, then pass its snapshot_hash to find_requirement_bottlenecks, simulate_requirement_changes or get_requirement_evidence. Docker must be running and accessible to the MCP client. `-T` keeps the connection free of terminal formatting. Do not put passwords or tokens in client JSON or source control. The default API origin is `http://127.0.0.1:8000` **inside the backend container**. To keep independent interviewer sessions, use different private files: pass `-e NIYOGAYNA_MCP_SESSION_FILE=/app/data/mcp_sessions/another.token` to both the login and client `docker compose exec` commands. Each process represents the interviewer authenticated by its chosen file, not whoever is signed into the browser.
 
-An independent read-only host is also included. After login, run `docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID --pool synthetic`. It discovers the same catalog, invokes the same graph and prints structured counts plus the actual safe tool trace without saving a report. Optional repeated `--make-desirable CRITERION_ID` (at most two) and `--evidence CRITERION_ID` exercise simulation and paged source reads. See [the complete walkthrough](innovation.md#running-and-demonstrating-the-delivered-feature).
+An independent read-only host is also included. After login, run `docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID`. It discovers the same catalog, invokes the same graph and prints structured counts plus the actual safe tool trace without saving a report. Optional repeated `--make-desirable CRITERION_ID` (at most two) and `--evidence CRITERION_ID` exercise simulation and paged source reads. See [the complete walkthrough](innovation.md#running-and-demonstrating-the-delivered-feature).
 
 Re-run login after expiry. To revoke this MCP session and remove its private file:
 

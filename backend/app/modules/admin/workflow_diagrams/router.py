@@ -28,7 +28,7 @@ def workflow_diagram(key):
         nodes = [f'{step}["{labels[step]}"]' for step in steps]
         return {"id": key, "title": title, "mermaid": "flowchart LR\n    " + " --> ".join(nodes)}
     if factory is build_feasibility_graph:
-        graph = factory(None, None, "live", [])
+        graph = factory(None, None, [])
     elif factory is build_job_description_graph:
         graph = factory(None, None, None, None)
     elif factory is build_interview_analysis_graph:

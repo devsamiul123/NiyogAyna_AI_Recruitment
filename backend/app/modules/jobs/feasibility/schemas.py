@@ -5,7 +5,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.shared.ai.schemas import Provider
 from app.modules.cv_workspace.screening.privacy import SENSITIVE
 
-Pool = Literal["live", "synthetic"]
 EvidenceState = Literal["supported", "not_supported", "unknown"]
 
 
@@ -50,7 +49,6 @@ class ConfigurationInput(StrictModel):
 
 
 class EvidenceRequest(StrictModel):
-    pool: Pool = "live"
     provider: Provider
     model: str = Field(min_length=1, max_length=200)
     retry_failed: bool = False
@@ -81,13 +79,11 @@ class RequirementChange(StrictModel):
 
 
 class AdvisorRequest(StrictModel):
-    pool: Pool = "live"
     changes: list[RequirementChange] = Field(default_factory=list, max_length=2)
     snapshot_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class EvidenceInspection(StrictModel):
-    pool: Pool = "live"
     criterion_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,48}$")
     snapshot_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     offset: int = Field(default=0, ge=0, le=1000)

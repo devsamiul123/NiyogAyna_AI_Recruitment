@@ -2,7 +2,6 @@
 .requirement-advisor .page-header, .requirement-advisor .panel { margin: 0; }
 .advisor-context, .advisor-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
 .advisor-context > div, .advisor-heading > div { flex: 1; min-width: 220px; }
-.advisor-context label { min-width: 220px; margin: 0; }
 .advisor-heading h2, .advisor-context h2 { margin: 0 0 6px; }
 .advisor-heading p { margin: 0; }
 .advisor-form-grid { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }

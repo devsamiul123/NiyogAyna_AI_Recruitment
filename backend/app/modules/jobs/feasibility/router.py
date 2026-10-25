@@ -8,9 +8,9 @@ from app.integrations.ai import ProviderError
 from app.modules.jobs.feasibility.client import AdvisorClient
 from app.modules.jobs.feasibility.evidence import ground_original, normalize_evidence
 from app.modules.jobs.feasibility.models import FeasibilityRun, RequirementEvidence
-from app.modules.jobs.feasibility.schemas import AdvisorRequest, ConfigurationInput, EvidenceCorrection, EvidenceInspection, EvidenceRequest, Pool
+from app.modules.jobs.feasibility.schemas import AdvisorRequest, ConfigurationInput, EvidenceCorrection, EvidenceInspection, EvidenceRequest
 from app.modules.jobs.feasibility.service import (
-    cancel_evidence, check_snapshot, current_configuration, evidence_current, pool_context, pool_cvs, queue_evidence,
+    cancel_evidence, check_snapshot, current_configuration, evidence_current, pool_context, job_cvs, queue_evidence,
     prune_runs, requirement_evidence_page, save_configuration, workspace_read,
 )
 from app.modules.jobs.service import owned_job, read_owned_job
@@ -25,7 +25,7 @@ advisor_slots = asyncio.Semaphore(3)
 @router.post("/{job_id}/feasibility/analyze")
 async def analyze_requirement_pool(job_id: UUID, payload: AdvisorRequest, request: Request, user: CurrentUser, db: Database):
     job = owned_job(db, job_id, user.id)
-    context = pool_context(db, job, payload.pool)
+    context = pool_context(db, job)
     check_snapshot(context, payload.snapshot_hash)
     prune_runs(db, job_id)
     if not context["readiness"]["evidence_ready"]:
@@ -36,7 +36,7 @@ async def analyze_requirement_pool(job_id: UUID, payload: AdvisorRequest, reques
         raise HTTPException(409, "This job already has an advisor run in progress")
     if db.scalar(select(func.count()).select_from(FeasibilityRun).where(FeasibilityRun.status == "running", FeasibilityRun.created_at > recent)) >= 3:
         raise HTTPException(429, "The advisor is busy; retry when another run finishes")
-    run = FeasibilityRun(job_id=job.id, owner_id=user.id, source_hash=context["snapshot_hash"], pool=payload.pool, trace=[])
+    run = FeasibilityRun(job_id=job.id, owner_id=user.id, source_hash=context["snapshot_hash"], trace=[])
     db.add(run); db.flush()
     identifier, owner_id = run.id, user.id
     db.commit()
@@ -44,11 +44,11 @@ async def analyze_requirement_pool(job_id: UUID, payload: AdvisorRequest, reques
     try:
         async with asyncio.timeout(90), advisor_slots:
             async with client:
-                result = await build_feasibility_graph(client, job_id, payload.pool,
+                result = await build_feasibility_graph(client, job_id,
                     [change.model_dump() for change in payload.changes]).ainvoke({})
         db.expire_all()
         job = read_owned_job(db, job_id, user)
-        current = pool_context(db, job, payload.pool)
+        current = pool_context(db, job)
         check_snapshot(current, context["snapshot_hash"])
         if result["result"]["pool"]["snapshot_hash"] != current["snapshot_hash"]:
             raise ValueError("Sources changed")
@@ -60,7 +60,7 @@ async def analyze_requirement_pool(job_id: UUID, payload: AdvisorRequest, reques
         db.flush()
         prune_runs(db, job_id)
         db.commit()
-        return workspace_read(db, job, payload.pool)
+        return workspace_read(db, job)
     except Exception as error:
         db.rollback()
         run = db.get(FeasibilityRun, identifier)
@@ -88,15 +88,15 @@ async def inspect_requirement_sources(job_id: UUID, payload: EvidenceInspection,
 
 
 @router.get("/{job_id}/feasibility")
-def read_advisor_workspace(job_id: UUID, user: CurrentUser, db: Database, pool: Pool = "live"):
-    return workspace_read(db, read_owned_job(db, job_id, user), pool)
+def read_advisor_workspace(job_id: UUID, user: CurrentUser, db: Database):
+    return workspace_read(db, read_owned_job(db, job_id, user))
 
 
 @router.put("/{job_id}/feasibility/requirements")
 def confirm_requirements(job_id: UUID, payload: ConfigurationInput, user: CurrentUser, db: Database):
     job = owned_job(db, job_id, user.id)
     save_configuration(db, job, payload)
-    return workspace_read(db, job, "live")
+    return workspace_read(db, job)
 
 
 @router.post("/{job_id}/feasibility/evidence", status_code=202)
@@ -111,20 +111,20 @@ async def extract_requirement_evidence(job_id: UUID, payload: EvidenceRequest, u
 
 
 @router.post("/{job_id}/feasibility/evidence/cancel")
-def cancel_requirement_evidence(job_id: UUID, user: CurrentUser, db: Database, pool: Pool = "live"):
-    return cancel_evidence(db, owned_job(db, job_id, user.id), pool)
+def cancel_requirement_evidence(job_id: UUID, user: CurrentUser, db: Database):
+    return cancel_evidence(db, owned_job(db, job_id, user.id))
 
 
 @router.get("/{job_id}/feasibility/context")
-def read_mcp_pool_context(job_id: UUID, user: CurrentUser, db: Database, pool: Pool = "live"):
-    return pool_context(db, read_owned_job(db, job_id, user), pool)
+def read_mcp_pool_context(job_id: UUID, user: CurrentUser, db: Database):
+    return pool_context(db, read_owned_job(db, job_id, user))
 
 
 @router.get("/{job_id}/feasibility/evidence/{criterion_id}")
 def read_mcp_requirement_evidence(job_id: UUID, criterion_id: str, user: CurrentUser, db: Database,
-        snapshot_hash: str = Query(pattern=r"^[0-9a-f]{64}$"), pool: Pool = "live",
+        snapshot_hash: str = Query(pattern=r"^[0-9a-f]{64}$"),
         offset: int = Query(0, ge=0, le=1000), limit: int = Query(10, ge=1, le=10)):
-    return requirement_evidence_page(db, read_owned_job(db, job_id, user), pool, criterion_id, snapshot_hash, offset, limit)
+    return requirement_evidence_page(db, read_owned_job(db, job_id, user), criterion_id, snapshot_hash, offset, limit)
 
 
 @router.patch("/{job_id}/feasibility/evidence/{cv_id}")
@@ -133,12 +133,12 @@ def review_requirement_evidence(job_id: UUID, cv_id: UUID, payload: EvidenceCorr
     configuration = current_configuration(db, job)
     row = db.scalar(select(RequirementEvidence).where(RequirementEvidence.configuration_id == configuration.id,
         RequirementEvidence.cv_id == cv_id).with_for_update())
-    cv = next((cv for pool in ["live", "synthetic"] for cv in pool_cvs(db, job, pool) if cv.id == cv_id), None)
+    cv = next((cv for cv in job_cvs(db, job) if cv.id == cv_id), None)
     if not row or not cv or not evidence_current(row, configuration, cv, job) or payload.source_hash != row.source_hash:
         raise HTTPException(409, "Evidence changed; rebuild or reload it before reviewing")
     if payload.criterion_id not in {item["id"] for item in configuration.criteria}:
         raise HTTPException(404, "Requirement not found")
-    check_snapshot(pool_context(db, job, "synthetic" if cv.source == "synthetic" else "live"), payload.snapshot_hash)
+    check_snapshot(pool_context(db, job), payload.snapshot_hash)
     corrected = ground_original(normalize_evidence({"cells": [payload.model_dump(exclude={"source_hash", "snapshot_hash"})]}, row.source, reviewed_by=user.id), cv.sections or [])
     cell = next(item for item in corrected["cells"] if item["criterion_id"] == payload.criterion_id)
     if payload.state != "unknown" and cell["state"] == "unknown":

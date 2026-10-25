@@ -4,7 +4,7 @@ Status: implemented for Module 8 on 25 October 2026. This document records the a
 
 ## Purpose and boundaries
 
-Help the owner of a job discover combinations of requirements that sharply narrow the evidence-supported applicant pool. Compare small, explicit changes while retaining essential requirements. Every count refers to saved applicants for that job and the selected pool, not the wider labour market or a prediction of future applications. The advisor never chooses candidates, changes hiring scores, edits a JD or publishes a post automatically.
+Help the owner of a job discover combinations of requirements that sharply narrow the evidence-supported applicant pool. Compare small, explicit changes while retaining essential requirements. Every count refers to all CVs saved for that job, not the wider labour market or a prediction of future applications. The advisor never chooses candidates, changes hiring scores, edits a JD or publishes a post automatically.
 
 ### Innovation rationale
 
@@ -12,7 +12,7 @@ Recruitment software normally asks whether an applicant satisfies a job descript
 
 The proposed feature makes that distinction visible. The recruiter confirms a small set of requirements from the saved job description, identifies which are mandatory and locks criteria that must remain unchanged. The system extracts requirement-specific evidence from saved CV text. Each assessment distinguishes supporting evidence, explicit evidence of a gap and insufficient information. Exact source excerpts remain available for review; a missing statement is not treated as proof that a person lacks a skill.
 
-A deterministic analysis then reports the baseline, requirement coverage, and single or paired changes that would expand the evidence-supported pool. Experience requirements can be simulated at a lower explicit threshold only when the CV contains a directly stated number of years. The output shows both the gain and the requirements being changed, so the recruiter can judge the trade-off. Locked criteria are preserved. Every result records the job version, requirement revision, selected pool and evidence snapshot; changes make previous results visibly outdated.
+A deterministic analysis then reports the baseline, requirement coverage, and single or paired changes that would expand the evidence-supported pool. Experience requirements can be simulated at a lower explicit threshold only when the CV contains a directly stated number of years. The output shows both the gain and the requirements being changed, so the recruiter can judge the trade-off. Locked criteria are preserved. Every result records the job version, requirement revision, job applicants and evidence snapshot; changes make previous results visibly outdated.
 
 MCP is the shared execution boundary for this analysis. The application uses a real MCP client to discover and invoke the same bounded tools available to an independent client. Those tools retrieve owner-authorized data, run the calculations and return structured evidence. The application records actual tool calls rather than maintaining a second calculator beside a demonstration-only server. This makes the feature independently testable and reusable without coupling external clients to database tables or UI components.
 
@@ -22,7 +22,7 @@ This feature was prioritised because it adds a recruiter-side decision aid to th
 
 1. Open Requirement advisor from job details or its CV workspace; retain the existing Back to job navigation and shared sidebar AI selection.
 2. Confirm up to ten individual requirements with an exact JD excerpt, kind, mandatory/desirable setting and essential lock. Experience criteria also specify a minimum explicitly present in that excerpt. Changing the criteria requires a current job version and revision.
-3. Select Live applicants or the separately labelled Synthetic demonstration pool. These pools never silently mix. Uploaded files with missing text remain visible in readiness counts.
+3. All CVs saved for the job are included automatically. There is no applicant-source selector or source-based exclusion. Uploaded files with missing text remain visible in readiness counts.
 4. Build the evidence matrix using the selected text model and admin limits. This is explicit background work, survives navigation/restart, reuses current evidence and supports cancellation/retry. No model is invoked merely by visiting the page.
 5. Analyze the pool through MCP. Show evidence-supported, explicit-gap and unresolved counts, per-requirement coverage and ranked single/pair scenario cards. Display the affected criteria and retained mandatory requirements for every scenario.
 6. Explore a bounded custom simulation: make up to two unlocked requirements desirable and/or lower an unlocked experience threshold. Report counts and supporting source records, not a hiring recommendation or a probability.
@@ -69,28 +69,28 @@ MCP is replaceable technology, as any protocol is. Its concrete value here is a 
 
 Follow the six tasks under WBS 8.2, committing each completed task on the current branch with the exact feature title and task-specific details. Do not mark later work complete in earlier commits.
 
-Acceptance covers exact counts for interacting requirements, unknown versus explicit gaps, locks and numeric changes, stale sources, pool separation, permissions, bounded inputs/outputs, source grounding, cancellation/recovery, migration/ORM equality and deletion. A real stdio SDK client must discover/call the tools; application runs must also traverse MCP and record calls. UI checks cover the connected workflow, evidence drawer, changing jobs, busy/stale/error states and existing navigation. Use fictional fixtures and clearly separate automated checks from browser/live-model/deployed checks.
+Acceptance covers exact counts for interacting requirements, unknown versus explicit gaps, locks and numeric changes, stale sources, all-source applicant coverage, permissions, bounded inputs/outputs, source grounding, cancellation/recovery, migration/ORM equality and deletion. A real stdio SDK client must discover/call the tools; application runs must also traverse MCP and record calls. UI checks cover the connected workflow, evidence drawer, changing jobs, busy/stale/error states and existing navigation. Use fictional fixtures and clearly separate automated checks from browser/live-model/deployed checks.
 
 The demonstration uses a small fictional pool where individually common requirements rarely occur together. Show a baseline, a pair bottleneck, a custom scenario, source evidence, an unchanged locked requirement, a stale snapshot after a source edit, and the same MCP result from an independent client. No real applicant analysis is required for verification.
 
 ## Running and demonstrating the delivered feature
 
-1. Rebuild API, worker and frontend together after existing work has drained: `docker compose up --build -d --wait`. Migration 0035 adds the three advisor tables. Existing jobs/CVs/scores are preserved; rollback below this migration removes advisor data only.
+1. Rebuild API, worker and frontend together after existing work has drained: `docker compose up --build -d --wait`. Migration 0035 adds the three advisor tables; migration 0036 removes the obsolete report pool column while preserving report data. Previous separate-pool analyses remain in history as outdated; re-analyze the full job cohort. Existing jobs/CVs/scores are preserved; rollback below migration 0035 removes advisor data only.
 2. Open a saved job, choose **Requirement feasibility**, draft or add individual JD criteria and confirm their excerpts, mandatory flags and essential locks. Drafting is a local starting aid, not semantic requirement extraction; split compound requirements yourself.
-3. Collect fictional CVs through the existing synthetic application generator for that job, extract their text in Applied Jobs, and explicitly select **Synthetic demonstration** in the advisor. Select an available text model and click **Build evidence**. Current evidence is reused; cancelled/failed records can be explicitly retried. Large pools dispatch in batches of at most 100; repeat Build evidence until the desired records are current.
+3. Collect fictional CVs through the existing synthetic application generator for that job, extract their text in Applied Jobs, then open the advisor, which includes every CV saved for that job. Select an available text model and click **Build evidence**. Current evidence is reused; cancelled/failed records can be explicitly retried. Large pools dispatch in batches of at most 100; repeat Build evidence until the desired records are current.
 4. Click **Analyze pool**, review coverage, unknowns and interacting changes, then open **Evidence**. Check the original source CV before accepting or correcting an extraction. Explore a custom lower experience threshold or desirable requirement while retaining locks.
 5. Choose **Review JD change**. The existing manual editor opens with a review note and the unchanged saved JD. Only your explicit edit/save changes it; existing approval/scoring staleness rules then apply. Return to the advisor to see the previous result marked outdated.
 6. Open **Calculation details** to inspect actual tool discovery/calls. Independently authenticate the CLI and run the same MCP workflow, replacing the job UUID:
 
 ```powershell
 docker compose exec backend python -m app.integrations.recruitment_mcp --login
-docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID --pool synthetic
+docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID
 ```
 
 The JSON result includes the same snapshot, baseline, findings and safe tool trace as the web workspace, without saving another analysis run. Requirement IDs are in `result.pool.criteria`. To demonstrate all four tools, use two unlocked IDs and one evidence ID from that result:
 
 ```powershell
-docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID --pool synthetic --make-desirable AWS_ID --make-desirable EXPERIENCE_ID --evidence PYTHON_ID
+docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID --make-desirable AWS_ID --make-desirable EXPERIENCE_ID --evidence PYTHON_ID
 docker compose exec backend python -m app.integrations.recruitment_mcp --logout
 ```
 

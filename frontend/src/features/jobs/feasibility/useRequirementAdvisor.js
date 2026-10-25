@@ -3,7 +3,7 @@ import { request } from '../../../shared/services/api.js'
 
 export function useRequirementAdvisor(api = request, schedule = setTimeout, cancel = clearTimeout) {
   const workspace = ref(null), loading = ref(false), busy = ref(''), error = ref(''), connectionError = ref(''), evidence = ref(null)
-  let jobId = '', pool = 'live', epoch = 0, readVersion = 0, timer, stopped = false
+  let jobId = '', epoch = 0, readVersion = 0, timer, stopped = false
   const path = () => '/jobs/' + jobId + '/feasibility'
   function poll() {
     cancel(timer)
@@ -15,7 +15,7 @@ export function useRequirementAdvisor(api = request, schedule = setTimeout, canc
     if (!jobId || stopped) return
     const version = ++readVersion, current = epoch
     try {
-      const data = await api(path() + '?pool=' + pool)
+      const data = await api(path())
       if (stopped || current !== epoch || version !== readVersion) return
       workspace.value = data
       connectionError.value = ''
@@ -27,9 +27,9 @@ export function useRequirementAdvisor(api = request, schedule = setTimeout, canc
       if (!stopped && current === epoch && version === readVersion) { loading.value = false; poll() }
     }
   }
-  async function load(id, selectedPool = 'live') {
+  async function load(id) {
     epoch++; readVersion++; cancel(timer)
-    jobId = id || ''; pool = selectedPool
+    jobId = id || ''
     workspace.value = evidence.value = null
     busy.value = error.value = connectionError.value = ''
     loading.value = Boolean(jobId)
@@ -58,7 +58,7 @@ export function useRequirementAdvisor(api = request, schedule = setTimeout, canc
     busy.value = 'inspect'; error.value = ''; evidence.value = null
     try {
       const page = await api(path() + '/inspect', { method: 'POST', timeoutMs: 50000,
-        body: JSON.stringify({ pool, criterion_id: criterionId, snapshot_hash: workspace.value.snapshot_hash, offset, limit: 10 }) })
+        body: JSON.stringify({ criterion_id: criterionId, snapshot_hash: workspace.value.snapshot_hash, offset, limit: 10 }) })
       if (!stopped && current === epoch) evidence.value = page
     } catch (exception) {
       if (!stopped && current === epoch) error.value = exception.message
@@ -68,9 +68,9 @@ export function useRequirementAdvisor(api = request, schedule = setTimeout, canc
   }
   return { workspace, loading, busy, error, connectionError, evidence, load, refresh, inspect,
     save: criteria => mutate('save', '/requirements', { criteria, base_version: workspace.value.job.current_version, revision: workspace.value.configuration?.revision || 0 }, 'PUT'),
-    build: (settings, retryFailed = false) => mutate('evidence', '/evidence', { ...settings, pool, retry_failed: retryFailed }),
-    cancelEvidence: () => mutate('cancel', '/evidence/cancel?pool=' + pool),
-    analyze: (changes = []) => mutate('analyze', '/analyze', { pool, changes, snapshot_hash: workspace.value.snapshot_hash }, 'POST', 100000),
+    build: (settings, retryFailed = false) => mutate('evidence', '/evidence', { ...settings, retry_failed: retryFailed }),
+    cancelEvidence: () => mutate('cancel', '/evidence/cancel'),
+    analyze: (changes = []) => mutate('analyze', '/analyze', { changes, snapshot_hash: workspace.value.snapshot_hash }, 'POST', 100000),
     review: (cvId, payload) => mutate('review', '/evidence/' + cvId, payload, 'PATCH'),
     stop() { stopped = true; epoch++; readVersion++; cancel(timer) },
   }

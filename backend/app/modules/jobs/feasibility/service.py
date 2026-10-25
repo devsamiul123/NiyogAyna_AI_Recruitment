@@ -42,9 +42,8 @@ def save_configuration(db, job, payload):
     return configuration
 
 
-def pool_cvs(db, job, pool):
+def job_cvs(db, job):
     query = select(ApplicationCV).where(ApplicationCV.job_id == job.id)
-    query = query.where(ApplicationCV.source == "synthetic") if pool == "synthetic" else query.where(ApplicationCV.source != "synthetic")
     return db.scalars(query.order_by(ApplicationCV.created_at, ApplicationCV.id)).all()
 
 
@@ -61,9 +60,9 @@ def evidence_rows(db, configuration):
     return {row.cv_id: row for row in db.scalars(select(RequirementEvidence).where(RequirementEvidence.configuration_id == configuration.id))}
 
 
-def pool_context(db, job, pool):
+def pool_context(db, job):
     configuration = current_configuration(db, job)
-    rows, cvs = evidence_rows(db, configuration), pool_cvs(db, job, pool)
+    rows, cvs = evidence_rows(db, configuration), job_cvs(db, job)
     matrix, identities = [], []
     readiness = {key: 0 for key in ["total", "text_ready", "evidence_ready", "active", "failed", "outdated"]}
     for index, cv in enumerate(cvs, 1):
@@ -81,9 +80,9 @@ def pool_context(db, job, pool):
             "sections_hash": fingerprint(cv.sections), "evidence_hash": row.source_hash if current else None,
             "result_hash": fingerprint(row.result) if current else None})
     snapshot_hash = fingerprint({"job": [str(job.id), job.current_version, fingerprint(job.description)],
-        "requirements": configuration.criteria, "revision": configuration.revision, "pool": pool, "records": identities, "readiness": readiness})
+        "requirements": configuration.criteria, "revision": configuration.revision, "scope": "job_applicants", "records": identities, "readiness": readiness})
     return {"job_id": str(job.id), "job_version": job.current_version, "requirement_revision": configuration.revision,
-        "pool": pool, "snapshot_hash": snapshot_hash, "criteria": configuration.criteria,
+        "snapshot_hash": snapshot_hash, "criteria": configuration.criteria,
         "readiness": readiness, "matrix": matrix}
 
 
@@ -102,18 +101,18 @@ def prune_runs(db, job_id):
     db.execute(delete(FeasibilityRun).where(FeasibilityRun.id.in_(old)))
 
 
-def workspace_read(db, job, pool):
+def workspace_read(db, job):
     configuration = configuration_for(db, job)
-    context = pool_context(db, job, pool) if configuration and configuration.job_version == job.current_version else None
-    history = db.scalars(select(FeasibilityRun).where(FeasibilityRun.job_id == job.id, FeasibilityRun.pool == pool)
+    context = pool_context(db, job) if configuration and configuration.job_version == job.current_version else None
+    history = db.scalars(select(FeasibilityRun).where(FeasibilityRun.job_id == job.id)
         .order_by(FeasibilityRun.created_at.desc(), FeasibilityRun.id.desc()).limit(10)).all()
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=2)
     interrupted = {row.id for row in history if row.status == "running" and row.created_at.replace(tzinfo=timezone.utc) < cutoff}
     return {"job": {"id": job.id, "owner_id": job.owner_id, "title": job.title, "description": job.description, "current_version": job.current_version},
         "configuration": {"revision": configuration.revision, "job_version": configuration.job_version,
             "criteria": configuration.criteria, "stale": configuration.job_version != job.current_version} if configuration else None,
-        "pool": pool, "snapshot_hash": context["snapshot_hash"] if context else None,
-        "readiness": context["readiness"] if context else {"total": len(pool_cvs(db, job, pool))},
+        "snapshot_hash": context["snapshot_hash"] if context else None,
+        "readiness": context["readiness"] if context else {"total": len(job_cvs(db, job))},
         "history": [{"id": row.id, "created_at": row.created_at, "status": "failed" if row.id in interrupted else row.status, "result": row.result,
             "trace": row.trace, "error_message": "The advisor run was interrupted. Analyze again." if row.id in interrupted else row.error_message,
             "stale": not context or row.source_hash != context["snapshot_hash"]} for row in history]}
@@ -127,7 +126,7 @@ def queue_evidence(db, job, payload):
     if capacity <= 0:
         raise HTTPException(429, "Evidence queue is full; wait for current work")
     queued = 0
-    for cv in pool_cvs(db, job, payload.pool):
+    for cv in job_cvs(db, job):
         if queued >= capacity:
             break
         row = rows.get(cv.id)
@@ -154,9 +153,9 @@ def queue_evidence(db, job, payload):
     return {"queued": queued}
 
 
-def cancel_evidence(db, job, pool):
+def cancel_evidence(db, job):
     configuration = current_configuration(db, job)
-    ids = [cv.id for cv in pool_cvs(db, job, pool)]
+    ids = [cv.id for cv in job_cvs(db, job)]
     for row in db.scalars(select(RequirementEvidence).where(RequirementEvidence.configuration_id == configuration.id,
         RequirementEvidence.cv_id.in_(ids), RequirementEvidence.status.in_(ACTIVE)).with_for_update()):
         row.status, row.completed_at = "cancelled", datetime.now(timezone.utc)
@@ -164,13 +163,13 @@ def cancel_evidence(db, job, pool):
     return {"cancelled": True}
 
 
-def requirement_evidence_page(db, job, pool, criterion_id, expected, offset=0, limit=10):
-    context = pool_context(db, job, pool)
+def requirement_evidence_page(db, job, criterion_id, expected, offset=0, limit=10):
+    context = pool_context(db, job)
     check_snapshot(context, expected)
     if criterion_id not in {row["id"] for row in context["criteria"]}:
         raise HTTPException(404, "Requirement not found")
     configuration = current_configuration(db, job)
-    rows, cvs = evidence_rows(db, configuration), pool_cvs(db, job, pool)
+    rows, cvs = evidence_rows(db, configuration), job_cvs(db, job)
     entries = []
     for index, cv in enumerate(cvs[offset:offset + limit], offset + 1):
         row = rows.get(cv.id)

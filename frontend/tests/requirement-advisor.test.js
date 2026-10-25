@@ -9,7 +9,7 @@ test('opening and polling the advisor only reads data and stops on leaving', asy
   const calls = [], timers = new Map()
   const advisor = useRequirementAdvisor(async (...args) => { calls.push(args); return snapshot('job', 1) }, fn => { timers.set(1, fn); return 1 }, id => timers.delete(id))
   await advisor.load('job')
-  assert.equal(calls[0][0], '/jobs/job/feasibility?pool=live')
+  assert.equal(calls[0][0], '/jobs/job/feasibility')
   await timers.get(1)()
   assert.equal(calls.length, 2)
   assert(calls.every(([, options]) => !options))
@@ -19,22 +19,22 @@ test('opening and polling the advisor only reads data and stops on leaving', asy
   assert.equal(calls.length, 2)
 })
 
-test('advisor submits selected pool, version, model and snapshot to the dedicated workflow', async () => {
+test('advisor submits version, model and snapshot for all job applicants to the dedicated workflow', async () => {
   const calls = [], advisor = useRequirementAdvisor(async (url, options) => { calls.push({ url, ...options }); return snapshot() })
   try {
-    await advisor.load('job', 'synthetic')
+    await advisor.load('job')
     await advisor.save([{ id: 'r1' }])
     await advisor.build({ provider: 'ollama', model: 'chosen' }, true)
     await advisor.analyze([{ criterion_id: 'r1', action: 'make_desirable' }])
     await advisor.inspect('r1', 10)
     const writes = calls.filter(row => row.method)
     assert.deepEqual(JSON.parse(writes[0].body), { criteria: [{ id: 'r1' }], base_version: 2, revision: 3 })
-    assert.deepEqual(JSON.parse(writes[1].body), { provider: 'ollama', model: 'chosen', pool: 'synthetic', retry_failed: true })
+    assert.deepEqual(JSON.parse(writes[1].body), { provider: 'ollama', model: 'chosen', retry_failed: true })
     assert.equal(writes[2].url, '/jobs/job/feasibility/analyze')
     assert.equal(JSON.parse(writes[2].body).snapshot_hash, 'a'.repeat(64))
     assert.equal(writes[2].timeoutMs, 100000)
     assert.equal(writes[3].url, '/jobs/job/feasibility/inspect')
-    assert.deepEqual(JSON.parse(writes[3].body), { pool: 'synthetic', criterion_id: 'r1', snapshot_hash: 'a'.repeat(64), offset: 10, limit: 10 })
+    assert.deepEqual(JSON.parse(writes[3].body), { criterion_id: 'r1', snapshot_hash: 'a'.repeat(64), offset: 10, limit: 10 })
   } finally { advisor.stop() }
 })
 
@@ -67,7 +67,7 @@ test('MCP failure remains an actionable error without retrying via another endpo
     await advisor.load('job')
     assert.equal(await advisor.analyze(), false)
     assert.match(advisor.error.value, /tool service unavailable/)
-    assert.deepEqual(calls, ['/jobs/job/feasibility?pool=live', '/jobs/job/feasibility/analyze'])
+    assert.deepEqual(calls, ['/jobs/job/feasibility', '/jobs/job/feasibility/analyze'])
     assert.equal(advisor.busy.value, '')
   } finally { advisor.stop() }
 })

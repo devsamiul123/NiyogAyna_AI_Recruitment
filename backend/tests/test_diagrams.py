@@ -25,7 +25,7 @@ def test_mermaid_uses_existing_workflows_without_execution(admin_client, monkeyp
             assert row["mermaid"].startswith("flowchart LR")
             continue
         if factory is diagrams.build_feasibility_graph:
-            graph = factory(None, None, "live", [])
+            graph = factory(None, None, [])
         elif factory is diagrams.build_job_description_graph:
             graph = factory(None, None, None, None)
         elif factory is diagrams.build_interview_analysis_graph:

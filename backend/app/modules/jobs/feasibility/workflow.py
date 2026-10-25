@@ -9,20 +9,20 @@ class AdvisorState(TypedDict, total=False):
     result: dict
 
 
-def build_feasibility_graph(client, job_id, pool, changes):
+def build_feasibility_graph(client, job_id, changes):
     async def establish_snapshot(state):
-        result = await client.call("describe_applicant_pool", {"job_id": str(job_id), "pool": pool})
+        result = await client.call("describe_applicant_pool", {"job_id": str(job_id)})
         return {"pool": result}
 
     async def analyze_combinations(state):
-        result = await client.call("find_requirement_bottlenecks", {"job_id": str(job_id), "pool": pool,
+        result = await client.call("find_requirement_bottlenecks", {"job_id": str(job_id),
             "snapshot_hash": state["pool"]["snapshot_hash"]})
         return {"findings": result}
 
     async def simulate_changes(state):
         if not changes:
             return {"simulation": None}
-        result = await client.call("simulate_requirement_changes", {"job_id": str(job_id), "pool": pool,
+        result = await client.call("simulate_requirement_changes", {"job_id": str(job_id),
             "snapshot_hash": state["pool"]["snapshot_hash"], "changes": changes})
         return {"simulation": result}
 

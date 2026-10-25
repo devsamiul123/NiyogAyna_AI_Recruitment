@@ -10,12 +10,12 @@ import './feasibility.css'
 
 const route = useRoute(), router = useRouter(), ai = useAISelection(), advisor = useRequirementAdvisor()
 const { workspace, loading, busy, error, connectionError, evidence } = advisor
-const pool = ref('live'), criteria = ref([]), drawerOpen = ref(false), inspected = ref(null), changes = ref([])
+const criteria = ref([]), drawerOpen = ref(false), inspected = ref(null), changes = ref([])
 const draft = reactive({ criterion_id: '', action: 'make_desirable', minimum_years: 0 })
 let criteriaKey = ''
-watch(() => [route.params.jobId, pool.value], ([id, selectedPool]) => {
+watch(() => route.params.jobId, id => {
   drawerOpen.value = false; inspected.value = null; changes.value = []
-  advisor.load(id, selectedPool)
+  advisor.load(id)
 }, { immediate: true })
 watch(() => workspace.value, data => {
   if (!data) return
@@ -89,8 +89,7 @@ function label(id) { return criteria.value.find(row => row.id === id)?.label || 
     <p v-if="error || connectionError" class="notice error" role="alert">{{ error || connectionError }}</p>
     <button v-if="!workspace && !loading && connectionError" class="secondary" @click="advisor.refresh">Retry loading workspace</button>
     <template v-if="workspace">
-      <section class="panel advisor-context"><div><h2>{{ workspace.job.title }}</h2><small>Saved JD version {{ workspace.job.current_version }}</small></div><label for="advisor-pool">Applicant pool<select id="advisor-pool" v-model="pool" :disabled="Boolean(busy)"><option value="live">Live applicants</option><option value="synthetic">Synthetic demonstration</option></select></label><button class="secondary" :disabled="Boolean(busy)" @click="advisor.refresh">Refresh</button></section>
-      <p v-if="pool === 'synthetic'" class="notice">Synthetic demonstration records are selected. They are kept separate from real applicants.</p>
+      <section class="panel advisor-context"><div><h2>{{ workspace.job.title }}</h2><small>Saved JD version {{ workspace.job.current_version }}</small></div><button class="secondary" :disabled="Boolean(busy)" @click="advisor.refresh">Refresh</button></section>
       <WorkflowProgress :steps="steps" label="Requirement advisor steps" />
       <section class="panel advisor-requirements">
         <div class="advisor-heading"><div><h2>1. Confirm the requirements</h2><p class="muted">Use one job-related criterion per row and an exact saved JD excerpt. Lock essential criteria before exploring changes.</p></div><button v-if="!criteria.length" class="secondary" :disabled="Boolean(busy)" @click="draftFromJob">Draft from JD</button></div>
@@ -112,7 +111,7 @@ function label(id) { return criteria.value.find(row => row.id === id)?.label || 
       </section>
       <section class="panel"><div class="advisor-heading"><div><h2>2. Build the evidence</h2><p class="muted">Use saved CV text. Current evidence is reused; missing statements remain unknown.</p></div><RouterLink :to="'/cv-workspace/' + workspace.job.id" class="button secondary">Open CV collection</RouterLink></div>
         <div class="advisor-stats"><div><strong>{{ ready.total || 0 }}</strong><span>CVs in pool</span></div><div><strong>{{ ready.text_ready || 0 }}</strong><span>Text ready</span></div><div><strong>{{ ready.evidence_ready || 0 }}</strong><span>Current evidence</span></div><div><strong>{{ ready.active || 0 }}</strong><span>Processing</span></div><div><strong>{{ (ready.failed || 0) + (ready.outdated || 0) }}</strong><span>Needs review</span></div></div>
-        <p v-if="!ready.total" class="muted">No CVs in this pool. Collect applicants or explicitly choose synthetic demonstration data.</p>
+        <p v-if="!ready.total" class="muted">No CVs saved for this job. Collect applicants in Applied Jobs to get started.</p>
         <p v-else-if="!ready.text_ready" class="notice">Extract CV text in the collection before building requirement evidence.</p>
         <p v-if="confirmed && !ai.ready.value" class="muted">Choose an available text model in the sidebar to build evidence.</p>
         <div class="actions"><button :disabled="Boolean(busy) || !confirmed || !ai.ready.value || !ready.text_ready || Boolean(ready.active)" @click="advisor.build(ai.selection())">{{ busy === 'evidence' ? 'Queuing…' : 'Build evidence' }}</button><button v-if="ready.failed" class="secondary" :disabled="Boolean(busy) || !confirmed || !ai.ready.value" @click="advisor.build(ai.selection(), true)">Retry failed evidence</button><button v-if="ready.active" class="secondary" :disabled="Boolean(busy)" @click="advisor.cancelEvidence">Cancel pending evidence</button></div>
