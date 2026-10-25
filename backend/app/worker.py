@@ -25,6 +25,7 @@ from app.modules.jobs.publishing.worker import PostingWorker
 from app.modules.analysis_reports.batches.worker import InterviewReviewWorker
 from app.modules.cv_workspace.screening.embeddings import Embeddings
 from app.modules.cv_workspace.screening.worker import ScreeningWorker
+from app.modules.jobs.feasibility.worker import FeasibilityEvidenceWorker
 
 
 async def main():
@@ -53,6 +54,7 @@ async def run_workers(stop, settings, drive_client):
             AnalysisWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run(stop),
             InterviewReviewWorker(SessionLocal).run(stop),
             CVWorkflowWorker(SessionLocal).run(stop),
+            FeasibilityEvidenceWorker(SessionLocal, Providers(client, settings, SessionLocal)).run(stop),
             TranscriptGenerationWorker(SessionLocal, Providers(client, settings, SessionLocal)).run(stop),
             IdentityRetentionWorker(SessionLocal).run(stop),
             InvitationWorker(SessionLocal, Mailer(settings)).run(stop),

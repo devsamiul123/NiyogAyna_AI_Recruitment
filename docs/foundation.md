@@ -365,3 +365,7 @@ Synthetic transcript roster refinement (2026-10-23): the generator shows candida
 Interview history layout (2026-10-23): History is below the synthetic generator in the right tools column; Your sessions spans the full workspace below. The delivery table keeps Candidate, Interview time and Email delivery, with Resend shown only for retryable failed email delivery. Interview times omit job version metadata and attempt counts stay on one line. Backend delivery and revocation behavior is unchanged.
 
 Verification for the interview UI refinements: all 168 frontend checks and the production build passed, including invitation history actions. The build retains its existing large-chunk warning. Browser visual verification remains pending.
+
+## 8.2 Job Requirement Feasibility Advisor
+
+Migration 0035 stores recruiter-confirmed criteria anchored to a job version, source/owner-fingerprinted evidence per CV and bounded advisor history. Evidence distinguishes supported, explicit gaps and unknown; non-unknown findings retain exact CV excerpts and directly stated experience years. The dedicated worker uses server processing limits, cancellation and source checks; malformed or missing citations stay unknown. Config edits, job/CV changes and manual source-linked corrections invalidate snapshots. Live and synthetic pools are selected separately. The feasibility plan and current task verification are in innovation.md and progress.md; calculation/MCP/UI integration is not yet complete.

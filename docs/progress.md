@@ -2,7 +2,9 @@
 
 ## 8.2 Job Requirement Feasibility Advisor (2026-10-25)
 
-8.2.1 complete: innovation.md defines scope, the 300?500-word rationale, confirmed requirement/evidence contracts, bounded scenarios, one real MCP execution path, user isolation, storage, UI integration and acceptance. Module 8 now has six explicit delivery tasks. Reviewed the Markdown documentation roles; retired the redundant module3-plan checklist after preserving its lasting consent/verification guidance in architecture.md. Remaining documentation has distinct audiences and is retained. JSON parsing and documentation reference checks passed; implementation tasks 8.2.2?8.2.6 are pending.
+8.2.1 complete: innovation.md defines scope, the 300?500-word rationale, confirmed requirement/evidence contracts, bounded scenarios, one real MCP execution path, user isolation, storage, UI integration and acceptance. Module 8 now has six explicit delivery tasks. Reviewed the Markdown documentation roles; retired the redundant module3-plan checklist after preserving its lasting consent/verification guidance in architecture.md. Remaining documentation has distinct audiences and is retained.
+
+8.2.2 complete: migration 0035 adds versioned requirement configurations, source/owner-fingerprinted CV evidence and advisor history storage. Owner-scoped APIs confirm exact JD anchors, required/locked criteria and numeric thresholds; explicit background extraction uses saved model/admin limits with bounded retries, cancellation and interrupted-work recovery. Invalid/missing citations become unknown; positive/manual findings must match original saved CV sections. Live and synthetic pools remain separate; corrections invalidate snapshots. Six isolated evidence/permission/lifecycle checks and the migration/ORM comparison passed. No real applicant/model calls or deployment were made. Calculator, MCP replacement and UI tasks remain pending. JSON parsing and documentation reference checks passed; implementation tasks 8.2.2?8.2.6 are pending.
 
 ## Workspace structure and workflow naming (2026-10-24)
 
