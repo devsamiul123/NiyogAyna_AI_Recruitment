@@ -3,14 +3,17 @@ import json
 import os
 import sys
 import threading
+import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 from app.core.config import get_settings
-from app.modules.jobs.feasibility.service import pool_context
+from app.modules.jobs.feasibility.service import pool_context, requirement_evidence_page
 from app.modules.jobs.feasibility.models import FeasibilityRun
 from app.modules.jobs.models import Job
 from sqlalchemy import select
+from sqlalchemy.orm import sessionmaker
+from app.shared.applications.models import ApplicationCV
 from uuid import UUID
 from test_feasibility_evidence import feasibility_setup
 from test_recruitment_mcp import seed_evidence
@@ -24,12 +27,20 @@ def test_external_stdio_and_application_workflow_use_same_tools(client, db, tmp_
     path = tmp_path / 'stdio.token'
     path.write_text(token, encoding='utf-8'); path.chmod(0o600)
     requests = []
+    page = requirement_evidence_page(db, db.get(Job, UUID(values['job']['id'])), 'live', 'python', context['snapshot_hash'])
+    mutation = {'pending': False}
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             requests.append((self.path, self.headers.get('Cookie')))
             assert self.headers.get('Cookie') == 'niyogayna_session=' + token
-            data = json.dumps(context).encode()
+            if mutation['pending']:
+                mutation['pending'] = False
+                with sessionmaker(bind=db.get_bind())() as session:
+                    cv = session.get(ApplicationCV, values['cv'].id)
+                    cv.screening_revision += 1
+                    session.commit()
+            data = json.dumps(page if '/evidence/' in self.path else context).encode()
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(data)))
@@ -65,10 +76,26 @@ def test_external_stdio_and_application_workflow_use_same_tools(client, db, tmp_
         assert [row.get('tool') for row in saved['trace'][1:]] == ['describe_applicant_pool', 'find_requirement_bottlenecks']
         assert all(row['success'] for row in saved['trace'])
         assert token not in json.dumps(saved)
+        demo = subprocess.run([sys.executable, '-m', 'app.modules.jobs.feasibility.demo', '--job-id', values['job']['id'],
+            '--pool', 'live', '--make-desirable', 'aws', '--make-desirable', 'years', '--evidence', 'python'],
+            env={**os.environ, 'NIYOGAYNA_MCP_API_URL': address, 'NIYOGAYNA_MCP_SESSION_FILE': str(path)}, capture_output=True, text=True, timeout=50)
+        assert demo.returncode == 0, demo.stderr
+        example = json.loads(demo.stdout)
+        assert example['result']['findings'] == external
+        assert example['result']['simulation']['counts']['evidence_supported'] == 1
+        assert example['result']['evidence']['entries'][0]['cell']['quote'] == 'Python backend development.'
+        assert len(example['trace']) == 5
+        assert token not in demo.stdout
+        mutation['pending'] = True
+        response = client.post(values['path'] + '/analyze', json={'pool': 'live'})
+        assert response.status_code == 503
+        db.expire_all()
+        failed = db.scalar(select(FeasibilityRun).where(FeasibilityRun.status == 'failed'))
+        assert failed.result is None
     finally:
         api.shutdown(); api.server_close(); thread.join(timeout=5)
-    assert len(requests) == 4
-    assert all('/feasibility/context' in request[0] for request in requests)
+    assert len(requests) == 10
+    assert sum('/feasibility/context' in request[0] for request in requests) == 9
 
 
 def test_mcp_failure_does_not_fall_back_to_local_calculation(client, db, monkeypatch, feasibility_setup):

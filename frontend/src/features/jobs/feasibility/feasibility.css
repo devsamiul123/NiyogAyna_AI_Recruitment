@@ -14,6 +14,7 @@
 .advisor-flags label { display: inline-flex; align-items: center; gap: 7px; margin: 0; }
 .advisor-flags input[type="checkbox"] { width: auto; min-height: 0; margin: 0; padding: 0; }
 .advisor-jd-source { margin-top: 12px; }
+.advisor-definitions { margin-top: 12px; }
 .advisor-jd-source pre { max-height: 32vh; overflow: auto; white-space: pre-wrap; padding: 12px; background: #f5f8fc; font: inherit; }
 .advisor-requirements fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .advisor-requirements .actions { margin-top: 14px; }

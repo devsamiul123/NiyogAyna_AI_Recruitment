@@ -2,7 +2,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, Request
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from app.core.logging import log_event
 from app.integrations.ai import ProviderError
 from app.modules.jobs.feasibility.client import AdvisorClient
@@ -11,7 +11,7 @@ from app.modules.jobs.feasibility.models import FeasibilityRun, RequirementEvide
 from app.modules.jobs.feasibility.schemas import AdvisorRequest, ConfigurationInput, EvidenceCorrection, EvidenceInspection, EvidenceRequest, Pool
 from app.modules.jobs.feasibility.service import (
     cancel_evidence, check_snapshot, current_configuration, evidence_current, pool_context, pool_cvs, queue_evidence,
-    requirement_evidence_page, save_configuration, workspace_read,
+    prune_runs, requirement_evidence_page, save_configuration, workspace_read,
 )
 from app.modules.jobs.service import owned_job, read_owned_job
 from app.modules.jobs.feasibility.workflow import build_feasibility_graph
@@ -27,6 +27,7 @@ async def analyze_requirement_pool(job_id: UUID, payload: AdvisorRequest, reques
     job = owned_job(db, job_id, user.id)
     context = pool_context(db, job, payload.pool)
     check_snapshot(context, payload.snapshot_hash)
+    prune_runs(db, job_id)
     if not context["readiness"]["evidence_ready"]:
         raise HTTPException(409, "Build current requirement evidence before analyzing the pool")
     recent = datetime.now(timezone.utc) - timedelta(minutes=2)
@@ -56,9 +57,8 @@ async def analyze_requirement_pool(job_id: UUID, payload: AdvisorRequest, reques
             raise ValueError("Run no longer exists")
         run.result, run.trace, run.status = result["result"], client.trace, "succeeded"
         run.completed_at = datetime.now(timezone.utc)
-        old = select(FeasibilityRun.id).where(FeasibilityRun.job_id == job_id, FeasibilityRun.status != "running")
-        old = old.order_by(FeasibilityRun.created_at.desc(), FeasibilityRun.id.desc()).offset(30)
-        db.execute(delete(FeasibilityRun).where(FeasibilityRun.id.in_(old)))
+        db.flush()
+        prune_runs(db, job_id)
         db.commit()
         return workspace_read(db, job, payload.pool)
     except Exception as error:
@@ -68,6 +68,8 @@ async def analyze_requirement_pool(job_id: UUID, payload: AdvisorRequest, reques
             run.status, run.trace = "failed", client.trace
             run.error_message = "Advisor MCP tools could not finish a consistent snapshot. Refresh and retry; check the configured API address if this continues."
             run.completed_at = datetime.now(timezone.utc)
+            db.flush()
+            prune_runs(db, job_id)
             db.commit()
         log_event("FEASIBILITY", "advisor_failed", error_type=type(error).__name__)
         raise HTTPException(503, "Advisor tool service unavailable or sources changed; refresh and retry") from None

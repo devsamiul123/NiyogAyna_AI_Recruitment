@@ -317,6 +317,8 @@ In **Analysis & reports**, the fifth step saves a per-round assessment and print
 
 ### Requirement advisor MCP access
 
+Open a saved job or its Applied Jobs collection and choose **Requirement feasibility**. Confirm JD requirements and essential locks, build evidence using the sidebar model, then analyze coverage and single/pair bottlenecks or simulate a small change. Live and synthetic pools stay separate. Source evidence opens in a review drawer; **Review JD change** passes a note to the existing manual editor for your decision. See the [complete design, limits and demonstration](docs/innovation.md).
+
 One **read-only local MCP server** powers the Job Requirement Feasibility Advisor and exposes the same snapshot, bottleneck, simulation and evidence tools to compatible clients. The in-app workflow uses the current interviewer session; independent clients use a separately authenticated, expiring session in a private Docker volume. Tools cannot change requirements, publish jobs or run SQL. See [MCP setup and client configuration](docs/development.md#read-only-recruitment-mcp). Do not store session tokens in client JSON or Git.
 
 Once the backend is running, authenticate a separate interviewer session from the project directory:
@@ -326,6 +328,14 @@ docker compose exec backend python -m app.integrations.recruitment_mcp --login
 ~~~
 
 Then configure a compatible stdio MCP client using the example in the linked guide. This session is separate from browser login; renew it after expiry. Use describe_applicant_pool, then its snapshot_hash with find_requirement_bottlenecks or simulate_requirement_changes.
+
+For an independent read-only demonstration without configuring another host:
+
+```powershell
+docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID --pool synthetic
+```
+
+This prints the same structured analysis and actual MCP call trace as the workspace. No additional API keys are needed: keep the existing `NIYOGAYNA_MCP_API_URL` at the backend's reachable application origin. In-app runs use the browser session and need no separate CLI login. Rebuild backend, worker and frontend together to apply migration 0035.
 
 ### Generate test data
 
@@ -443,7 +453,7 @@ Docker is the recommended installation path. For local development, use Python 3
 | `backend/app/modules/cv_workspace/workflow/` | Durable job-wide CV stage coordinator and its API, guards and worker. |
 | `backend/app/modules/analysis_reports/batches/interview_workflow.py` | Orchestrates the five interview analysis/report steps. |
 | `backend/app/modules/analysis_reports/assessments/` | Saved assessments, comparison and HTML reports. |
-| `backend/app/integrations/` | AI, mail, publishing, Google Drive and the optional MCP adapter. |
+| `backend/app/integrations/` | AI, mail, publishing, Google Drive and the shared requirement advisor MCP server. |
 | `backend/app/worker.py` | Starts the background processing loops. |
 | `backend/app/shared/` | Reusable authentication, AI queue, applications/CVs, processing policy and office scheduling. |
 | `backend/migrations/` | Alembic database schema upgrades. |

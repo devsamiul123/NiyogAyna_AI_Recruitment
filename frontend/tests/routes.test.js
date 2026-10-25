@@ -38,4 +38,6 @@ test('application and invitation entry links keep their public and participant a
   assert.equal(router.resolve('/interviews/round?access=secret').meta.interviewRoom, true)
   assert.equal(router.resolve('/candidate/interviews/round').meta.candidate, true)
   assert.equal(router.resolve('/analysis-reports/round').meta.interviewer, true)
+  assert.equal(router.resolve('/jobs/job/feasibility').name, 'job-requirement-advisor')
+  assert.equal(router.resolve('/jobs/job/feasibility').meta.interviewer, true)
 })

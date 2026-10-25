@@ -10,6 +10,7 @@ Paths in the source columns are relative to those module/feature directories. AP
 | --- | --- | --- | --- | --- |
 | Overview | `/` | `overview/` | Jobs, candidates and interview session readers | `/jobs`, `/candidates`, `/interviews/sessions` |
 | Jobs and descriptions | `/jobs` | `jobs/` | `jobs/`, `jobs/generation/` | `/jobs` |
+| Job Requirement Feasibility Advisor | `/jobs/:jobId/feasibility` | `jobs/feasibility/` | `jobs/feasibility/`; MCP transport in `app/integrations/recruitment_mcp.py` | `/jobs/{job_id}/feasibility` and its requirements, evidence, analyze and inspect operations |
 | Publishing and application links | `/jobs/:jobId/publish` | `jobs/publishing/` | `jobs/publishing/` | `/jobs/{job_id}/application-links`, `/postings`, `/intake` and `/publish` |
 | CV Extract, semantic matching and ranking | `/cv-workspace/:jobId` | `cv_workspace/CVWorkspacePage.vue`, `collection/`, `screening/` | `cv_workspace/collection/`, `screening/`, `workflow/` | `/cv-workspace`, `/cv-workspace/screening`, `/cv-workspace/workflows` |
 | Synthetic applications | `/cv-workspace/:jobId/synthetic-applications` | `cv_workspace/collection/SyntheticCVPage.vue` | `cv_workspace/collection/synthetic.py` | `/cv-workspace/jobs/{job_id}/synthetic` |
@@ -57,4 +58,4 @@ The client uses canonical workspace URLs. Older `/cvs`, `/screening`, `/cv-workf
 
 Application URLs and mailed interview entry URLs retain their public paths. Guest-cookie recognition accepts both session API prefixes and retains the same room/operation restrictions. Database table names, migration IDs, persisted workflow keys, storage paths and environment variable names are unchanged. Rebuild API, worker and frontend together to load the new Python/JavaScript paths. No data migration or environment changes are required for this reorganization.
 
-The diagram catalog separates reusable text retries, job description generation/refinement, interview evidence retries, CV processing order and the complete interview/report order. Coordinator diagrams derive their stage order from the coordinator constants. Diagram preview height is limited to the viewport; downloaded SVGs retain their full content.
+The diagram catalog separates reusable text retries, job description generation/refinement, interview evidence retries, CV processing order, complete interview/report order and requirement feasibility through MCP. Coordinator diagrams derive their stage order from the coordinator constants. Diagram preview height is limited to the viewport; downloaded SVGs retain their full content. The advisor adds migration 0035; rebuild API, worker and frontend together when adding it.

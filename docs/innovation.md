@@ -1,6 +1,6 @@
 # Job Requirement Feasibility Advisor
 
-Status: implementation plan approved for Module 8 on 25 October 2026. Task verification and completion are recorded in progress.md.
+Status: implemented for Module 8 on 25 October 2026. This document records the agreed plan and delivered design; exact automated verification and remaining external acceptance are recorded in progress.md and verification.md.
 
 ## Purpose and boundaries
 
@@ -43,7 +43,7 @@ Use compact panels, native controls, responsive two-column coverage/scenario lay
 
 ## One purposeful MCP server
 
-Replace the four previous recruitment tools in app/integrations/recruitment_mcp.py with this advisor tool set; keep one server entry point and the existing optional CLI login/logout mechanism.
+The four previous recruitment tools in app/integrations/recruitment_mcp.py have been replaced with this advisor tool set. There is one server entry point and the existing optional CLI login/logout mechanism.
 
 | Tool | Responsibility |
 | --- | --- |
@@ -60,8 +60,8 @@ MCP is replaceable technology, as any protocol is. Its concrete value here is a 
 
 ## Implementation layout and persistence
 
-- Backend: modules/jobs/feasibility/{models,schemas,service,evidence,analysis,worker,workflow,router}.py. Services manage owner-scoped definitions, evidence, snapshots and report history; analysis.py is the pure tool-side calculator. A separate client.py owns MCP orchestration. Add the evidence loop to app/worker.py and explicit models to db/models.py.
-- Frontend: features/jobs/feasibility/{RequirementAdvisorPage.vue,useRequirementAdvisor.js,...}. Add /jobs/:jobId/feasibility to named routes and entry links from existing job/CV pages. Reuse shared API, AI selection, progress and drawer components.
+- Backend: modules/jobs/feasibility/{models,schemas,service,evidence,analysis,worker,workflow,router}.py. Services manage owner-scoped definitions, evidence, snapshots and report history; analysis.py is the pure tool-side calculator. client.py owns MCP orchestration; demo.py is an independent read-only host. The evidence loop runs in app/worker.py and explicit models load through db/models.py.
+- Frontend: features/jobs/feasibility/{RequirementAdvisorPage.vue,useRequirementAdvisor.js,...}. /jobs/:jobId/feasibility is a protected named route with entry links from existing job/CV pages. Shared API, AI selection, progress and drawer components are reused.
 - Persistence: one versioned configuration per job, source-fingerprinted evidence per CV/configuration and bounded advisor run history. Foreign keys cascade with jobs/CVs. Migration 0035 preserves all existing records. No replacement of original CVs, scores or assessments.
 - Reuse mcp==2.3.0, the current LangGraph/SQLAlchemy stack and NIYOGAYNA_MCP_API_URL. API and worker must be rebuilt together. No additional cloud service, MCP listener, external posting or database credentials in the browser.
 
@@ -72,6 +72,33 @@ Follow the six tasks under WBS 8.2, committing each completed task on the curren
 Acceptance covers exact counts for interacting requirements, unknown versus explicit gaps, locks and numeric changes, stale sources, pool separation, permissions, bounded inputs/outputs, source grounding, cancellation/recovery, migration/ORM equality and deletion. A real stdio SDK client must discover/call the tools; application runs must also traverse MCP and record calls. UI checks cover the connected workflow, evidence drawer, changing jobs, busy/stale/error states and existing navigation. Use fictional fixtures and clearly separate automated checks from browser/live-model/deployed checks.
 
 The demonstration uses a small fictional pool where individually common requirements rarely occur together. Show a baseline, a pair bottleneck, a custom scenario, source evidence, an unchanged locked requirement, a stale snapshot after a source edit, and the same MCP result from an independent client. No real applicant analysis is required for verification.
+
+## Running and demonstrating the delivered feature
+
+1. Rebuild API, worker and frontend together after existing work has drained: `docker compose up --build -d --wait`. Migration 0035 adds the three advisor tables. Existing jobs/CVs/scores are preserved; rollback below this migration removes advisor data only.
+2. Open a saved job, choose **Requirement feasibility**, draft or add individual JD criteria and confirm their excerpts, mandatory flags and essential locks. Drafting is a local starting aid, not semantic requirement extraction; split compound requirements yourself.
+3. Collect fictional CVs through the existing synthetic application generator for that job, extract their text in Applied Jobs, and explicitly select **Synthetic demonstration** in the advisor. Select an available text model and click **Build evidence**. Current evidence is reused; cancelled/failed records can be explicitly retried. Large pools dispatch in batches of at most 100; repeat Build evidence until the desired records are current.
+4. Click **Analyze pool**, review coverage, unknowns and interacting changes, then open **Evidence**. Check the original source CV before accepting or correcting an extraction. Explore a custom lower experience threshold or desirable requirement while retaining locks.
+5. Choose **Review JD change**. The existing manual editor opens with a review note and the unchanged saved JD. Only your explicit edit/save changes it; existing approval/scoring staleness rules then apply. Return to the advisor to see the previous result marked outdated.
+6. Open **Calculation details** to inspect actual tool discovery/calls. Independently authenticate the CLI and run the same MCP workflow, replacing the job UUID:
+
+```powershell
+docker compose exec backend python -m app.integrations.recruitment_mcp --login
+docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID --pool synthetic
+```
+
+The JSON result includes the same snapshot, baseline, findings and safe tool trace as the web workspace, without saving another analysis run. Requirement IDs are in `result.pool.criteria`. To demonstrate all four tools, use two unlocked IDs and one evidence ID from that result:
+
+```powershell
+docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID --pool synthetic --make-desirable AWS_ID --make-desirable EXPERIENCE_ID --evidence PYTHON_ID
+docker compose exec backend python -m app.integrations.recruitment_mcp --logout
+```
+
+The deterministic six-record calculation fixture has three criteria: Python (locked), AWS, and five explicit backend years. Baseline is 1 supported / 3 explicit gaps / 2 unresolved; making AWS and experience desirable yields 4 supported, a gain of 3 and 2 beyond the better single change. A custom three-year threshold alone supports 2. These exact figures are verified fixture results, not promises for generated or real CVs.
+
+No new API keys are required. Keep `NIYOGAYNA_MCP_API_URL=http://127.0.0.1:8000` for the standard Compose backend and the existing private `NIYOGAYNA_MCP_SESSION_FILE`. In-app runs authenticate with their current browser session; only independent clients require CLI login. Evidence extraction uses the already configured text provider. See [developer setup](development.md#read-only-recruitment-mcp) for compatible client JSON and local Python setup.
+
+The application limits analysis to ten confirmed criteria, 1,000 CVs, two custom changes, ten evidence records per page, three concurrent analysis/source requests and a 90-second analysis deadline. It keeps the latest 30 completed reports per job and returns ten in history. Interrupted runs become failed rather than polling indefinitely. Quotes establish traceability, not semantic correctness or factual truth: recruiters must review ambiguous relevance, compound criteria and model errors. Browser visual layout, actual provider quality and deployment-specific concurrency require separate acceptance.
 
 ## Documentation audit
 
@@ -86,7 +113,7 @@ The demonstration uses a small fictional pool where individually common requirem
 | public-interviews.md | Keep: optional public media/tunnel setup with distinct deployment requirements. |
 | privacy.md | Keep: concise data handling/deletion limits for operators and candidates. |
 | verification.md / delivery.md | Keep separately: repeatable verification evidence versus a presentation/runbook. Date old results explicitly and update the deferred-innovation demonstration step. |
-| module3-plan.md | Remove after merging its lasting participant/consent/verification guidance into architecture.md. It is an old implementation checklist, not a needed module-specific design document. Current design and completion already live in foundation/progress. |
+| module3-plan.md | Removed after merging its lasting participant/consent/verification guidance into architecture.md. It was an old implementation checklist, not a needed module-specific design document. Current design and completion already live in foundation/progress. |
 | innovation.md | Keep: this feature's scope, rationale, architecture, implementation plan, acceptance and demo. |
 
 Most files are logical audience-specific documents; combining them into the already long development/foundation/progress files would make navigation harder. Redmine output, the assignment PDF/fixtures and presentation artifacts retain their separate purposes and are not regenerated by this work.

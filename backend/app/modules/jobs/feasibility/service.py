@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from app.modules.jobs.models import Job
 from app.modules.jobs.service import check_version
 from app.modules.jobs.feasibility.evidence import YEARS, evidence_source, fingerprint
@@ -90,6 +90,16 @@ def pool_context(db, job, pool):
 def check_snapshot(context, expected):
     if expected and expected != context["snapshot_hash"]:
         raise HTTPException(409, "The job, applicant pool or evidence changed; analyze the current snapshot again")
+
+
+def prune_runs(db, job_id):
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=2)
+    db.execute(update(FeasibilityRun).where(FeasibilityRun.job_id == job_id, FeasibilityRun.status == "running",
+        FeasibilityRun.created_at < cutoff).values(status="failed", completed_at=datetime.now(timezone.utc),
+            error_message="The advisor run was interrupted. Analyze again.").execution_options(synchronize_session="fetch"))
+    old = select(FeasibilityRun.id).where(FeasibilityRun.job_id == job_id, FeasibilityRun.status != "running")
+    old = old.order_by(FeasibilityRun.created_at.desc(), FeasibilityRun.id.desc()).offset(30)
+    db.execute(delete(FeasibilityRun).where(FeasibilityRun.id.in_(old)))
 
 
 def workspace_read(db, job, pool):

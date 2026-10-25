@@ -42,7 +42,7 @@ def redact(value, names=(), key=""):
         return {field: redact(item, names, field) for field, item in value.items()}
     if isinstance(value, list):
         return [redact(item, names, key) for item in value]
-    if isinstance(value, str) and key not in {"id", "source_hash", "saved_at", "scheduled_at", "turn_id", "source_id"} and not key.endswith("_id"):
+    if isinstance(value, str) and key not in {"id", "saved_at", "scheduled_at"} and not key.endswith(("_id", "_hash")):
         for name in names:
             if name:
                 value = re.sub(re.escape(name), "[identity omitted]", value, flags=re.I)
@@ -55,7 +55,6 @@ def bounded(value):
     if len(json.dumps(value, ensure_ascii=False).encode("utf-8")) > MAX_OUTPUT_BYTES:
         raise ToolError("Advisor output limit exceeded; request a smaller evidence page.")
     return value
-
 
 
 class RecruitmentGateway:
@@ -90,7 +89,6 @@ class RecruitmentGateway:
                     return json.loads(body)
         except (httpx.HTTPError, ValueError):
             raise ToolError("Cannot read the application; check its address and availability.") from None
-
 
 
 def create_server(gateway=None):

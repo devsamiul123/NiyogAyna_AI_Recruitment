@@ -114,7 +114,8 @@ def test_child_environment_does_not_forward_provider_keys(monkeypatch):
 
 
 def test_identity_redaction_and_missing_secret_files(tmp_path):
-    value = redact({'quote': 'Alex Example alex@example.com +8801712345678', 'cv_id': 'record-id'}, ['Alex Example'])
+    value = redact({'quote': 'Alex Example alex@example.com +8801712345678', 'cv_id': 'record-id', 'snapshot_hash': '1234567890' + 'a' * 54}, ['Alex Example'])
+    assert value['snapshot_hash'] == '1234567890' + 'a' * 54
     assert 'Alex Example' not in value['quote'] and 'alex@example.com' not in value['quote']
     assert value['cv_id'] == 'record-id'
 

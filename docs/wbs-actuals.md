@@ -1,8 +1,8 @@
 # Planned versus actual WBS
 
-As of 22 October 2026. Planned effort comes from `wbs.json`. Actual engineering hours were not tracked reliably and are **not recorded**; elapsed test runtime is not a substitute for labour hours. Completion means the stated local evidence only. External acceptance remains explicit.
+Updated 25 October 2026; the Module 6 measurements below retain their original 22 October date. Planned effort comes from `wbs.json`. Actual engineering hours were not tracked reliably and are **not recorded**; elapsed test runtime is not a substitute for labour hours. Completion means the stated local evidence only. External acceptance remains explicit.
 
-Modules 1-5 are implemented according to the existing foundation/progress records and the user's declared scope. Their detailed evidence and limits remain in those records. Module 7 records risk mitigations, not a claim that every risk has disappeared. Module 8 corrections have since been implemented; the Job Requirement Feasibility Advisor plan was finalized on 25 October 2026. Current innovation task status is recorded in progress.md; historical delivery measurements below are unchanged.
+Modules 1-5 are implemented according to the existing foundation/progress records and the user's declared scope. Their detailed evidence and limits remain in those records. Module 7 records risk mitigations, not a claim that every risk has disappeared. Module 8 corrections and the Job Requirement Feasibility Advisor are implemented; task evidence and remaining external acceptance follow below and in progress.md. Historical delivery measurements are unchanged.
 
 | WBS task | Planned hours | Actual status | Evidence / limits |
 | --- | ---: | --- | --- |
@@ -25,3 +25,16 @@ Modules 1-5 are implemented according to the existing foundation/progress record
 | 6.4.5 Tag release and present system (G8, P2.8) | 0.5 | Local release candidate; presentation pending | Local annotated v0.6.0-rc.1 tag; human presentation and external acceptance still required. |
 
 Module 6 planned total: **15 hours across 17 tasks**. Actual hours: not recorded. Verification detail: [verification.md](verification.md). Design: [foundation.md](foundation.md) and [architecture.md](architecture.md).
+
+## Module 8 innovation, 25 October 2026
+
+| WBS task | Planned hours | Actual status | Evidence / limits |
+| --- | ---: | --- | --- |
+| 8.2.1 Define advisor scope and evidence and MCP contracts (C1, C2, C3) | 2 | Implemented; local checks passed | innovation.md scope/rationale, bounded contracts, documentation audit and six-task WBS. |
+| 8.2.2 Build versioned requirements and applicant evidence matrix | 4 | Implemented; local checks passed | Versioned requirements and exact-source evidence; worker reuse/retry/cancel/source guards and owner/pool boundaries. |
+| 8.2.3 Calculate pool bottlenecks and bounded what-if scenarios | 3 | Implemented; local checks passed | Exact baseline, interacting requirements, unknowns, locked criteria and bounded numeric simulations. |
+| 8.2.4 Replace recruitment MCP with authenticated advisor tools and client workflow | 4 | Implemented; local checks passed | One real stdio server; application/external-host parity, authentication, source inspection, safe failures and no fallback. |
+| 8.2.5 Integrate the advisor workspace and recruiter-reviewed JD changes (C5, C6) | 4 | Implemented; local checks passed | Protected workspace, responsive panels, source drawer and recruiter-controlled JD review; all 178 frontend checks passed. |
+| 8.2.6 Verify end-to-end behaviour and document demonstration and limits (C7, C8) | 3 | Implemented; local checks passed | Lifecycle/CLI checks, populated SQLite/PostgreSQL migration parity, concurrent claims, deletion cascades and production builds; external acceptance remains explicit in verification.md. |
+
+Feature 8.2 planned total: **20 hours across six tasks**. Actual engineering hours are not recorded. The plan, MCP rationale and demonstration are in [innovation.md](innovation.md); exact regression evidence and external limits are in [progress.md](progress.md) and [verification.md](verification.md).

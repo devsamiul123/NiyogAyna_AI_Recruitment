@@ -57,6 +57,13 @@ function addChange() {
   if (!selectedCriterion.value || changes.value.length >= 2 || changes.value.some(row => row.criterion_id === draft.criterion_id)) return
   const years = Number(draft.minimum_years)
   if (draft.action === 'lower_experience' && (selectedCriterion.value.kind !== 'experience' || !Number.isFinite(years) || years < 0 || years >= selectedCriterion.value.minimum_years)) return
+  const removed = new Set(changes.value.filter(row => row.action === 'make_desirable').map(row => row.criterion_id))
+  if (draft.action === 'make_desirable') removed.add(draft.criterion_id)
+  if (!criteria.value.some(row => row.required && !removed.has(row.id))) {
+    error.value = 'Keep at least one mandatory requirement in the scenario.'
+    return
+  }
+  error.value = ''
   changes.value.push({ criterion_id: draft.criterion_id, action: draft.action,
     minimum_years: draft.action === 'lower_experience' ? Number(draft.minimum_years) : null })
 }
@@ -88,6 +95,7 @@ function label(id) { return criteria.value.find(row => row.id === id)?.label || 
       <section class="panel advisor-requirements">
         <div class="advisor-heading"><div><h2>1. Confirm the requirements</h2><p class="muted">Use one job-related criterion per row and an exact saved JD excerpt. Lock essential criteria before exploring changes.</p></div><button v-if="!criteria.length" class="secondary" :disabled="Boolean(busy)" @click="draftFromJob">Draft from JD</button></div>
         <p v-if="workspace.configuration?.stale" class="notice">The JD changed. Review the excerpts and confirm requirements for this version.</p>
+        <details :open="!confirmed" class="advisor-definitions"><summary>{{ confirmed ? criteria.length + ' confirmed requirements · Review or edit' : 'Review requirement definitions' }}</summary>
         <details class="advisor-jd-source"><summary>Read saved job description</summary><pre>{{ workspace.job.description }}</pre></details>
         <form @submit.prevent="advisor.save(criteria)">
           <fieldset :disabled="Boolean(busy)">
@@ -100,6 +108,7 @@ function label(id) { return criteria.value.find(row => row.id === id)?.label || 
             <div class="actions"><button type="button" class="secondary" :disabled="criteria.length >= 10" @click="addCriterion">Add requirement</button><button :disabled="!criteria.length || !criteria.some(row => row.required) || (!dirty && !workspace.configuration?.stale)">{{ busy === 'save' ? 'Saving…' : 'Save requirements' }}</button><span v-if="dirty" class="muted">Unsaved requirement changes</span></div>
           </fieldset>
         </form>
+        </details>
       </section>
       <section class="panel"><div class="advisor-heading"><div><h2>2. Build the evidence</h2><p class="muted">Use saved CV text. Current evidence is reused; missing statements remain unknown.</p></div><RouterLink :to="'/cv-workspace/' + workspace.job.id" class="button secondary">Open CV collection</RouterLink></div>
         <div class="advisor-stats"><div><strong>{{ ready.total || 0 }}</strong><span>CVs in pool</span></div><div><strong>{{ ready.text_ready || 0 }}</strong><span>Text ready</span></div><div><strong>{{ ready.evidence_ready || 0 }}</strong><span>Current evidence</span></div><div><strong>{{ ready.active || 0 }}</strong><span>Processing</span></div><div><strong>{{ (ready.failed || 0) + (ready.outdated || 0) }}</strong><span>Needs review</span></div></div>

@@ -15,7 +15,8 @@ flowchart LR
     W --> EMB[Ollama embeddings]
     W --> STT[Local Whisper or Groq transcription]
     W --> EXT[SMTP / publishing / Google Drive]
-    CLIENT[Compatible MCP client] -->|stdio| MCP[Read-only recruitment MCP server]
+    CLIENT[Compatible MCP client] -->|stdio| MCP[Requirement advisor MCP server]
+    API -->|stdio tools with current interviewer session| MCP
     MCP -->|authenticated existing APIs| API
 ```
 
@@ -29,6 +30,7 @@ See the [page-to-source map](codebase-map.md) for current folders, named browser
 | Persistence | `db/session.py`, `db/base.py`, `db/models.py`; feature-owned `models.py` and Alembic `migrations/versions/`. The API applies migrations before serving. |
 | Worker | `app/worker.py` starts feature-owned loops. Queues, source snapshots, attempts and results live in PostgreSQL. One worker/API process is supported. |
 | Jobs and RAG | `modules/jobs/` owns generation routes, JD graph, evidence/output helpers, editing and approval. `modules/admin/company_documents/` owns company upload, parsing, chunks and lexical source retrieval. |
+| Requirement advisor | `modules/jobs/feasibility/` owns confirmed criteria, source-checked evidence, report history and the MCP client/workflow. Its worker extracts grounded cells; calculations execute inside the single MCP server. The web host and independent demo/client consume the same four tools. |
 | CV intake and processing | `shared/applications/` owns application links/private-file cleanup. `modules/cv_workspace/collection/` owns upload, Drive import, text/OCR, nullable summaries, synthetic data and the durable four-stage coordinator. |
 | Semantic matching/scoring | `modules/cv_workspace/screening/`: 768-dimensional Ollama embeddings, pgvector documents/chunks, job-scoped matching and evidence-backed weighted scores. Each CV is compared with the approved JD and fixed thresholds, independently of cohort size. Only matching/close CVs pass to scoring. |
 | Scheduling and mail | `shared/scheduling/` validates the office calendar and finds slots. `modules/interviews/schedule/router.py` creates repeated rounds. `modules/interviews/schedule/invitations/` queues delivery and session links; `integrations/mail.py` sends SMTP messages. |
@@ -43,7 +45,7 @@ Applied Jobs snapshots the current CV set, job version, selected text model and 
 
 Analysis & reports processes completed rounds through Q&A, CV claims, interview scores, interview quality and assessment/report saving. Missing evidence and failures remain visible. Current saved steps are reused; source fingerprints make outdated results explicit. The assessment step combines saved evidence without another LLM call. Human review remains necessary.
 
-LangGraph graphs live in `shared/ai/workflow.py`, `modules/jobs/generation/workflow.py` and `modules/analysis_reports/analysis/workflow.py`. Persisted database coordinators manage bulk progression outside those graphs. Queue recovery is feature-specific; interrupted text generation may require retry, while CV/review coordinators resume from saved state. This is not distributed LangGraph checkpoint recovery.
+LangGraph graphs live in `shared/ai/workflow.py`, `modules/jobs/generation/workflow.py`, `modules/jobs/feasibility/workflow.py` and `modules/analysis_reports/analysis/workflow.py`. The advisor graph establishes a snapshot, finds bottlenecks, optionally simulates changes and validates report consistency using MCP outputs. MCP calls read only dedicated owner-scoped context/evidence endpoints; these endpoints do not start another graph. Persisted database coordinators manage bulk progression outside those graphs. Queue recovery is feature-specific; interrupted text generation may require retry, while CV/review coordinators resume from saved state. This is not distributed LangGraph checkpoint recovery.
 
 ## Storage and deletion
 
