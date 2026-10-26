@@ -126,6 +126,17 @@ test('room renders a remote stage, inset self preview, Bangla subtitles and the 
     assert(content(ui.root).includes('Python and SQL'))
     assert(content(ui.root).includes('81'))
     assert.equal(descendants(ui.root).filter((el) => el.type === 'video').length, 2)
+    const consent = () => descendants(ui.find(el => el.type === 'label' && content(el).includes('AssemblyAI'))).find(el => el.props.type === 'checkbox')
+    session.value = { ...session.value, transcription_configured: false }
+    await flush()
+    assert.equal(consent().props.disabled, true)
+    assert(content(ui.root).includes('configure AssemblyAI'))
+    session.value = { ...session.value, transcription_consent: { interviewer: { enabled: true } } }
+    await flush()
+    assert.equal(consent().props.disabled, false)
+    session.value = { ...session.value, transcription_configured: true }
+    await flush()
+    assert.equal(consent().props.disabled, false)
     session.value = { ...session.value, role: 'candidate' }
     await flush()
     assert.equal(ui.find(el => el.props.class === 'video-subtitle'), undefined)

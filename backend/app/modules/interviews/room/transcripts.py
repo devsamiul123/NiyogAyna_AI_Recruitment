@@ -9,8 +9,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import defer
 from app.shared.auth.dependencies import CurrentUser, Database
 from app.modules.interviews.models import InterviewAudioChunk
-from app.modules.interviews.service import session_for
+from app.modules.interviews.service import session_for, both_consented
 from app.core.config import get_settings
+from app.integrations.assemblyai import TRANSCRIPTION_PROVIDER
 
 router = APIRouter(tags=["Interview transcript"])
 MAX_AUDIO_BYTES = 350000
@@ -19,13 +20,6 @@ MAX_AUDIO_BYTES = 350000
 class Consent(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     enabled: bool
-
-
-def both_consented(record):
-    consent = record.transcription_consent or {}
-    provider = get_settings().interview_transcription_provider
-    return all(consent.get(role, {}).get("enabled") and consent.get(role, {}).get("provider", "local") == provider
-               for role in ["interviewer", "candidate"])
 
 
 def validate_audio(audio):
@@ -46,14 +40,16 @@ def consent(session_id: UUID, payload: Consent, user: CurrentUser, db: Database)
     record, role = session_for(db, session_id, user, True)
     if record.status == "completed":
         raise HTTPException(409, "The interview has ended")
+    if payload.enabled and not get_settings().assemblyai_api_key.get_secret_value().strip():
+        raise HTTPException(503, "Configure ASSEMBLYAI_API_KEY before enabling transcription")
     record.transcription_consent = {**(record.transcription_consent or {}), role: {"enabled": payload.enabled,
-        "provider": get_settings().interview_transcription_provider, "at": datetime.now(timezone.utc).isoformat()}}
+        "provider": TRANSCRIPTION_PROVIDER, "at": datetime.now(timezone.utc).isoformat()}}
     db.commit()
     return record.transcription_consent
 
 
 @router.post("/{session_id}/audio", status_code=202)
-async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client_id: UUID = Form(), offset_ms: int = Form(ge=0, le=7200000), mixed: bool = Form(False), speaker_label: Literal["interviewer", "candidate"] | None = Form(None), file: UploadFile = File()):
+async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, transcription_provider: Literal["assemblyai"] = Form(), client_id: UUID = Form(), offset_ms: int = Form(ge=0, le=7200000), mixed: bool = Form(False), speaker_label: Literal["interviewer", "candidate"] | None = Form(None), file: UploadFile = File()):
     record, role = session_for(db, session_id, user, True)
     if mixed and role != "interviewer":
         raise HTTPException(403, "Only the interviewer can upload mixed call audio")
@@ -65,6 +61,8 @@ async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client
     existing = db.scalar(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == record.id, InterviewAudioChunk.speaker == speaker, InterviewAudioChunk.client_id == client_id))
     if existing:
         return {"id": existing.id, "status": existing.status}
+    if not get_settings().assemblyai_api_key.get_secret_value().strip():
+        raise HTTPException(503, "AssemblyAI transcription is not configured")
     if not record.started_at or not both_consented(record):
         raise HTTPException(409, "Both participants must consent and the interview must start before capture")
     now = datetime.now(timezone.utc)
@@ -85,7 +83,7 @@ async def upload_audio(session_id: UUID, user: CurrentUser, db: Database, client
         raise HTTPException(413, "Audio chunk is too large")
     duration = validate_audio(audio)
     chunk = InterviewAudioChunk(interview_id=record.id, speaker=speaker, client_id=client_id, offset_ms=offset_ms, duration_ms=duration,
-                                audio=audio, transcription_provider=get_settings().interview_transcription_provider)
+                                audio=audio, transcription_provider=TRANSCRIPTION_PROVIDER)
     db.add(chunk)
     db.commit()
     return {"id": chunk.id, "status": chunk.status}

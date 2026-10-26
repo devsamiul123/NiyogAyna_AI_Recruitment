@@ -32,7 +32,7 @@ test('browser audio retention removes old and undated chunks across sessions bef
     return request
   } }
   const queue = audioQueue(indexedDB)
-  await queue.put({ client_id: 'fresh', session_id: 'room', role: 'interviewer', offset_ms: 1000, blob: pcmWav(new Float32Array(10)) })
+  await queue.put({ client_id: 'fresh', session_id: 'room', role: 'interviewer', transcription_provider: 'assemblyai', offset_ms: 1000, blob: pcmWav(new Float32Array(10)) })
   assert.deepEqual((await queue.list('room', 'interviewer')).map(row => row.client_id), ['fresh'])
   assert.deepEqual([...rows.keys()], ['fresh'])
   assert(Number.isFinite(rows.get('fresh').saved_at))
@@ -74,7 +74,7 @@ test('continuous worklet sends complete chunks and flushes the final partial chu
   assert.equal(chunks[1].samples.length, 16128)
 })
 test('stored unsent audio survives a failed upload and retries with the same id and timestamp', async () => {
-  const rows = [{ client_id: 'audio-key', session_id: 'room', role: 'interviewer', offset_ms: 4000, blob: pcmWav(new Float32Array(16000)) }]
+  const rows = [{ client_id: 'audio-key', session_id: 'room', role: 'interviewer', transcription_provider: 'assemblyai', offset_ms: 4000, blob: pcmWav(new Float32Array(16000)) }]
   let fail = true
   const calls = []
   const queue = { list: async (id, role) => rows.filter((row) => row.session_id === id && row.role === role), remove: async (id) => rows.splice(rows.findIndex((row) => row.client_id === id), 1), close() {} }
@@ -141,7 +141,7 @@ test('new microphone chunks reach durable storage while an upload is still waiti
 })
 
 test('slow uploads do not block caption polling and completed rooms stop polling after draining', async () => {
-  const rows = [{ client_id: 'key', session_id: 'room', role: 'interviewer', offset_ms: 0, blob: pcmWav(new Float32Array(16000)) }]
+  const rows = [{ client_id: 'key', session_id: 'room', role: 'interviewer', transcription_provider: 'assemblyai', offset_ms: 0, blob: pcmWav(new Float32Array(16000)) }]
   let release, polls = 0, scheduled = 0
   const flow = useInterviewTranscript({ queue: { list: async () => [...rows], remove: async () => rows.pop(), close() {} },
     schedule: () => ++scheduled, cancel() {}, api: async (path, options) => {
@@ -215,7 +215,7 @@ test('host captures two isolated WebRTC tracks with durable participant labels',
 
 test('deleted session purges its pending audio and captions while preserving another sessions audio', async () => {
   const rows = [
-    { client_id: 'gone', session_id: 'room', role: 'interviewer', blob: pcmWav(new Float32Array(16000)) },
+    { client_id: 'gone', session_id: 'room', role: 'interviewer', transcription_provider: 'assemblyai', blob: pcmWav(new Float32Array(16000)) },
     { client_id: 'keep', session_id: 'other-room', role: 'interviewer', blob: pcmWav(new Float32Array(16000)) },
   ]
   let schedules = 0
@@ -232,4 +232,25 @@ test('deleted session purges its pending audio and captions while preserving ano
   assert.equal(schedules, 0)
   assert.ok(transcript.error.value.includes('session was deleted'))
   await transcript.stop()
+})
+
+
+test('retired or untagged browser audio is discarded without a cloud upload', async () => {
+  const rows = [
+    { client_id: 'old', session_id: 'room', role: 'interviewer', blob: pcmWav(new Float32Array(16000)) },
+    { client_id: 'groq', session_id: 'room', role: 'interviewer', transcription_provider: 'groq', blob: pcmWav(new Float32Array(16000)) },
+  ]
+  const uploads = []
+  const transcript = useInterviewTranscript({ queue: { list: async () => [...rows], remove: async id => rows.splice(rows.findIndex(row => row.client_id === id), 1), close() {} },
+    schedule: () => 1, cancel() {}, api: async (path, options) => {
+      if (options?.method) uploads.push(options)
+      return { turns: [], total: 0, pending: 0, errors: [] }
+    } })
+  try {
+    await transcript.load({ id: 'room', role: 'interviewer' })
+    await flush()
+    assert.equal(rows.length, 0)
+    assert.equal(uploads.length, 0)
+    assert.equal(transcript.unsent.value, 0)
+  } finally { await transcript.stop() }
 })

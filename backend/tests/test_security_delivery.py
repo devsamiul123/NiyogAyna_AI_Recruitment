@@ -79,7 +79,7 @@ def test_dependency_pins_secret_defaults_and_persistent_volumes():
         assert all(version[0].isdigit() for version in package[group].values())
     settings = Settings(_env_file=None)
     assert Settings.model_fields["cv_storage_dir"].default == "data/cvs"
-    assert all(not getattr(settings, field).get_secret_value() for field in ["gemini_api_key", "groq_api_key", "smtp_password", "postgres_password"])
+    assert all(not getattr(settings, field).get_secret_value() for field in ["gemini_api_key", "groq_api_key", "assemblyai_api_key", "smtp_password", "postgres_password"])
     text = (root / "compose.yaml").read_text()
     assert "postgres_data:/var/lib/postgresql/data" in text
     assert "candidate_cvs:/app/data/cvs" in text

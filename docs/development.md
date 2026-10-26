@@ -28,6 +28,14 @@ Run one worker process. It handles AI requests, company documents, job publicati
 
 From `frontend`, run `npm ci` and `npm run dev`. Vite proxies `/api` to `http://127.0.0.1:8000`; set `API_PROXY_TARGET` if the backend port differs. In PowerShell with script execution disabled, use `npm.cmd`.
 
+## AssemblyAI interview transcription
+
+Set `ASSEMBLYAI_API_KEY`, `ASSEMBLYAI_SPEECH_MODEL` and `ASSEMBLYAI_LANGUAGE` in both API and worker environments. Model/language-only changes take effect after recreating backend/worker. `ASSEMBLYAI_LANGUAGE=en` sends JSON-encoded `language_codes=["en"]` for Universal Pro; `auto` (backend default) omits steering. Steering biases recognition rather than strictly rejecting other languages. The English-only model needs no steering; legacy Multilingual rejects `en` before upload because it does not support the parameter. Speech configuration is independent of the text-model selector; no local speech package, model cache or Groq audio adapter remains. `ASSEMBLYAI_TIMEOUT_SECONDS` bounds the whole streaming request (10-120 seconds, default 30); `INTERVIEW_TRANSCRIPTION_CONCURRENCY` remains 1-4, default 2. Each queued chunk uses a separate provider connection, preserving the existing storage/labels and final-result polling.
+
+`integrations/assemblyai.py` handles fixed-host v3 streaming and `interviews/room/speech.py` validates WAV/silence and delegates. A key is obtained from AssemblyAI Dashboard > project > API Keys. Set `ASSEMBLYAI_SPEECH_MODEL` to `universal-3-6-pro` (default), `universal-3-5-pro`, `universal-streaming-english` or `universal-streaming-multilingual`. Unsupported/retired or pre-recorded-only IDs fail configuration validation. Universal streaming has no Bengali/Bangla support; other text/speech providers are not silent fallbacks. Set the key server-side only. New consent names AssemblyAI, and retired-provider queued audio is discarded without outbound transfer. Migration 0037 changes only the new-record provider default; saved text/provider metadata remains.
+
+Run `python -m pytest tests/test_interview_speech.py tests/test_interview_transcripts.py -q` with the development environment. Connections and credentials in these tests are fictional; live recognition, streaming quotas, network latency and billing require separate checks. Existing unused speech-cache volumes are not deleted by this change.
+
 ## Finding backend code
 
 `app/main.py` starts the API; `app/api/router.py` registers feature routers and the shared interviewer permission boundary. `app/worker.py` starts all background loops. Page/workspace code belongs in `app/modules/<workspace>/`; reusable services belong in `app/shared/`. See the [page-to-source map](codebase-map.md) for current routes, files and queued workflows:

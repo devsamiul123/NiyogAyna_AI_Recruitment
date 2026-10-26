@@ -21,7 +21,7 @@ from test_interview_transcripts import setup_capture, audio
 
 def test_host_can_upload_labelled_remote_track_but_candidate_cannot_claim_roles(client, db):
     _, path = setup_capture(client, db)
-    payload = {"client_id": str(uuid4()), "offset_ms": "0", "speaker_label": "candidate"}
+    payload = {"transcription_provider": "assemblyai", "client_id": str(uuid4()), "offset_ms": "0", "speaker_label": "candidate"}
     response = client.post(path + "/audio", data=payload, files={"file": ("audio.wav", audio(), "audio/wav")})
     assert response.status_code == 202, response.text
     assert db.get(InterviewAudioChunk, UUID(response.json()["id"])).speaker == "candidate"

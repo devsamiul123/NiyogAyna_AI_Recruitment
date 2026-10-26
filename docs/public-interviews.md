@@ -63,7 +63,7 @@ The connector must show as connected in Cloudflare. The host needs outbound conn
 1. Use fictional accounts/data. Schedule an interview and have both assigned participants join.
 2. Connect the host via Wi-Fi and the candidate via mobile data or another router.
 3. Verify audio/video in both directions, mute, camera toggle, audio-only join, Leave/Reconnect and recovery after a brief network interruption. One tab per participant is recommended; a duplicate LiveKit identity can replace its previous connection.
-4. Start the interview and obtain both transcription consents. Verify that only the interviewer sees captions and that the two audio tracks retain speaker labels. LiveKit carries media; existing local/Groq recognition still runs through the application worker.
+4. Start the interview and obtain both transcription consents. Verify that only the interviewer sees captions and that the two audio tracks retain speaker labels. LiveKit carries media; AssemblyAI recognition runs through the existing application worker and requires ASSEMBLYAI_API_KEY plus both participants' cloud-transcription consent.
 5. End the interview. Verify both clients leave the media room, saved transcripts remain available and new token requests are rejected. Deleting an interview/candidate also attempts server-side room deletion.
 
 ## 7. Routine operation and troubleshooting

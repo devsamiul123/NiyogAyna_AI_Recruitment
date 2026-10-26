@@ -98,6 +98,7 @@ watch(
     transcriptLoaded,
     ending,
     () => session.value?.status,
+    () => session.value?.transcription_configured,
     () => JSON.stringify(session.value?.transcription_consent)
   ],
   async () => {
@@ -110,6 +111,7 @@ watch(
       transcriptLoaded.value &&
       value.role === 'interviewer' &&
       value.status === 'in_progress' &&
+      value.transcription_configured !== false &&
       connected.value &&
       localStream.value &&
       remoteStream.value &&
@@ -248,23 +250,22 @@ onUnmounted(() => {
           </button>
         </div>
         <div class="caption-controls">
+          <p v-if="session.transcription_configured === false" class="notice">Transcription is unavailable. Ask the administrator to configure AssemblyAI.</p>
           <label v-if="session.status !== 'completed'" class="inline-choice"
             ><input
               type="checkbox"
               :checked="!!session.transcription_consent?.[session.role]?.enabled"
-              :disabled="consentBusy"
+              :disabled="consentBusy || (session.transcription_configured === false && !session.transcription_consent?.[session.role]?.enabled)"
               @change="changeConsent"
             />
-            I consent to microphone transcription{{
-              session.transcription_provider === 'groq' ? ' by Groq (cloud)' : ' on this server'
-            }}.</label
+            I consent to microphone transcription by AssemblyAI (cloud).</label
           >
           <span v-if="session.role === 'interviewer'" role="status" class="caption-state"
             >{{ transcriptStatus
             }}<template v-if="pending || unsent"> · {{ pending }} processing · {{ unsent }} unsent</template></span
           >
           <small v-if="session.status !== 'completed'"
-            >Both participants must consent. Speaker labels come from separate audio tracks. The interviewer’s computer captions the call in English and Bangla.
+            >Both participants must consent. Speaker labels come from separate audio tracks. AssemblyAI transcribes supported languages; Universal streaming does not support Bangla.
             Withdraw anytime.</small
           >
           <p v-if="transcriptError" class="notice error" role="alert">{{ transcriptError }}</p>

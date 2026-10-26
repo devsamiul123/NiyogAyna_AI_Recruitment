@@ -5,7 +5,7 @@ Local delivery candidate: `v0.6.0-rc.1`. This is a release candidate while the l
 ## Before the demonstration
 
 1. Follow the [README](../README.md) on the target machine. Create separate administrator, interviewer and fictional candidate accounts. Keep real applicant data and credentials out of demonstrations and screenshots.
-2. Select an actually available text model in the sidebar. Confirm Ollama has the configured 768-dimensional embedding model. Choose local or Groq speech and explain which data leaves the machine.
+2. Select an actually available text model in the sidebar. Confirm Ollama has the configured 768-dimensional embedding model. Configure ASSEMBLYAI_API_KEY for interview speech and explain that consented audio goes to AssemblyAI.
 3. Configure office hours/breaks/holidays if demonstrating constrained scheduling. Prepare a synthetic job and enough fictional CVs, including matches, close matches and unrelated CVs.
 4. Complete the recorded acceptance checklist before describing the installation or live call as verified. Preserve logs only after checking they contain safe operational metadata.
 

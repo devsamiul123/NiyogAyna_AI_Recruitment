@@ -34,7 +34,7 @@ def setup_capture(client, db):
 
 
 def send(client, path, data=None, client_id=None, offset=0, mixed=False):
-    return client.post(path + "/audio", data={"client_id": str(client_id or uuid4()), "offset_ms": str(offset), "mixed": str(mixed).lower()}, files={"file": ("audio.wav", audio() if data is None else data, "audio/wav")})
+    return client.post(path + "/audio", data={"transcription_provider": "assemblyai", "client_id": str(client_id or uuid4()), "offset_ms": str(offset), "mixed": str(mixed).lower()}, files={"file": ("audio.wav", audio() if data is None else data, "audio/wav")})
 
 
 class Recognizer:
@@ -153,29 +153,65 @@ def test_failed_audio_can_be_discarded_by_its_owner(client, db):
     assert client.get(path + "/transcript").json()["errors"] == []
 
 
-def test_provider_switch_requires_new_consent_and_preserves_existing_local_audio(client, db, monkeypatch):
-    from app.core.config import get_settings
+def test_retired_provider_audio_is_not_sent_to_assemblyai_and_needs_new_consent(client, db):
     value, path = setup_capture(client, db)
     first = send(client, path).json()
-    monkeypatch.setattr(get_settings(), "interview_transcription_provider", "groq")
+    chunk = db.get(InterviewAudioChunk, UUID(first["id"]))
+    chunk.transcription_provider = "local"
+    record = db.get(Interview, UUID(value["id"]))
+    record.transcription_consent = {role: {"enabled": True, "provider": "local"} for role in ["interviewer", "candidate"]}
+    db.commit()
     assert client.get(path).json()["transcription_consent"]["interviewer"]["enabled"] is False
     assert send(client, path).status_code == 409
+    calls = []
+    class Recognizer:
+        def transcribe(self, audio): calls.append(audio); return []
+    processor = worker(db, Recognizer())
+    processor.recover()
+    db.expire_all()
+    assert db.get(InterviewAudioChunk, UUID(first["id"])).status == "discarded"
+    assert calls == []
     client.post(path + "/transcription-consent", json={"enabled": True})
     login(client, "candidate")
     client.post(path + "/transcription-consent", json={"enabled": True})
     second = send(client, path).json()
+    assert asyncio.run(processor.run_one())
     db.expire_all()
-    assert db.get(InterviewAudioChunk, UUID(first["id"])).transcription_provider == "local"
-    assert db.get(InterviewAudioChunk, UUID(second["id"])).transcription_provider == "groq"
-    processor = worker(db)
+    assert db.get(InterviewAudioChunk, UUID(second["id"])).transcription_provider == "assemblyai"
+    assert len(calls) == 1
+
+
+def test_missing_assemblyai_key_blocks_new_consent_but_not_withdrawal(client, db, monkeypatch):
+    from app.core.config import get_settings
+    from pydantic import SecretStr
+    value, path = setup_capture(client, db)
+    monkeypatch.setattr(get_settings(), "assemblyai_api_key", SecretStr(""))
+    assert client.get(path).json()["transcription_configured"] is False
+    assert send(client, path).status_code == 503
+    assert client.post(path + "/transcription-consent", json={"enabled": True}).status_code == 503
+    assert client.post(path + "/transcription-consent", json={"enabled": False}).status_code == 200
+
+
+@pytest.mark.parametrize("when", ["before", "during"])
+def test_withdrawn_consent_blocks_remote_dispatch_or_late_save(client, db, when):
+    value, path = setup_capture(client, db)
+    chunk_id = UUID(send(client, path).json()["id"])
     calls = []
-    class Local:
-        def transcribe(self, audio): calls.append("local"); return []
-    class Cloud:
-        def transcribe(self, audio): calls.append("groq"); return []
-    processor.local_recognizer, processor.cloud_recognizer = Local(), Cloud()
-    assert asyncio.run(processor.run_one()) and asyncio.run(processor.run_one())
-    assert sorted(calls) == ["groq", "local"]
+    def withdraw():
+        client.post(path + "/transcription-consent", json={"enabled": False})
+    class Recognizer:
+        def transcribe(self, audio):
+            calls.append(True)
+            if when == "during": withdraw()
+            return [{"text": "Fictional", "start_ms": 0, "end_ms": 900}]
+    processor = worker(db, Recognizer())
+    state = processor.claim()
+    if when == "before": withdraw()
+    processor.process(state)
+    db.expire_all()
+    chunk = db.get(InterviewAudioChunk, chunk_id)
+    assert chunk.status == "discarded" and chunk.audio is None and chunk.result == []
+    assert len(calls) == (1 if when == "during" else 0)
 
 
 def test_audio_provider_migration_preserves_existing_audio_and_blocks_unsafe_downgrade(client, db):
@@ -184,6 +220,8 @@ def test_audio_provider_migration_preserves_existing_audio_and_blocks_unsafe_dow
     from sqlalchemy import text
     value, path = setup_capture(client, db)
     chunk_id = UUID(send(client, path).json()["id"])
+    db.get(InterviewAudioChunk, chunk_id).transcription_provider = "local"
+    db.commit()
     db.close()
     config = Config("alembic.ini")
     command.downgrade(config, "0019_interview_identity")
@@ -210,3 +248,33 @@ def test_saved_native_script_turns_are_read_without_rewriting_history(client, db
     result = client.get(path + "/transcript").json()
     assert result["turns"][0]["text"] == "\u0986\u09ae\u09bf \u09ad\u09be\u09b2\u09cb \u0986\u099b\u09bf"
     assert db.get(InterviewAudioChunk, row_id).result[0]["text"] == "আমি ভালো আছি"
+
+
+def test_old_browser_audio_cannot_be_relabelled_as_assemblyai(client, db):
+    value, path = setup_capture(client, db)
+    for provider in [None, "local", "groq"]:
+        payload = {"client_id": str(uuid4()), "offset_ms": "0"}
+        if provider: payload["transcription_provider"] = provider
+        assert client.post(path + "/audio", data=payload, files={"file": ("audio.wav", audio(), "audio/wav")}).status_code == 422
+    assert db.scalar(select(InterviewAudioChunk)) is None
+
+
+def test_assemblyai_default_migration_preserves_historical_transcripts(client, db):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import inspect
+    value, path = setup_capture(client, db)
+    identifier = UUID(send(client, path).json()["id"])
+    chunk = db.get(InterviewAudioChunk, identifier)
+    chunk.status, chunk.audio = "ready", None
+    chunk.result = [{"text": "Saved historical text", "start_ms": 0, "end_ms": 900}]
+    chunk.transcription_provider = "groq"
+    db.commit()
+    config = Config("alembic.ini")
+    command.downgrade(config, "0036_unified_advisor_applicants")
+    command.upgrade(config, "head")
+    db.expire_all()
+    saved = db.get(InterviewAudioChunk, identifier)
+    assert saved.transcription_provider == "groq" and saved.result[0]["text"] == "Saved historical text"
+    column = next(row for row in inspect(db.get_bind()).get_columns("interview_audio_chunks") if row["name"] == "transcription_provider")
+    assert column["default"].strip("'") == "assemblyai"

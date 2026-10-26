@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from app.core.config import get_settings
+from app.integrations.assemblyai import TRANSCRIPTION_PROVIDER
 from app.shared.applications.models import ApplicationCV, JobApplication
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
@@ -32,9 +33,15 @@ def session_for(db, session_id, user, lock=False):
     role = participant_role(db, record, user)
     return record, role
 
+def both_consented(record):
+    consent = record.transcription_consent or {}
+    return all(consent.get(role, {}).get("enabled") and consent.get(role, {}).get("provider") == TRANSCRIPTION_PROVIDER
+               for role in ["interviewer", "candidate"])
+
+
 def session_read(db, record, role):
     job, candidate = db.get(Job, record.job_id), db.get(Candidate, record.candidate_id)
-    provider = get_settings().interview_transcription_provider
+    provider = TRANSCRIPTION_PROVIDER
     consent = {speaker: {**value, "enabled": bool(value.get("enabled") and value.get("provider", "local") == provider)}
                for speaker, value in (record.transcription_consent or {}).items()}
     return {"id": record.id, "job_id": record.job_id, "candidate_id": record.candidate_id,
@@ -43,7 +50,8 @@ def session_read(db, record, role):
             "transcription_consent": consent, "server_now": datetime.now(timezone.utc), "status": record.status, "started_at": record.started_at, "ended_at": record.ended_at,
             "interviewer_joined_at": record.interviewer_joined_at, "candidate_joined_at": record.candidate_joined_at,
             "candidate_account_linked": bool(record.candidate_user_id or candidate.user_id), "role": role, "cv_id": record.cv_id,
-            "transcription_provider": get_settings().interview_transcription_provider}
+            "transcription_provider": TRANSCRIPTION_PROVIDER,
+            "transcription_configured": bool(get_settings().assemblyai_api_key.get_secret_value().strip())}
 
 def candidate_cv(db, candidate):
     linked = db.scalar(select(ApplicationCV).join(JobApplication).where(

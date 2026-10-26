@@ -202,5 +202,5 @@ def save_transcript(db, batch, item, job, generated):
         invitation.status, invitation.error_message = "cancelled", "Session completed with a synthetic test transcript"
     for index, (speaker, text) in enumerate(turns):
         db.add(InterviewAudioChunk(interview_id=interview.id, speaker=speaker, client_id=uuid4(), offset_ms=index * 15000,
-            duration_ms=14000, status="ready", result=[{"text": text, "start_ms": 0, "end_ms": 14000}], audio=None, transcription_provider="local"))
+            duration_ms=14000, status="ready", result=[{"text": text, "start_ms": 0, "end_ms": 14000}], audio=None, transcription_provider="synthetic"))
     item.interview_id, item.status, item.stage, item.error_message = interview.id, "succeeded", "complete", None

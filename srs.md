@@ -8,7 +8,7 @@ default headers/footers. This file contains its own print styles and page breaks
 @page {
   size: A4;
   margin: 18mm 16mm 19mm;
-  @top-right { content: "NA-SRS-001  |  Version 1.1"; font: 8pt Arial, sans-serif; color: #65758b; }
+  @top-right { content: "NA-SRS-001  |  Version 1.2"; font: 8pt Arial, sans-serif; color: #65758b; }
   @bottom-left { content: "NiyogAyna  |  Software Requirements Specification"; font: 8pt Arial, sans-serif; color: #65758b; }
   @bottom-right { content: counter(page); font: 8pt Arial, sans-serif; color: #65758b; }
 }
@@ -82,11 +82,11 @@ hr { margin: 20pt 0; border: 0; border-top: 1px solid #d2dde7; }
   </div>
   <div class="details">
     <p><strong>Document ID:</strong> NA-SRS-001</p>
-    <p><strong>Version:</strong> 1.1</p>
+    <p><strong>Version:</strong> 1.2</p>
     <p><strong>Date:</strong> 26 October 2026</p>
     <p><strong>Status:</strong> Draft for stakeholder review</p>
     <p><strong>Audience:</strong> Product stakeholders, developers, testers and evaluators</p>
-    <p class="baseline">Reviewed baseline: repository commit 83ff39f; database migrations through 0036.<br>Requirements describe intended behaviour. Verification limits are stated separately.</p>
+    <p class="baseline">Source baseline: commit 405e602 with the AssemblyAI working-tree update; database migrations through 0037.<br>Requirements describe intended behaviour. Verification limits are stated separately.</p>
   </div>
 </div>
 
@@ -110,6 +110,7 @@ hr { margin: 20pt 0; border: 0; border-top: 1px solid #d2dde7; }
 | --- | --- | --- |
 | 1.0 | 25 October 2026 | Initial full-project SRS incorporating the current workspaces, public interview access, integrations and unified Job Requirement Feasibility Advisor. |
 | 1.1 | 26 October 2026 | Source review: add synthetic interview, office-calendar, session-management, shared AI-selection and directory requirements; clarify semantic calculations, advisor safeguards, guest links and acceptance coverage. |
+| 1.2 | 26 October 2026 | Replace local/Groq speech recognition with AssemblyAI streaming, provider-specific consent and bounded final-turn processing. |
 
 ### Review and approval
 
@@ -242,7 +243,7 @@ Candidates and guests shall not receive recruitment scores, rankings, transcript
 
 The supported deployment consists of a Vue 3 interface, FastAPI API, Python worker and PostgreSQL with pgvector, orchestrated by Docker Compose. Chrome or Edge is recommended for interview media. Camera/microphone access requires a browser secure context.
 
-Text generation requires a configured supported provider and an available model. Semantic matching requires the configured 768-dimensional Ollama embedding model. Transcription uses local recognition by default or configured Groq recognition. SMTP, Blogger, Bluesky, Google Drive/Forms, LiveKit and Cloudflare are conditional integrations with separate credentials and availability.
+Text generation requires a configured supported provider and an available model. Semantic matching requires the configured 768-dimensional Ollama embedding model. Transcription uses AssemblyAI cloud streaming with server-side credentials and explicit provider consent. SMTP, Blogger, Bluesky, Google Drive/Forms, LiveKit and Cloudflare are conditional integrations with separate credentials and availability.
 
 ## 2.5 Excluded capabilities
 
@@ -432,7 +433,7 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-STT-02.** The system shall capture interviewer and candidate channels separately where available, retain speaker attribution and timestamps, and show captions only to the authorized interviewer.
 
-**FR-STT-03.** Recognition shall use the selected supported local/cloud transcription path. Cloud recognition shall require the applicable provider disclosure and consent.
+**FR-STT-03.** Recognition shall use AssemblyAI cloud streaming after explicit provider disclosure and consent. Each accepted audio chunk shall retain its provider identity; old-provider consent shall not authorize transfer to AssemblyAI.
 
 **FR-STT-04.** Saved transcripts shall be reopenable. Authorized speaker-label corrections shall preserve the source text and invalidate affected analysis snapshots.
 
@@ -441,6 +442,8 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 **FR-STT-06.** English/Bangla text shall be preserved when returned by recognition. The system shall not imply guaranteed recognition accuracy or identify multiple people sharing one microphone through channel labels alone.
 
 **FR-STT-07.** Terminal speech-recognition failure shall automatically discard the affected server audio and retain a visible transcript gap, so downstream review does not require a manual retry/discard action. Missing audio shall not be silently reconstructed or treated as proof of a poor answer.
+
+**FR-STT-08.** Outbound AssemblyAI sessions shall have a bounded deadline, response size and turn count, and shall be terminated explicitly. Only finalized turns shall persist; formatted revisions shall not create duplicate turns. Browser/server chunks tagged for retired providers or lacking the new browser provider marker shall not be transferred to AssemblyAI. Consent shall be checked before dispatch and before saving delayed output.
 
 ## 4.10 Candidate identity and profile - P2, conditional
 
@@ -604,7 +607,7 @@ Canonical and supported legacy routes shall enforce the same access rules. A dir
 | --- | --- |
 | Text providers | Discovered available models; server-side credentials; bounded calls, safe errors and policy-aware retries. Supported adapters include Ollama, Gemini, Mistral, Groq, OpenRouter and Cloudflare Workers AI. |
 | Ollama embeddings | Configured local/service endpoint and supported 768-dimensional vectors; incompatible dimensions shall be rejected. |
-| Speech recognition | Local recognition by default; conditional Groq transcription of consented audio. |
+| Speech recognition | AssemblyAI v3 streaming with environment-selected Universal streaming and server-side API-key authentication; no local/Groq speech fallback. |
 | Google Drive/Forms | Configured read-only OAuth access; bounded metadata/list/download requests; no Drive writes, form creation or automatic application-account association. |
 | Blogger/Bluesky | Explicit publication using approved saved content and server-side posting credentials; platform limits and uncertain writes remain visible. |
 | SMTP | Server-configured SSL or certificate-validated STARTTLS; bounded delivery, per-recipient history and explicit uncertain outcomes. |
@@ -614,7 +617,7 @@ Canonical and supported legacy routes shall enforce the same access rules. A dir
 
 ## 5.4 Hardware interfaces
 
-Interview media requires user-authorized microphones and, for video/identity capabilities, cameras. The application shall handle missing devices or denied access with actionable messages. Local text/speech models require operator-provided CPU, memory and storage capacity appropriate to the selected models; this baseline does not prescribe unverified minimum hardware.
+Interview media requires user-authorized microphones and, for video/identity capabilities, cameras. The application shall handle missing devices or denied access with actionable messages. Local text/embedding models require operator-provided CPU, memory and storage capacity appropriate to the selected models; this baseline does not prescribe unverified minimum hardware.
 
 # <a id="data-requirements"></a>6. Data requirements and lifecycle
 
@@ -798,7 +801,7 @@ Each acceptance record shall identify the tested revision, environment, input da
 | AC-06 Scoring integrity | Recompute weighted totals, show nullable/missing evidence correctly, exclude unmatched CVs and mark changed sources stale. Covers FR-SCR and BR-03/04. |
 | AC-07 Scheduling and mail | Verify score-70/Matching defaults, selection stability, office/time constraints, session-only mode, explicit email preview/send and uncertain-delivery handling. Covers FR-SCH. |
 | AC-08 Live room and guest access | Verify assigned participants, single-use grant scope, lifecycle, media controls and revocation. Complete a two-device call on the target network. Covers FR-INT and NFR-PERF-03. |
-| AC-09 Consent and transcript | Block capture without consent; preserve speaker/text/timestamps; expose gaps; stop on withdrawal; enforce raw-audio retention. Verify actual recognition latency and language quality separately. Covers FR-STT. |
+| AC-09 Consent and transcript | Block capture without AssemblyAI consent/key; reject retired or untagged provider uploads; preserve speaker/text/timestamps and saved history; deduplicate formatted finals; bound/terminate streams, expose gaps, stop on withdrawal and enforce raw-audio retention. Verify actual recognition latency and language quality separately. Covers FR-STT. |
 | AC-10 Optional identity | Verify consent, descriptor validation/encryption/expiry, withdrawal and unknown states without changing authorization. Covers FR-ID. |
 | AC-11 Analysis and report | Reject ineligible sources, ground retained findings, preserve missing dimensions, save current assessments, compare same-job rounds and print a readable source-backed report. Covers FR-ANA and FR-ASM. |
 | AC-12 Advisor calculation | Include mixed-source job CVs and unscored/unprocessed records; verify small/incomplete-pool warnings; verify exact baseline/unknown/gap counts, pair gain, locks, numeric bounds, source corrections and no implicit JD/score change. Covers FR-ADV-01 through FR-ADV-08 and FR-ADV-12/13. |
@@ -917,6 +920,7 @@ These values describe the current baseline. A configurable setting shall be vali
 | Shared text-model default | Gemini / `gemini-3.5-flash-lite`, subject to configured provider/model discovery; speech and embeddings are independent. |
 | Application session | Default 8 hours, configurable within the supported server range. |
 | Guest access | Room-scoped session for up to 8 hours; invitation grant expires 24 hours after scheduled start and is single-use. |
+| AssemblyAI speech | Server-side API key; ASSEMBLYAI_SPEECH_MODEL defaults to universal-3-6-pro, with Universal-3.5 Pro / English / Multilingual streaming alternatives; Universal streaming does not support Bangla; 30-second total request deadline (10-120 configurable), 1-4 concurrent chunks (default 2). |
 | Raw unprocessed audio | Default expiry after 30 minutes, enforced while cleanup runs. |
 | Transcript chunk admission | Up to 10 seconds / 350 KB per uploaded chunk; 120 outstanding chunks globally; 14,400 chunks and two-hour offsets per session. |
 | Face reference | One eligible expected-candidate reference; 256-dimensional descriptor; expiry after 30 days. |

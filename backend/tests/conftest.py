@@ -16,7 +16,8 @@ from app.shared.auth.security import hash_password
 
 
 @pytest.fixture
-def anonymous_client(tmp_path):
+def anonymous_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("ASSEMBLYAI_API_KEY", "fictional-assemblyai-key")
     database = tmp_path / "test.db"
     os.environ["DOCUMENT_STORAGE_DIR"] = str(tmp_path / "documents")
     os.environ["CV_STORAGE_DIR"] = str(tmp_path / "cvs")

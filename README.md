@@ -15,7 +15,7 @@ Follow these steps in order. Docker supplies Python, Node.js, PostgreSQL, pgvect
 - Install [Git](https://git-scm.com/install/).
 - Install and start [Docker Desktop](https://docs.docker.com/desktop/). On Windows, follow the [Windows installation guide](https://docs.docker.com/desktop/setup/install/windows-install/) and use Linux containers with the WSL 2 backend. Complete any required reboot before continuing. Linux users can instead install [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin.
 - Use a current Chrome or Edge browser for interview calls.
-- Keep an internet connection available for the initial images, packages and model downloads. Local AI and speech recognition need additional memory and disk space; requirements depend on the models you choose.
+- Keep an internet connection available for the initial images, packages and model downloads. Local Ollama models need additional memory and disk space; requirements depend on the models you choose.
 
 Open a new PowerShell window on Windows, or a terminal on Linux/macOS, and check:
 
@@ -58,7 +58,6 @@ FRONTEND_PORT=8080
 BACKEND_PORT=8000
 APPLICATION_BASE_URL=http://localhost:8080
 SESSION_COOKIE_SECURE=false
-INTERVIEW_TRANSCRIPTION_PROVIDER=local
 ```
 
 Provider and SMTP keys can stay blank while you start the app and create accounts. AI generation/scoring/analysis requires a text provider; semantic matching requires the Ollama embedding model. Configure those in step 6. Keep `.env` private and out of Git.
@@ -104,7 +103,7 @@ Configure the services required by the work you plan to run:
 | Start the UI, create accounts and collect CVs | Docker; no AI keys required |
 | Generate/refine job descriptions or analyze interview text | One configured text AI provider and an available model |
 | Run the full CV Extract pipeline | Approved JD, saved score weights, a text AI model and the Ollama embedding model below |
-| Transcribe calls | Prepared local speech model or Groq transcription configuration in step 7 |
+| Transcribe calls | AssemblyAI API key and internet access; see step 7 |
 | Send interview emails | SMTP configuration; scheduling without email does not require it |
 | Import Google Drive CVs | Optional server-side Google OAuth credentials |
 
@@ -153,24 +152,30 @@ After changing project `.env` settings, recreate the API and worker:
 docker compose up -d --no-deps --force-recreate backend worker
 ```
 
-### 7. Prepare speech recognition
+### 7. Configure AssemblyAI speech recognition
 
-Local transcription uses CPU **faster-whisper small**. The current recognizer explicitly passes English (`language="en"`) for local and Groq transcription; language handling is in `backend/app/modules/interviews/room/speech.py`. Prepare the model before the first call:
+Interview transcription uses AssemblyAI's Universal cloud Streaming API. Set `ASSEMBLYAI_SPEECH_MODEL` in `.env`; the default is `universal-3-6-pro`. Supported choices are `universal-3-6-pro`, `universal-3-5-pro`, `universal-streaming-english` and `universal-streaming-multilingual`. Universal streaming does not currently support Bengali/Bangla; selecting Multilingual does not add unsupported languages. See the [current model/language contract](https://www.assemblyai.com/docs/streaming/api-spec/streaming-websocket). Groq remains available separately for text generation.
 
-```bash
-docker compose exec worker python -m app.modules.interviews.room.speech
-```
+1. Sign in or create an account at [AssemblyAI](https://www.assemblyai.com/dashboard).
+2. Select your project, open **API Keys**, and create/copy a key. See [AssemblyAI's account guide](https://www.assemblyai.com/docs/faq/how-to-get-your-api-key). Only this API key is required; no OAuth client ID, secret, refresh token or LiveKit key is used for speech recognition.
+3. Add it to the root `.env`:
 
-The initial download needs internet; weights persist in the `speech_models` volume. No host Whisper installation is needed. Latency depends on CPU speed, noise and speech boundaries.
+   ```env
+   ASSEMBLYAI_API_KEY=your_assemblyai_api_key
+   ASSEMBLYAI_SPEECH_MODEL=universal-3-6-pro
+   ASSEMBLYAI_LANGUAGE=en
+   ASSEMBLYAI_TIMEOUT_SECONDS=30
+   INTERVIEW_TRANSCRIPTION_CONCURRENCY=2
+   ```
 
-Alternatively, use Groq cloud transcription **only for interviews**:
+4. Rebuild API/worker/frontend together: `docker compose up -d --build --wait backend worker frontend`. Migration 0037 changes the default for new audio records without rewriting saved transcripts or past provider consent.
+5. Both participants must enable the new **AssemblyAI (cloud)** consent before capture resumes. Old local/Groq consents do not authorize the new provider, and queued audio from retired providers is discarded with a visible gap rather than transferred.
 
-```env
-GROQ_API_KEY=your_groq_api_key
-INTERVIEW_TRANSCRIPTION_PROVIDER=groq
-```
+Set `ASSEMBLYAI_LANGUAGE=en` to steer Universal-3.6 Pro or Universal-3.5 Pro toward English using the provider's `language_codes=["en"]` option. This biases recognition toward English; it is not a strict rejection filter for other languages. Set `ASSEMBLYAI_LANGUAGE=auto` (the backend default) to omit language steering. The English-only model needs no steering; the legacy Multilingual model requires `auto` because it does not support this option.
 
-Recreate `backend worker` using the command above. The server sends consented audio to Groq's `whisper-large-v3-turbo` API. Speech models are excluded from text-model selectors. There is no automatic cloud fallback, and both participants must renew consent when the provider changes.
+Keep the key server-side; the browser sees configuration status only. Check account streaming access, credits and concurrency limits in the AssemblyAI dashboard. No model download is needed. Old `INTERVIEW_TRANSCRIPTION_PROVIDER`, `INTERVIEW_TRANSCRIPTION_MODEL`, `INTERVIEW_TRANSCRIPTION_THREADS` and `INTERVIEW_MODEL_CACHE` entries can be removed from your existing `.env`; they no longer select a speech backend. Keep `GROQ_API_KEY` if using Groq text models.
+
+The existing host capture and persisted short-chunk queue remain. Each non-silent chunk is sent to a bounded AssemblyAI WebSocket session; final turns are saved with the existing speaker/timestamp labels. This is not a continuous browser-to-provider stream, and capture, queue, connection and inference time still add latency. AssemblyAI streaming charges depend on connection duration, so sessions are explicitly terminated. See [language support](https://www.assemblyai.com/docs/universal-streaming/multilingual-transcription) and [session lifecycle](https://www.assemblyai.com/docs/streaming/message-sequence). Live recognition accuracy and latency need verification with your account/devices. To change the speech model after this code is built, edit ASSEMBLYAI_SPEECH_MODEL and run `docker compose up -d --no-deps --force-recreate backend worker`; no code edit or rebuild is needed for later model-only changes.
 
 ## Use the recruitment workflow
 
@@ -399,7 +404,6 @@ Persistent data is stored in Docker named volumes:
 | `candidate_cvs` | Original uploaded/generated CV files |
 | `company_documents` | Original company documents |
 | `interview_identity` | Face-reference encryption key and related private storage |
-| `speech_models` | Downloaded local transcription weights |
 | `mcp_sessions` | Private independently authenticated MCP session files |
 | `public_links` | Short-lived managed Quick Tunnel URL registry shared by API and worker |
 | `app_logs` | Application/worker logs |
@@ -461,7 +465,7 @@ For demonstrations, use the [demo guide](docs/delivery.md) and [editable slides]
 | Semantic matching fails | Confirm Ollama is reachable, `nomic-embed-text` is installed, CV text is extracted and the current JD is approved. |
 | Analysis times out or rejects evidence | Review saved speaker labels and provider/model settings; choose a compatible/faster text model or ask an admin to adjust Processing limits. Long CPU inference and provider quotas can still delay completion. |
 | Another device cannot join | Check reachable host IP/port, same LAN, firewall, browser secure-context exception and candidate account link. Media-only failures may need STUN/TURN. |
-| Captions are delayed | Prepare the local model or configure Groq, check worker backlog and CPU/network load; both participants must consent. |
+| Captions are delayed | Check ASSEMBLYAI_API_KEY, streaming access/credits, worker backlog and network load; both participants must renew AssemblyAI consent. The short-chunk pipeline still adds latency. |
 | Invitation is not delivered | Verify SMTP/security/sender permissions and History. Resend appears only for retryable failed delivery; SMTP acceptance does not guarantee inbox arrival. Managed public mail also needs a running tunnel. |
 | Blogger rejects publication | Check the token/client pairing, correct blog ID and posting permissions; renew expired authorization and recreate backend/worker. The generic error also covers OAuth refresh failures. |
 | Advisor cannot build/analyze | Confirm current JD-anchored criteria, extracted CV text, an available sidebar model and a running worker. Analyze needs at least one current evidence record; refresh after source changes. Check MCP connectivity/authentication if tools fail. |

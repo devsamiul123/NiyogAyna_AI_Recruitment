@@ -27,12 +27,12 @@ services:
       context: ./backend
     environment: &backend_environment
       POSTGRES_HOST: db
-      INTERVIEW_TRANSCRIPTION_MODEL: ${INTERVIEW_TRANSCRIPTION_MODEL:-small}
-      INTERVIEW_TRANSCRIPTION_PROVIDER: ${INTERVIEW_TRANSCRIPTION_PROVIDER:-local}
-      INTERVIEW_TRANSCRIPTION_THREADS: ${INTERVIEW_TRANSCRIPTION_THREADS:-4}
+      ASSEMBLYAI_API_KEY: ${ASSEMBLYAI_API_KEY:-}
+      ASSEMBLYAI_SPEECH_MODEL: ${ASSEMBLYAI_SPEECH_MODEL:-universal-3-6-pro}
+      ASSEMBLYAI_LANGUAGE: ${ASSEMBLYAI_LANGUAGE:-auto}
+      ASSEMBLYAI_TIMEOUT_SECONDS: ${ASSEMBLYAI_TIMEOUT_SECONDS:-30}
       INTERVIEW_TRANSCRIPTION_CONCURRENCY: ${INTERVIEW_TRANSCRIPTION_CONCURRENCY:-2}
       INTERVIEW_AUDIO_RETENTION_MINUTES: ${INTERVIEW_AUDIO_RETENTION_MINUTES:-30}
-      INTERVIEW_MODEL_CACHE: /app/data/speech_models
       INTERVIEW_IDENTITY_DIR: /app/data/interview_identity
       INTERVIEW_MEDIA_PROVIDER: ${INTERVIEW_MEDIA_PROVIDER:-p2p}
       LIVEKIT_URL: ${LIVEKIT_URL:-}
@@ -94,7 +94,6 @@ services:
       - company_documents:/app/data/company_documents
       - candidate_cvs:/app/data/cvs
       - interview_identity:/app/data/interview_identity
-      - speech_models:/app/data/speech_models
       - mcp_sessions:/app/data/mcp_sessions
       - public_links:/app/data/public_links
     ports:
@@ -121,7 +120,6 @@ services:
     volumes:
       - app_logs:/app/logs
       - company_documents:/app/data/company_documents
-      - speech_models:/app/data/speech_models
       - candidate_cvs:/app/data/cvs
       - interview_identity:/app/data/interview_identity
       - public_links:/app/data/public_links
@@ -154,7 +152,6 @@ volumes:
   app_logs:
   company_documents:
   candidate_cvs:
-  speech_models:
   interview_identity:
   mcp_sessions:
   public_links:

@@ -16,6 +16,6 @@ Pillow==12.3.0
 reportlab==5.0.1
 pgvector==0.5.1
 
-faster-whisper==1.2.1
+websockets==16.1.1
 cryptography==50.0.2
 mcp==2.3.0

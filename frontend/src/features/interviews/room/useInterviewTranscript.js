@@ -45,7 +45,13 @@ export function useInterviewTranscript(options = {}) {
       unsent.value = rows.length
       for (const row of rows) {
         if (current !== version || stopped) return
+        if (row.transcription_provider !== 'assemblyai') {
+          await queue.remove(row.client_id)
+          if (current === version) { unsent.value--; discarded.value++ }
+          continue
+        }
         const body = new FormData()
+        body.append('transcription_provider', row.transcription_provider)
         body.append('client_id', row.client_id)
         body.append('offset_ms', String(row.offset_ms))
         if (row.mixed) body.append('mixed', 'true')
@@ -169,6 +175,7 @@ export function useInterviewTranscript(options = {}) {
               }
               await queue.put({
                 client_id: rtc.crypto.randomUUID(),
+                transcription_provider: 'assemblyai',
                 session_id: scope.id,
                 role: scope.role,
                 offset_ms: Math.round(scope.offset + (data.startFrame / data.sampleRate) * 1000),

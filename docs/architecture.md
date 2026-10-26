@@ -13,7 +13,7 @@ flowchart LR
     W --> FILES
     W --> TEXT[Configured text model providers]
     W --> EMB[Ollama embeddings]
-    W --> STT[Local Whisper or Groq transcription]
+    W --> STT[AssemblyAI streaming transcription]
     W --> EXT[SMTP / publishing / Google Drive]
     CLIENT[Compatible MCP client] -->|stdio| MCP[Requirement advisor MCP server]
     API -->|stdio tools with current interviewer session| MCP
@@ -49,7 +49,7 @@ LangGraph graphs live in `shared/ai/workflow.py`, `modules/jobs/generation/workf
 
 ## Storage and deletion
 
-PostgreSQL stores business records, vectors, queues and transcript text. Named volumes keep original CVs, company documents, local speech models, the identity encryption key, MCP session files and logs. CVs are private UUID-based PDF/DOCX files outside the web root. Recreating containers reuses volumes; deleting volumes destroys that deployment's stored data.
+PostgreSQL stores business records, vectors, queues and transcript text. Named volumes keep original CVs, company documents, the identity encryption key, MCP session files and logs. CVs are private UUID-based PDF/DOCX files outside the web root. Recreating containers reuses volumes; deleting volumes destroys that deployment's stored data.
 
 Candidate erasure locks owned records and removes linked applications/CVs/rounds and derived results. Private-file cleanup is queued in the same transaction. Minimal Drive import IDs can remain as deduplication tombstones; the importer never deletes external Drive files. Raw audio and OCR scratch retention depend on running cleanup processes. See [privacy limits](privacy.md) and [verified results](verification.md).
 

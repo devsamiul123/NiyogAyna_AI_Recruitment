@@ -46,7 +46,7 @@ def setup_logging(component="api"):
     logger.addHandler(handler)
     logger.setLevel(logging.INFO)
     logger.propagate = False
-    for name in ["httpx", "httpcore", "langsmith", "uvicorn.access"]:
+    for name in ["httpx", "httpcore", "langsmith", "uvicorn.access", "websockets"]:
         logging.getLogger(name).setLevel(logging.CRITICAL)
 
 def log_event(tag, event, level=logging.INFO, **context):
