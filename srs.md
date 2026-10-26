@@ -8,7 +8,7 @@ default headers/footers. This file contains its own print styles and page breaks
 @page {
   size: A4;
   margin: 18mm 16mm 19mm;
-  @top-right { content: "NA-SRS-001  |  Version 1.0"; font: 8pt Arial, sans-serif; color: #65758b; }
+  @top-right { content: "NA-SRS-001  |  Version 1.1"; font: 8pt Arial, sans-serif; color: #65758b; }
   @bottom-left { content: "NiyogAyna  |  Software Requirements Specification"; font: 8pt Arial, sans-serif; color: #65758b; }
   @bottom-right { content: counter(page); font: 8pt Arial, sans-serif; color: #65758b; }
 }
@@ -82,11 +82,11 @@ hr { margin: 20pt 0; border: 0; border-top: 1px solid #d2dde7; }
   </div>
   <div class="details">
     <p><strong>Document ID:</strong> NA-SRS-001</p>
-    <p><strong>Version:</strong> 1.0</p>
-    <p><strong>Date:</strong> 25 October 2026</p>
+    <p><strong>Version:</strong> 1.1</p>
+    <p><strong>Date:</strong> 26 October 2026</p>
     <p><strong>Status:</strong> Draft for stakeholder review</p>
     <p><strong>Audience:</strong> Product stakeholders, developers, testers and evaluators</p>
-    <p class="baseline">Baseline: repository commit 836f4b8; database migrations through 0036.<br>Requirements describe intended behaviour. Verification limits are stated separately.</p>
+    <p class="baseline">Reviewed baseline: repository commit 83ff39f; database migrations through 0036.<br>Requirements describe intended behaviour. Verification limits are stated separately.</p>
   </div>
 </div>
 
@@ -99,7 +99,7 @@ hr { margin: 20pt 0; border: 0; border-top: 1px solid #d2dde7; }
 | Product | NiyogAyna: Agentic AI From Job Creation to Hiring Decision |
 | Specification owner | NiyogAyna project maintainer |
 | Document purpose | Define the product's scope, externally observable behaviour, constraints and acceptance conditions. |
-| Baseline date | 25 October 2026, Asia/Dhaka |
+| Baseline date | 26 October 2026, Asia/Dhaka |
 | Approval state | Review pending; no stakeholder approval is implied. |
 | Source of implementation status | `docs/progress.md` and `docs/verification.md` |
 | Change control | Review changes to requirements, dependent workflows, data, interfaces and acceptance tests together. |
@@ -109,6 +109,7 @@ hr { margin: 20pt 0; border: 0; border-top: 1px solid #d2dde7; }
 | Version | Date | Description |
 | --- | --- | --- |
 | 1.0 | 25 October 2026 | Initial full-project SRS incorporating the current workspaces, public interview access, integrations and unified Job Requirement Feasibility Advisor. |
+| 1.1 | 26 October 2026 | Source review: add synthetic interview, office-calendar, session-management, shared AI-selection and directory requirements; clarify semantic calculations, advisor safeguards, guest links and acceptance coverage. |
 
 ### Review and approval
 
@@ -257,7 +258,7 @@ Email verification, password recovery, login throttling, built-in malware scanni
 2. The interviewer creates a JD, reviews generated content, sets score weights and approves the current version.
 3. The interviewer opens applications and optionally publishes the approved JD with application links.
 4. Candidates submit CVs, or the interviewer collects them through bulk upload or explicit Drive import.
-5. Applied Jobs processes a saved CV cohort through extraction, summaries, semantic matching and scoring.
+5. CV Extract (the Applied Jobs workspace) processes a saved CV cohort through extraction, summaries, semantic matching and scoring.
 6. The interviewer reviews the shortlist and schedules selected applicants through the invitation workflow.
 7. Authorized participants join the interview; consent determines whether transcription or identity processing is permitted.
 8. After completion, Analysis & Reports runs the five-stage review and saves source-checked assessments.
@@ -389,7 +390,7 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-SCH-02.** The interviewer shall explicitly select applicants and review recipient details. Filter changes shall remove hidden selections, and the displayed roster shall preserve CV/application identity independently of edited email addresses.
 
-**FR-SCH-03.** Scheduling shall validate future, timezone-aware appointments against office hours, breaks, holidays and relevant conflicts. Repeated rounds for a candidate/job shall be permitted.
+**FR-SCH-03.** Scheduling shall validate future, timezone-aware appointments against the configured office calendar. An identical candidate/job/start-time appointment shall not be duplicated; repeated rounds at different times shall be permitted. The current allocator is not a general cross-job staff-availability or overlapping-meeting resolver.
 
 **FR-SCH-04.** The workflow shall support Candidates, Date & Time and conditional Email Preview stages, with an option to save sessions without sending email.
 
@@ -398,6 +399,14 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 **FR-SCH-06.** Delivery history shall distinguish queued, sent, failed, cancelled and uncertain outcomes as applicable. Sent shall mean SMTP acceptance, not guaranteed inbox delivery; ambiguous delivery shall not be blindly retried.
 
 **FR-SCH-07.** Where guest invitations are enabled, a single-use grant shall exchange for limited access to its assigned room. Replacement, expiry, schedule/contact changes, completion or deletion shall revoke affected access.
+
+**FR-SCH-08.** Invitation-body editing shall support only the plain-text placeholders `{{candidate_name}}`, `{{job_title}}`, `{{interview_time}}` and `{{meeting_url}}`. Name and link placeholders shall remain present. Preview shall resolve the selected recipient; delivery shall substitute values once without executing template code or HTML.
+
+**FR-SCH-09.** History shall show candidate, interview time and email-delivery state. Resend shall be visible only for failed deliveries with attempts remaining; the server shall revalidate the current contact, session, source and time before requeueing. Sent, uncertain, cancelled and exhausted deliveries shall not use that retry action.
+
+**FR-SCH-10.** Your Sessions shall follow the selected job, allow candidate-name search and default to Scheduled, including in-progress rounds. Completed shall be a separate filter; rows shall be ordered newest-created first rather than by appointment date.
+
+**FR-SCH-11.** The owner shall be able to confirm deletion of one or several selected sessions. Related transcripts, audio, invitation/access records and derived round analysis/assessments shall be removed through the linked-data cleanup rules. Unrelated rounds, applications and login accounts shall remain.
 
 ## 4.8 Interview room and media - P1
 
@@ -413,6 +422,10 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-INT-06.** Public interview origins and optional tunnel controls shall remain administrator/operator managed. A working HTTP tunnel shall not be represented as providing WebRTC media relay or a stable permanent address.
 
+**FR-INT-07.** Guest email links shall identify the exact interview room and carry an opaque invitation token in the URL fragment. Exchange shall remove the token from browser/router history and create a separate room-scoped cookie, without creating a full candidate login. Persisted history shall retain a clean link and hashed access credentials only.
+
+**FR-INT-08.** With managed Quick Tunnel enabled, email submission/delivery shall require a valid live public origin. Delivery shall use the current origin; stopping or restarting the tunnel shall not imply that old emailed URLs continue to work. Stable-domain and temporary-origin setup shall remain distinguishable.
+
 ## 4.9 Consent and transcript - P1
 
 **FR-STT-01.** Audio capture for transcription shall require both participants' current consent and a started interview. Withdrawal, completion or call loss shall stop new capture.
@@ -426,6 +439,8 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 **FR-STT-05.** Temporary upload failures shall permit bounded retry of retained browser chunks. Recognition failures shall expose gaps and clear raw server audio according to the retention policy.
 
 **FR-STT-06.** English/Bangla text shall be preserved when returned by recognition. The system shall not imply guaranteed recognition accuracy or identify multiple people sharing one microphone through channel labels alone.
+
+**FR-STT-07.** Terminal speech-recognition failure shall automatically discard the affected server audio and retain a visible transcript gap, so downstream review does not require a manual retry/discard action. Missing audio shall not be silently reconstructed or treated as proof of a poor answer.
 
 ## 4.10 Candidate identity and profile - P2, conditional
 
@@ -451,9 +466,13 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-ANA-06.** Interview quality review shall report evidenced question value, competency coverage, speaking balance and improvement suggestions, with word-count-derived balance distinguished from measured speaking duration. This analysis is P2.
 
-**FR-ANA-07.** The combined review workflow shall order Q&A, claims, interview scores, quality and assessment across the selected rounds. Failures shall remain visible, and explicit resume shall target missing, failed or outdated stages while reusing current results.
+**FR-ANA-07.** One explicit start shall run Q&A, claims, interview scores, quality and assessment across the selected rounds. Each stage shall finish for all selected rounds before the next stage begins; records that fail prerequisites shall not advance. Failures shall remain visible, and explicit resume shall target missing, failed or outdated stages while reusing current results.
 
 **FR-ANA-08.** The interface shall show compact completion/status summaries and expandable findings/history. Opening the page or a result drawer shall not queue new analysis.
+
+**FR-ANA-09.** Q&A output shall tolerate absent/null optional findings while validating any retained evidence. It shall distinguish interview, no-interview and uncertain conversation states. No-interview shall require representative exact transcript evidence and no retained Q&A pairs; missing audio or an empty model response alone shall remain uncertain.
+
+**FR-ANA-10.** Analysis & Reports shall select the first available job on entry and support individual, selected or bulk completed-round processing. Status filters shall include not analyzed (default), analyzed, need attention and all. Current completed results shall not be selected for duplicate processing; retry/resume shall retain current successful stages.
 
 ## 4.12 Assessment, comparison and reports - P1
 
@@ -497,6 +516,10 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-ADV-13.** The system shall retain bounded report history and safe tool-call metadata. Changed sources and pre-unification separate-pool reports shall be marked outdated rather than presented as current analyses.
 
+**FR-ADV-14.** Initial criterion drafts shall be a local editing aid, not an automatic semantic interpretation or confirmation of the JD. The recruiter shall review compound requirements, exact excerpts and criterion types. Protected-trait criteria and duplicate identifiers shall be rejected; version/revision conflicts shall require refresh before saving.
+
+**FR-ADV-15.** Readiness shall include every saved job CV, including unprocessed, failed or outdated evidence. Evidence extraction shall not require the CV to pass semantic matching or scoring. Analysis shall require at least one current evidence-ready CV. Fewer than five evidence-ready CVs shall trigger an exploratory-result warning, and incomplete evidence shall remain explicit rather than being removed from the denominator.
+
 ## 4.14 Administration, erasure and background operations - P1
 
 **FR-OPS-01.** Administrators shall configure the office calendar and supported processing timeout/attempt policy. Newly submitted work shall snapshot the policy; later policy edits shall not silently change an active run.
@@ -511,6 +534,38 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-OPS-06.** When a CV is deleted, its advisor evidence shall be deleted. Job-level aggregate history shall become stale after cohort changes and remain subject to retention; deleting the job shall remove its advisor configuration and reports.
 
+**FR-OPS-07.** Office Calendar shall support common opening/closing times and lunch/breaks, weekly holidays, weekday overrides, dated holidays and date-specific office overrides in the configured timezone. Explicit breaks shall fit within same-day office hours and shall not overlap. Short-day overrides shall inherit only common breaks that fit their hours.
+
+**FR-OPS-08.** When enabled, the calendar shall require a maintained start/end range. The date picker shall expose unavailable dates and break/office information. Slot allocation shall advance through working windows and days, preserving the requested interval and rejecting a batch that cannot fit before the maintained range ends. Disabled/unconfigured office rules shall allow otherwise-valid future times.
+
+**FR-OPS-09.** Calendar changes shall use version checks. A scheduling preview based on an outdated calendar shall be refreshed before submission rather than silently saved against changed rules.
+
+## 4.15 Candidate directory and workspace summaries - P1
+
+**FR-DIR-01.** The candidate directory shall show compact, searchable records from the interviewer's owned jobs, with a job filter. The interface shall not offer manual candidate creation as an alternative to supported application/CV intake.
+
+**FR-DIR-02.** Directory summaries shall show application counts, semantically eligible-job counts, appointed interview rounds and participated rounds. A job-specific score shall be shown only when one job is selected. Synthetic completed rounds shall not count as actual candidate attendance.
+
+**FR-DIR-03.** The interviewer overview shall summarize accessible job, candidate and session activity without exposing other owners' records. Candidate and administrator landing pages shall retain their own role-specific scope.
+
+## 4.16 Synthetic interview generation - P2, testing only
+
+**FR-TST-01.** Interviews Schedule shall offer explicit bulk transcript generation for existing eligible scheduled sessions linked to current scored matching/close CVs. The selectable list shall show one row per session, including separate rounds for the same candidate. Sessions with existing participant activity, audio/transcripts, completed/synthetic state or active duplicate generation shall be excluded.
+
+**FR-TST-02.** The interviewer shall choose question count, English/Bangla/mixed language and follow-up inclusion. The selected text model shall use job/CV source content to generate interviewer questions and candidate answers with varied competency coverage, answer quality and CV-claim consistency. Bengali output shall use Bengali script rather than transliteration; variation labels shall describe requested test scenarios, not verified outcomes.
+
+**FR-TST-03.** Generation shall persist a bounded batch with per-session progress, saved model/policy, cancellation and safe errors. It shall recheck ownership and the job/CV/session snapshot before saving, and shall not overwrite an interview that changed or acquired participant activity during generation.
+
+**FR-TST-04.** Success shall populate the same scheduled session with speaker-labelled text, preserve its identifier and appointment, mark it synthetic/completed and cancel applicable pending invitation delivery. Generated timestamps shall be identified as simulated; no real audio, attendance or candidate performance shall be claimed. Synthetic results shall remain visibly labelled during analysis, assessment and comparison.
+
+## 4.17 Shared text-model selection - P1
+
+**FR-AI-01.** A compact expandable AI Provider item in the interviewer sidebar shall own the shared text-provider/model selection for new generation, CV analysis/scoring, interview analysis, advisor evidence and synthetic-transcript requests. Speech recognition and semantic embeddings shall retain separate configuration and shall not appear as interchangeable text-generation models.
+
+**FR-AI-02.** Selection shall be retained per interviewer account in browser storage without provider credentials. Sign-out shall clear in-memory state and prevent late discovery responses from restoring another user's selection. Each new queued request shall retain its submitted model; changing the sidebar shall not change existing work.
+
+**FR-AI-03.** Provider/model discovery shall expose availability/configuration errors. The default text selection is Gemini / `gemini-3.5-flash-lite`; if unavailable, an explicit available selection shall be required rather than a claim that the default is usable. This default is configuration behaviour, not a guarantee of provider availability or pricing.
+
 # <a id="interfaces"></a>5. External interface requirements
 
 ## 5.1 User interfaces
@@ -521,14 +576,16 @@ The interface shall use consistent navigation, terminology, native-sized control
 | --- | --- |
 | Jobs | `/jobs`; create, inspect, edit, approve and manage owned JDs. |
 | Publishing | `/jobs/:jobId/publish`; intake, links, previews and platform history. |
-| Applied Jobs | `/cv-workspace/:jobId`; collect, process and review job CVs and scores. |
+| CV Extract (Applied Jobs) | `/cv-workspace/:jobId`; collect, process and review job CVs and scores. |
 | Requirement advisor | `/jobs/:jobId/feasibility`; confirm criteria, inspect evidence and simulate changes. |
-| Interviews | `/interviews`; roster, scheduling, sessions and delivery. |
+| Interviews Schedule | `/interviews`; scored roster, scheduling, synthetic transcripts, sessions and delivery. |
 | Interview entry | `/interviews/:sessionId`; assigned participant/guest entry and room access. |
 | Analysis & Reports | `/analysis-reports`; completed rounds, combined analysis, comparison and reports. |
 | Candidates | `/candidates`; owned candidate directory and scoped erasure. |
 | Candidate portal | `/candidate/*`; own jobs, applications, account and interviews. |
 | Administration | `/admin/*`; accounts, processing policy, calendar, documents, public access and diagrams. |
+
+The CV and analysis workspaces shall open the first available job without requiring a job-card selection. One reusable result drawer shall consolidate CV details/scores; interview analysis and report details shall use a closable right-side drawer, approximately 70% of desktop width and full width on small screens. Primary workflow panels shall use concise stage counts and a central start action; history and technical details shall be expandable.
 
 Canonical and supported legacy routes shall enforce the same access rules. A direct URL shall not bypass authorization.
 
@@ -577,6 +634,8 @@ Interview media requires user-authorized microphones and, for video/identity cap
 | Analyses and assessments | Interview/kind, source fingerprints, nullable findings, citations, component scores and saved round snapshot. |
 | Advisor | Current confirmed job criteria, per-CV source-linked evidence and bounded job-level aggregate reports/tool trace. |
 | Operational work | Queue/run identifiers, selected policy, stages, attempts, cancellation state, safe errors and cleanup records. |
+| Office calendar | Versioned singleton policy, timezone, maintained range, common hours/breaks, weekly closures and weekday/date exceptions. |
+| Synthetic interview work | Batch/item status, requested variation, source fingerprint, selected model, saved policy and target session; simulated evidence remains distinct from actual participation. |
 
 ## 6.2 Integrity requirements
 
@@ -625,7 +684,7 @@ Migrations shall preserve existing source/business records unless an authorized 
 
 **BR-06 - Assessment components.** CV and interview components shall remain separately inspectable. Consolidation shall not invent a new undifferentiated hiring score; missing optional analyses shall be explicit.
 
-**BR-07 - Advisor baseline.** A CV is evidence-supported only when every mandatory criterion is supported. Any explicit negative criterion produces an explicit-gap classification; otherwise missing evidence produces an unresolved classification. Desirable criteria shall not exclude a CV.
+**BR-07 - Advisor baseline.** A CV is evidence-supported only when every mandatory criterion is supported. Any explicit negative mandatory criterion produces an explicit-gap classification; otherwise missing evidence produces an unresolved classification. Desirable criteria shall not exclude a CV.
 
 **BR-08 - Advisor scenario bounds.** Essential locks shall be retained, each criterion changed at most once, and at least one mandatory requirement preserved. Numeric relaxation shall reuse directly cited experience years. Counts shall use the same job-CV denominator throughout a run.
 
@@ -636,6 +695,10 @@ Migrations shall preserve existing source/business records unless an authorized 
 **BR-11 - Source-grounding limits.** Exact quotation shall establish traceability only. A supported CV statement shall not be presented as verified ability, and an undiscussed claim shall not become a contradiction.
 
 **BR-12 - External action uncertainty.** SMTP acceptance, remote publication requests and best-effort external cleanup shall retain their actual observable state. Ambiguous outcomes shall not be automatically repeated when repetition could duplicate an external action.
+
+**BR-13 - Absolute semantic classification.** For a fixed JD/requirement set, saved CV content, embedding configuration and thresholds, matching shall be calculated per CV, independently of other CVs in the batch. For each JD requirement, take the best bounded cosine similarity among that CV's chunks, then average those similarities for its relevance. Adding other CVs shall not itself change that CV's match label. Rank position may change; source/model changes may require recomputation. A CV relevance score is distinct from the weighted LLM evaluation score.
+
+**BR-14 - Scheduling scope.** The office allocator shall treat the configured interval as the slot length that must fit wholly within a working window. A dated holiday shall close that date; otherwise a date-specific override shall take precedence over weekly hours. It shall not extend the maintained date range automatically.
 
 # <a id="non-functional-requirements"></a>8. Non-functional requirements
 
@@ -738,13 +801,17 @@ Each acceptance record shall identify the tested revision, environment, input da
 | AC-09 Consent and transcript | Block capture without consent; preserve speaker/text/timestamps; expose gaps; stop on withdrawal; enforce raw-audio retention. Verify actual recognition latency and language quality separately. Covers FR-STT. |
 | AC-10 Optional identity | Verify consent, descriptor validation/encryption/expiry, withdrawal and unknown states without changing authorization. Covers FR-ID. |
 | AC-11 Analysis and report | Reject ineligible sources, ground retained findings, preserve missing dimensions, save current assessments, compare same-job rounds and print a readable source-backed report. Covers FR-ANA and FR-ASM. |
-| AC-12 Advisor calculation | Include mixed-source job CVs; verify exact baseline/unknown/gap counts, pair gain, locks, numeric bounds, source corrections and no implicit JD/score change. Covers FR-ADV-01 through FR-ADV-08 and FR-ADV-12/13. |
+| AC-12 Advisor calculation | Include mixed-source job CVs and unscored/unprocessed records; verify small/incomplete-pool warnings; verify exact baseline/unknown/gap counts, pair gain, locks, numeric bounds, source corrections and no implicit JD/score change. Covers FR-ADV-01 through FR-ADV-08 and FR-ADV-12/13. |
 | AC-13 MCP execution | Discover/call all four tools through real stdio; compare web/independent-client results; reject unauthorized/stale/oversized requests; fail visibly without a direct calculation fallback. Covers FR-ADV-09 through FR-ADV-11. |
 | AC-14 Protection and deployment | Verify transactional erasure, cascades, cleanup retries, safe logs, populated migration/rollback, persistence and isolated clean startup. Covers FR-OPS, DR and deployment constraints. |
+| AC-15 Office and session management | Exercise disabled rules, common/short-day hours, inherited breaks, weekly and dated holidays, date overrides, range exhaustion and concurrent calendar edits. Verify repeated rounds, status/order/search and selected session cascades. Covers FR-OPS-07 through FR-OPS-09, FR-SCH-10/11 and BR-14. |
+| AC-16 Synthetic interviews | Queue different rounds of one candidate; verify request bounds, varied fictional output, late source/activity rejection, cancellation, same-session saving, synthetic labels, invitation cancellation and no attendance inflation. Covers FR-TST. |
+| AC-17 Shared selection and directory | Verify per-account model selection, unavailable defaults, logout isolation and queued snapshots; inspect owned directory counts, job-only scores and overview isolation. Covers FR-AI and FR-DIR. |
+| AC-18 Edge evidence and communication | Compare a CV alone versus in a larger semantic batch with unchanged inputs; retain its label while allowing ranking changes. Exercise nullable/no-interview Q&A, automatically discarded recognition gaps, safe invitation placeholders and failed-only bounded Resend. Covers BR-13, FR-ANA-09, FR-STT-07 and FR-SCH-08/09. |
 
 ## 10.3 Evidence state at this baseline
 
-The latest advisor refinement records 36 scoped backend checks, 178 frontend checks, production-image builds and disposable PostgreSQL migration/ORM/evidence lifecycle checks. A preceding broader revision recorded 606 backend cases. These are dated repository records, not a new test execution or a claim that all environments have passed.
+This 26 October SRS revision is a documentation/source audit, not a new runtime acceptance run. The latest advisor refinement records 36 scoped backend checks, 178 frontend checks, production-image builds and disposable PostgreSQL migration/ORM/evidence lifecycle checks. A preceding broader revision recorded 606 backend cases. These are dated repository records, not a new test execution or a claim that all environments have passed.
 
 Remaining external acceptance includes browser visual/print review of application reports, real-model extraction and scoring interpretation, sustained two-device media/transcription behaviour, live SMTP/platform/Google integrations as configured, deployment-specific concurrent mutation/restart behaviour and a true cold-machine installation. Detailed evidence and qualifications remain in [verification.md](docs/verification.md) and [progress.md](docs/progress.md).
 
@@ -759,15 +826,18 @@ Remaining external acceptance includes browser visual/print review of applicatio
 | FR-PUB | 2.4; publishing, application links and candidate intake | AC-03 |
 | FR-CV | 2.5; F1 CV screening and private processing | AC-04 |
 | FR-DRIVE | Current 2.4/2.5 intake extensions | AC-05 |
-| FR-SCR | 2.6; F1 ranking and F2 evidence-based scoring | AC-04, AC-06 |
-| FR-SCH | 2.7.1, 3.1 and current scheduling refinements | AC-07 |
+| FR-SCR | 2.6; F1 ranking and F2 evidence-based scoring | AC-04, AC-06, AC-18 |
+| FR-SCH | 2.7.1, 3.1 and current scheduling refinements | AC-07, AC-15, AC-18 |
 | FR-INT | 3.1-3.2; F3 video interview and public guest extension | AC-08 |
-| FR-STT | 3.3; F4 speech recognition/transcription | AC-09 |
+| FR-STT | 3.3; F4 speech recognition/transcription | AC-09, AC-18 |
 | FR-ID | 3.4; optional F7 candidate identity/profile | AC-10 |
-| FR-ANA | 4.1-4.4; F5 and optional F8/F9/F10 analyses | AC-11 |
+| FR-ANA | 4.1-4.4; F5 and optional F8/F9/F10 analyses | AC-11, AC-18 |
 | FR-ASM | 5.1-5.3; F6 consolidation, comparison and reports | AC-11 |
 | FR-ADV | 8.2 F11; current MCP catalog supersedes the original 5.4 catalog | AC-12, AC-13 |
-| FR-OPS | 1.4, 2.7.2, 6.1-6.4 and approved 8.1 refinements | AC-14 |
+| FR-OPS | 1.4, 2.7.2, 6.1-6.4 and approved 8.1 refinements | AC-14, AC-15 |
+| FR-DIR | 1.2/1.3, 6.1.2 and current 8.1 workspace refinements | AC-01, AC-17 |
+| FR-TST | Testing extensions to 2.5, 3.1/3.3 and 8.1; supports F5/F6 demonstrations | AC-16 |
+| FR-AI | 1.4 and current 8.1 shared-selector refinements | AC-17 |
 
 ## 11.2 Non-functional traceability
 
@@ -781,6 +851,15 @@ Remaining external acceptance includes browser visual/print review of applicatio
 | G1-G8: repository access, documentation, incremental history, descriptive commits, branches, hygiene, project records, tag | Section 9.4 and project delivery records; repository/presentation acceptance remains separately evidenced. |
 
 WBS modules 7 and 8.1 track risks/corrections rather than a second independent product. Their effects are incorporated in the current requirements, constraints and verification records. This SRS does not replace detailed task estimates or progress tracking.
+
+## 11.3 Innovation acceptance relationship
+
+| Assignment criterion | SRS requirement / delivery evidence |
+| --- | --- |
+| C1-C2: originality and relevance | FR-ADV and BR-07 through BR-11 define requirement-combination feasibility, distinct from candidate scoring. The rationale in [innovation.md](docs/innovation.md) explains the problem, value and alternatives; originality remains an evaluator judgment. |
+| C3-C4: rationale and independent design | The separate innovation rationale supplies the written design argument. Authorship/independent-design assessment requires project evidence and evaluator review; this SRS does not certify it. |
+| C5-C6: working implementation and integration | AC-12/13 exercise the job workspace, saved CV evidence, actual MCP path and explicit JD-edit handoff. Target deployment demonstration remains separately recorded. |
+| C7-C8: documentation and presentation | README, innovation guide and the delivery runbook describe the feature. A final live demonstration and justification must be recorded after it occurs. |
 
 # <a id="assumptions"></a>12. Assumptions, risks and open decisions
 
@@ -831,13 +910,18 @@ These values describe the current baseline. A configurable setting shall be vali
 | Drive check | Up to 50 eligible files / 100 MB per explicit check; direct children only; bounded listing. |
 | Invitation selection | Up to 500 applicants per request, subject to available pending-mail capacity and other eligibility rules. |
 | Scored-roster filters | Minimum score 70 and Matching by default; score selector range 0-100. |
+| Office calendar | Disabled by default; Asia/Dhaka or UTC; maintained range spanning at most 730 days; at most 10 breaks per office-day definition. |
+| Scheduling interval / deletion | 5-240 minutes, default 30; selected session deletion up to 1,000 IDs per request. |
+| Invitation bodies / retries | Up to 6,000 characters and 32 allowlisted placeholder occurrences; three delivery attempts, with explicit retry only for eligible failed mail. |
+| Synthetic transcript generation | 1-50 distinct eligible sessions per request; 2-12 main questions (default 6), up to 2 follow-ups per question; English/Bangla/mixed. |
+| Shared text-model default | Gemini / `gemini-3.5-flash-lite`, subject to configured provider/model discovery; speech and embeddings are independent. |
 | Application session | Default 8 hours, configurable within the supported server range. |
 | Guest access | Room-scoped session for up to 8 hours; invitation grant expires 24 hours after scheduled start and is single-use. |
 | Raw unprocessed audio | Default expiry after 30 minutes, enforced while cleanup runs. |
 | Transcript chunk admission | Up to 10 seconds / 350 KB per uploaded chunk; 120 outstanding chunks globally; 14,400 chunks and two-hour offsets per session. |
 | Face reference | One eligible expected-candidate reference; 256-dimensional descriptor; expiry after 30 days. |
 | Face-match state | Baseline cosine threshold 0.85; refresh/expiry state is not a calibrated probability or identity proof. |
-| Advisor criteria and changes | At most 10 confirmed criteria and 2 custom changes; at least 1 mandatory criterion remains. |
+| Advisor criteria and changes | At most 10 confirmed criteria and 2 custom changes; at least 1 mandatory criterion remains. Experience thresholds/observations are finite values from 0 to 60 years. |
 | Advisor evidence | Up to 100 queued items per dispatch within global capacity; evidence pages up to 10 records. |
 | Advisor execution | Up to 3 concurrent analysis/source operations; analysis orchestration deadline 90 seconds. |
 | MCP output/read bounds | Tool output up to 160,000 UTF-8 bytes; upstream reads up to 3 MB with a 15-second request bound. |
