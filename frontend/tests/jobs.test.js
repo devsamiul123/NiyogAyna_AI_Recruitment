@@ -106,29 +106,6 @@ test('refresh after revision submission starts polling without clearing the sele
   workspace.stop()
 })
 
-test('older histories remain deduplicated and descending across refreshes', async () => {
-  const date = day => '2026-10-0' + day + 'T10:00:00Z'
-  const api = async path => {
-    if (metadata(path)) return metadata(path)
-    if (path === '/jobs?limit=20') return []
-    if (path === '/jobs/job/detail') return { id: 'job', generation: { status: 'succeeded' },
-      generation_history: [{ id: 'g3', created_at: date(3) }], generation_count: 3 }
-    if (path === '/jobs/job/events') return [{ id: 'e3', created_at: date(3), message: 'Newest' }]
-    if (path === '/jobs/job/history?offset=1') return {
-      generation_history: [{ id: 'g2', created_at: date(2) }, { id: 'g1', created_at: date(1) }], generation_count: 3 }
-    if (path === '/jobs/job/events?offset=1') return [{ id: 'e2', created_at: date(2), message: 'Older' }, { id: 'e1', created_at: date(1), message: 'Oldest' }]
-    throw Error('Unexpected route ' + path)
-  }
-  const workspace = useJobWorkspace(api)
-  await workspace.selectJob('job')
-  await workspace.loadOlderHistory()
-  await workspace.loadOlderEvents()
-  await workspace.refreshSelected('job')
-  assert.deepEqual(workspace.selected.value.generation_history.map(row => row.id), ['g3', 'g2', 'g1'])
-  assert.deepEqual(workspace.events.value.map(row => row.message), ['Newest', 'Older', 'Oldest'])
-  workspace.stop()
-})
-
 test('late retry response cannot replace a newly selected JD', async () => {
   let release
   const timer = clock()
@@ -147,28 +124,6 @@ test('late retry response cannot replace a newly selected JD', async () => {
   await pending
   assert.equal(workspace.selected.value.id, 'new')
   assert.equal(workspace.selected.value.description, 'New JD')
-  workspace.stop()
-})
-
-test('new regeneration resets execution messages and scopes pagination to its request', async () => {
-  let generation = 'first'
-  const calls = []
-  const api = async path => {
-    calls.push(path)
-    if (path === '/jobs?limit=20') return []
-    if (path === '/jobs/job/detail') return { id: 'job', generation: { id: generation, status: 'succeeded' }, versions: [], generation_history: [] }
-    if (path === '/jobs/job/events?generation_id=' + generation) return [{ id: generation + '-event', job_id: generation, created_at: '2026-10-08T10:00:00Z' }]
-    if (path === '/jobs/job/events?offset=1&generation_id=' + generation) return []
-    throw Error('Unexpected route ' + path)
-  }
-  const workspace = useJobWorkspace(api)
-  await workspace.selectJob('job')
-  assert.equal(workspace.events.value[0].job_id, 'first')
-  generation = 'second'
-  await workspace.refreshSelected('job')
-  assert.deepEqual(workspace.events.value.map(event => event.job_id), ['second'])
-  await workspace.loadOlderEvents()
-  assert.ok(calls.includes('/jobs/job/events?offset=1&generation_id=second'))
   workspace.stop()
 })
 

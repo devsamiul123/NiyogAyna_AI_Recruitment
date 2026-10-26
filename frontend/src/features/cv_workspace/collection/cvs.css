@@ -257,8 +257,16 @@
   min-width: 0;
 }
 .cv-workspace .cv-files-panel {
+  display: flex;
+  flex-direction: column;
+  height: 560px;
   padding: 18px;
   overflow: hidden;
+}
+.cv-files-panel .table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 .cv-library-heading,
 .cv-file-filters {

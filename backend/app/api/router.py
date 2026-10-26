@@ -28,6 +28,7 @@ from app.modules.jobs.router import router as jobs_router
 from app.modules.jobs.feasibility.router import router as feasibility_router
 from app.modules.analysis_reports.analysis.router import router as interview_analysis_router
 from app.modules.jobs.publishing.router import router as publishing_router
+from app.modules.jobs.workspace.router import router as job_workspace_router
 from app.modules.analysis_reports.batches.router import router as interview_reviews_router
 from app.modules.admin.office_calendar.router import router as office_calendar_router
 from app.modules.cv_workspace.screening.router import router as screening_router
@@ -38,7 +39,7 @@ def mount_workspace(target, feature, prefix, legacy_prefix):
 
 
 interviewer_router = APIRouter(dependencies=[Depends(require_interviewer)])
-for feature in (generation_router, jobs_router, feasibility_router, candidates_router, ai_router):
+for feature in (generation_router, jobs_router, job_workspace_router, feasibility_router, candidates_router, ai_router):
     interviewer_router.include_router(feature, prefix="/api/v1")
 for feature, prefix, legacy in (
     (cv_collection_router, "/cv-workspace", "/cvs"),

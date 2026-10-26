@@ -10,6 +10,7 @@ from app.db.session import get_db
 from app.modules.jobs.models import Job, JobVersion, JobManualUpdate
 from app.modules.jobs.schemas import JobCreate, JobRead, JobSummary, JobUpdate, VersionAction, WeightsUpdate, ScoreWeights
 from app.modules.jobs.service import advance_version, check_version, delete_job_records, ensure_idle, ensure_saved_version, owned_job
+from app.modules.jobs.workspace.service import record_action
 from app.shared.auth.dependencies import CurrentUser
 from app.core.logging import log_event
 
@@ -80,6 +81,7 @@ def update_weights(job_id: UUID, payload: WeightsUpdate, user: CurrentUser, db: 
     if weights != job.score_weights:
         job.score_weights = weights
         advance_version(db, job)
+        record_action(db, job, "weights", "Score weights updated")
     db.commit()
     return job
 
@@ -96,6 +98,7 @@ def approve(job_id: UUID, payload: VersionAction, user: CurrentUser, db: Databas
     ScoreWeights.model_validate(job.score_weights)
     ensure_saved_version(db, job)
     job.approved_version, job.approved_at = job.current_version, datetime.now(timezone.utc)
+    record_action(db, job, "approval", "Job description approved")
     db.commit()
     log_event("ACCOUNT", "job_approved")
     return job

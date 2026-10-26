@@ -13,6 +13,7 @@ from app.modules.jobs.service import owned_job
 from app.modules.jobs.publishing.models import JobPosting
 from app.modules.jobs.publishing.service import ACTIVE, approved, posting_read, preview
 from app.modules.jobs.publishing.forms import get_forms, is_edit_link
+from app.modules.jobs.workspace.service import record_action
 from app.modules.cv_workspace.collection.models import DriveSync
 from app.modules.cv_workspace.collection.drive_service import ACTIVE as DRIVE_ACTIVE
 
@@ -87,6 +88,7 @@ def save_application_links(job_id: UUID, payload: ApplicationLinksRequest, user:
         sync.form_details, sync.folder_id, sync.status, sync.result, sync.error_message = None, "", "idle", None, None
     job.google_form_url, job.application_base_url = form or None, origin or None
     output = preview(job, "blogger")
+    record_action(db, job, "links", "Application links updated")
     db.commit()
     return output
 
@@ -135,7 +137,9 @@ def change_intake(job_id: UUID, payload: IntakeRequest, user: CurrentUser, db: D
         approved(job, payload.base_version, db)
     elif payload.base_version != job.current_version:
         raise HTTPException(409, "The saved JD changed; reload it before continuing")
-    job.intake_status = payload.status
+    if job.intake_status != payload.status:
+        job.intake_status = payload.status
+        record_action(db, job, "intake", "Applications " + ("opened" if payload.status == "open" else "closed"))
     db.commit()
     return {"intake_status": job.intake_status}
 
@@ -185,5 +189,6 @@ def retry_posting(job_id: UUID, posting_id: UUID, user: CurrentUser, db: Databas
         raise HTTPException(409, "Open applications before retrying publication")
     post.input_title, post.input_body = (None, None) if reconcile_only else (job.title, job.description)
     post.status, post.attempts, post.next_retry_at, post.error_message = "queued", 0, None, None
+    record_action(db, job, "publication_retry", "Publication retry requested for " + post.platform.title())
     db.commit()
     return posting_read(post, job)

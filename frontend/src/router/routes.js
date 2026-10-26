@@ -15,7 +15,6 @@ import OfficeCalendarPage from '../features/admin/office_calendar/OfficeCalendar
 import DocumentsPage from '../features/admin/company_documents/DocumentsPage.vue'
 import WorkflowDiagramsPage from '../features/admin/workflow_diagrams/WorkflowDiagramsPage.vue'
 import ProfilePage from '../shared/auth/ProfilePage.vue'
-import PublishingPage from '../features/jobs/publishing/PublishingPage.vue'
 import ApplyPage from '../features/candidate_portal/ApplyPage.vue'
 import CandidateJobsPage from '../features/candidate_portal/CandidateJobsPage.vue'
 import SyntheticCVPage from '../features/cv_workspace/collection/SyntheticCVPage.vue'
@@ -42,8 +41,8 @@ export const routes = [
   { path: '/jobs', name: 'jobs', component: JobsPage, meta: { interviewer: true } },
   { path: '/jobs/new', name: 'job-create', component: JobsPage, meta: { interviewer: true, jobView: 'create' } },
   { path: '/jobs/:jobId/edit', name: 'job-edit', component: JobsPage, meta: { interviewer: true, jobView: 'edit' } },
-  { path: '/jobs/:jobId/weights', name: 'job-weights', component: JobsPage, meta: { interviewer: true, jobView: 'weights' } },
-  { path: '/jobs/:jobId/publish', name: 'job-publishing', component: PublishingPage, meta: { interviewer: true } },
+  { path: '/jobs/:jobId/weights', redirect: to => '/jobs/' + to.params.jobId + '#weights', meta: { interviewer: true } },
+  { path: '/jobs/:jobId/publish', redirect: to => '/jobs/' + to.params.jobId + '#publishing', meta: { interviewer: true } },
   { path: '/jobs/:jobId/feasibility', name: 'job-requirement-advisor', component: RequirementAdvisorPage, meta: { interviewer: true } },
   { path: '/jobs/:jobId', name: 'job-details', component: JobsPage, meta: { interviewer: true } },
   { path: '/synthetic-cvs', redirect: '/cv-workspace' },

@@ -45,6 +45,7 @@ def ensure_idle(db, job):
 
 
 def delete_job_records(db, job):
+    from app.modules.jobs.workspace.models import JobWorkspaceEvent
     from app.shared.applications.models import JobApplication
     from app.shared.applications.service import schedule_application_cleanup
     from app.modules.jobs.publishing.models import JobPosting
@@ -59,6 +60,7 @@ def delete_job_records(db, job):
     db.execute(delete(Candidate).where(Candidate.job_id == job.id))
     db.execute(delete(JobVersion).where(JobVersion.job_id == job.id))
     db.execute(delete(JobManualUpdate).where(JobManualUpdate.job_id == job.id))
+    db.execute(delete(JobWorkspaceEvent).where(JobWorkspaceEvent.job_id == job.id))
     db.execute(delete(AIJobEvent).where(AIJobEvent.job_id.in_(requests)))
     db.execute(delete(AIJob).where(AIJob.target_job_id == job.id))
     db.delete(job)

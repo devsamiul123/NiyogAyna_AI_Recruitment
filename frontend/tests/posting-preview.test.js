@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isFormEditLink, postingText } from '../src/features/jobs/publishing/preview.js'
+import { isFormEditLink, postingText } from '../src/features/jobs/workspace/preview.js'
 
 test('live post draft includes both links and preserves Unicode within the Bluesky limit', () => {
   const job = { title: 'বাংলা Developer 😀 '.repeat(30), description: 'Full saved description' }

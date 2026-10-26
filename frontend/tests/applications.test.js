@@ -26,7 +26,6 @@ async function component(name) { return (await import(await compiled(new URL('..
 const ApplyPage = await component('candidate_portal/ApplyPage')
 const CandidateJobs = await component('candidate_portal/CandidateJobsPage')
 const Applications = await component('candidate_portal/ApplicationsPage')
-const Publishing = await component('jobs/publishing/PublishingPage')
 const DriveImport = await component('cv_workspace/collection/DriveImport')
 const Registration = await component('../shared/auth/RegistrationPage')
 function element(type, text = '') {
@@ -100,7 +99,6 @@ test('public application entry offers login and registration with retained job c
     assert.deepEqual(calls, ['/api/v1/application-links/' + id])
   } finally { ui.stop() }
 })
-
 test('job selection is read-only until Apply explicitly creates an application', async t => {
   const calls = []
   t.mock.method(globalThis, 'fetch', async (path, options) => {
@@ -143,26 +141,6 @@ test('candidate uploads a DOCX CV and sees submitted status while extraction wai
   } finally { ui.stop() }
 })
 
-test('publishing preview uses selected platform and explicit publish with current version', async t => {
-  const calls = []
-  t.mock.method(globalThis, 'fetch', async (path, options) => {
-    calls.push({ path, options })
-    if (path.includes('posting-preview')) return response({ text: path.includes('bluesky') ? 'Developer\n\nhttps://internal.test/apply' : 'Full JD\n\nhttps://internal.test/apply', configured: true, application_url: 'https://internal.test/apply', character_count: 50, character_limit: path.includes('bluesky') ? 300 : null })
-    if (path.includes('/postings') || path.includes('/applications?')) return response([])
-    return response({ id, title: 'Developer', approved_version: 2, current_version: 2, intake_status: 'open' })
-  })
-  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
-  try {
-    assert.equal(calls.some(call => call.options.method === 'POST'), false)
-    await dispatch(ui.find(node => node.props.id === 'posting-platform'), 'change', 'bluesky')
-    assert.equal(ui.find(node => node.props.id === 'posting-text').value, 'Developer\n\nhttps://internal.test/apply')
-    assert.ok(content(ui.root).includes('50/300 characters'))
-    await dispatch(ui.find(node => node.type === 'button' && content(node) === 'Publish to Bluesky'), 'click')
-    const publish = calls.find(call => call.options.method === 'POST')
-    assert.deepEqual(JSON.parse(publish.options.body), { platform: 'bluesky', base_version: 2 })
-  } finally { ui.stop() }
-})
-
 test('Drive panel queues only explicit imports into the selected job and displays saved results', async t => {
   const calls = []
   t.mock.method(globalThis, 'fetch', async (path, options) => {
@@ -183,83 +161,6 @@ test('Drive panel queues only explicit imports into the selected job and display
     assert.deepEqual(JSON.parse(calls[1].options.body), { folder: 'https://drive.google.com/drive/folders/new_folder' })
     assert.ok(ui.find(node => node.type === 'button').props.disabled)
     assert.ok(content(ui.root).includes('Import in progress'))
-  } finally { ui.stop() }
-})
-
-test('publishing detects the browser address and saves form and origin only on explicit save', async t => {
-  const calls = []
-  const previousWindow = globalThis.window
-  globalThis.window = { location: { origin: 'http://192.168.5.20:8080' } }
-  t.mock.method(globalThis, 'fetch', async (path, options) => {
-    calls.push({ path, options })
-    if (path.includes('posting-preview')) return response({ text: 'Full JD', configured: true, application_url: 'https://internal.test/apply' })
-    if (path.includes('/postings') || path.includes('/applications?')) return response([])
-    return response({ id, title: 'Developer', approved_version: 2, current_version: 2, intake_status: 'open' })
-  })
-  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
-  try {
-    await dispatch(ui.find(node => node.props.id === 'google-form-url'), 'input', 'https://forms.gle/example')
-    await dispatch(ui.find(node => node.type === 'button' && content(node) === 'Detect current address'), 'click')
-    assert.equal(ui.find(node => node.props.id === 'application-origin').value, 'http://192.168.5.20:8080')
-    assert.equal(calls.some(call => call.options.method === 'PUT'), false)
-    await dispatch(ui.find(node => node.type === 'form'), 'submit')
-    const saved = calls.find(call => call.options.method === 'PUT')
-    assert.equal(saved.path, '/api/v1/jobs/' + id + '/application-links')
-    assert.deepEqual(JSON.parse(saved.options.body), { base_version: 2, google_form_url: 'https://forms.gle/example', application_base_url: 'http://192.168.5.20:8080' })
-  } finally { ui.stop(); globalThis.window = previousWindow }
-})
-
-test('post body reflects draft links immediately and requires saving before publication', async t => {
-  const calls = []
-  t.mock.method(globalThis, 'fetch', async (path, options) => {
-    calls.push({ path, options })
-    if (path.includes('posting-preview')) return response({ text: 'Saved body', configured: true, application_url: 'https://internal.test/apply', default_origin: 'https://internal.test' })
-    if (path.includes('/postings') || path.includes('/applications?')) return response([])
-    return response({ id, title: 'Developer', description: 'Full job description', approved_version: 2, current_version: 2, intake_status: 'open' })
-  })
-  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
-  try {
-    await dispatch(ui.find(node => node.props.id === 'google-form-url'), 'input', 'https://forms.gle/newForm')
-    await dispatch(ui.find(node => node.props.id === 'application-origin'), 'input', 'http://192.168.4.10:8080')
-    const body = ui.find(node => node.props.id === 'posting-text').value
-    assert.ok(body.includes('Full job description'))
-    assert.ok(body.includes('http://192.168.4.10:8080/apply?job=' + id))
-    assert.ok(body.includes('Google Form: https://forms.gle/newForm'))
-    assert.equal(calls.some(call => call.options.method === 'PUT'), false)
-    assert.ok(ui.find(node => node.type === 'button' && content(node) === 'Publish to Blogger').props.disabled)
-    await dispatch(ui.find(node => node.props.id === 'google-form-url'), 'input', '')
-    assert.equal(ui.find(node => node.props.id === 'posting-text').value.includes('newForm'), false)
-  } finally { ui.stop() }
-})
-
-test('form edit link detects upload questions and saves the selected question without displaying its path', async t => {
-  const calls = []
-  const edit = 'https://docs.google.com/forms/d/editable/edit'
-  const responder = 'https://docs.google.com/forms/d/e/public/viewform'
-  let linked = false
-  t.mock.method(globalThis, 'fetch', async (path, options) => {
-    calls.push({ path, options })
-    if (path.includes('google-form/discover')) return response({ responder_url: responder, questions: [
-      { question_id: 'cv', title: 'Upload CV', available: true, folder_id: 'private-cv-folder' },
-      { question_id: 'cover', title: 'Cover letter', available: true, folder_id: 'private-cover-folder' }
-    ] })
-    if (path.includes('application-links')) { linked = true; return response({ google_form_url: responder }) }
-    if (path.includes('posting-preview')) return response({ text: 'Full JD', configured: true, application_url: 'https://internal.test/apply', google_form_url: linked ? responder : null, form_connected: linked })
-    if (path.includes('/postings') || path.includes('/applications?')) return response([])
-    return response({ id, title: 'Developer', description: 'Full JD', current_version: 2, approved_version: 2, intake_status: 'open' })
-  })
-  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
-  try {
-    await dispatch(ui.find(node => node.props.id === 'google-form-url'), 'input', edit)
-    await new Promise(resolve => setTimeout(resolve, 550))
-    await flush()
-    await dispatch(ui.find(node => node.props.id === 'cv-upload-question'), 'change', 'cv')
-    assert.ok(ui.find(node => node.props.id === 'posting-text').value.includes(responder))
-    assert.equal(content(ui.root).includes('private-cv-folder'), false)
-    await dispatch(ui.find(node => node.type === 'form'), 'submit')
-    const saved = calls.find(call => call.options.method === 'PUT')
-    assert.equal(JSON.parse(saved.options.body).cv_upload_question_id, 'cv')
-    assert.equal(ui.find(node => node.props.id === 'google-form-url').value, responder)
   } finally { ui.stop() }
 })
 
@@ -286,72 +187,4 @@ test('registration keeps a safe job return path in sign-in navigation', async t 
     const login = ui.find(node => node.type === 'a' && content(node) === 'Sign in')
     assert.equal(new URL(login.props.href, 'https://internal.test').searchParams.get('next'), next)
   } finally { ui.stop() }
-})
-
-test('publishing explains missing approval or open intake even when credentials are configured', async t => {
-  let saved = { id, title: 'Developer', approved_version: null, current_version: 2, score_weights: null, intake_status: 'draft' }
-  t.mock.method(globalThis, 'fetch', async path => {
-    if (path.includes('posting-preview')) return response({ text: 'Full JD', configured: true, application_url: 'https://internal.test/apply' })
-    if (path.includes('/postings') || path.includes('/applications?')) return response([])
-    return response(saved)
-  })
-  let ui = await mount(Publishing, '/jobs/' + id + '/publish')
-  try {
-    const button = ui.find(node => node.type === 'button' && content(node) === 'Publish to Blogger')
-    assert.equal(button.props.disabled, true)
-    assert.ok(button.props.title.includes('Save score weights and approve'))
-    assert.ok(content(ui.find(node => node.props.id === 'publishing-requirements')).includes('Open applications'))
-    assert.equal(content(ui.root).includes('Server credentials for this platform are not configured'), false)
-  } finally { ui.stop() }
-  saved = { ...saved, score_weights: { technical_skills: 50, relevant_experience: 30, qualifications: 20 }, approved_version: 2 }
-  ui = await mount(Publishing, '/jobs/' + id + '/publish')
-  try {
-    const button = ui.find(node => node.type === 'button' && content(node) === 'Publish to Blogger')
-    assert.equal(button.props.disabled, true)
-    assert.equal(button.props.title, 'Click Open applications after approval.')
-  } finally { ui.stop() }
-})
-
-test('publishing explains missing platform credentials after approval and intake are ready', async t => {
-  t.mock.method(globalThis, 'fetch', async path => {
-    if (path.includes('posting-preview')) return response({ text: 'Full JD', configured: false, application_url: 'https://internal.test/apply' })
-    if (path.includes('/postings') || path.includes('/applications?')) return response([])
-    return response({ id, title: 'Developer', approved_version: 2, current_version: 2, intake_status: 'open' })
-  })
-  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
-  try {
-    const button = ui.find(node => node.type === 'button' && content(node) === 'Publish to Blogger')
-    assert.equal(button.props.disabled, true)
-    assert.ok(button.props.title.includes('Configure Blogger credentials'))
-    assert.equal(button.props['aria-describedby'], 'publishing-requirements')
-  } finally { ui.stop() }
-})
-
-test('successful Blogger publication removes its publish action while Bluesky remains available', async t => {
-  t.mock.method(globalThis, 'fetch', async path => {
-    if (path.includes('posting-preview')) return response({ text: 'JD preview', configured: true, application_url: 'https://internal.test/apply' })
-    if (path.includes('/postings')) return response([{ id: 'post', platform: 'blogger', version: 2, status: 'succeeded', post_url: 'https://example.blogspot.com/job', created_at: '2026-10-08T10:00:00Z', attempts: 1, max_attempts: 3 }])
-    if (path.includes('/applications?')) return response([])
-    return response({ id, title: 'Developer', approved_version: 2, current_version: 2, intake_status: 'open' })
-  })
-  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
-  try {
-    assert.equal(ui.find(node => node.type === 'button' && content(node) === 'Publish to Blogger'), undefined)
-    assert.ok(content(ui.root).includes('Published · Version 2'))
-    assert.ok(content(ui.root).includes('already published to Blogger'))
-    await dispatch(ui.find(node => node.props.id === 'posting-platform'), 'change', 'bluesky')
-    assert.equal(ui.find(node => node.type === 'button' && content(node) === 'Publish to Bluesky').props.disabled, false)
-  } finally { ui.stop() }
-})
-
-test('an approved new JD version can publish when only an older version was published', async t => {
-  t.mock.method(globalThis, 'fetch', async path => {
-    if (path.includes('posting-preview')) return response({ text: 'Updated JD', configured: true, application_url: 'https://internal.test/apply' })
-    if (path.includes('/postings')) return response([{ id: 'post', platform: 'blogger', version: 2, status: 'succeeded', outdated: true, post_url: 'https://example.blogspot.com/job', created_at: '2026-10-08T10:00:00Z', attempts: 1, max_attempts: 3 }])
-    if (path.includes('/applications?')) return response([])
-    return response({ id, title: 'Developer', approved_version: 3, current_version: 3, intake_status: 'open' })
-  })
-  const ui = await mount(Publishing, '/jobs/' + id + '/publish')
-  try { assert.equal(ui.find(node => node.type === 'button' && content(node) === 'Publish to Blogger').props.disabled, false) }
-  finally { ui.stop() }
 })

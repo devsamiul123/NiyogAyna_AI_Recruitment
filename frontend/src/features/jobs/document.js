@@ -27,10 +27,3 @@ export function documentBlocks(text = '') {
 export function inlineText(text) {
   return text.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map(value => ({ bold: value.startsWith('**') && value.endsWith('**'), text: value.startsWith('**') && value.endsWith('**') ? value.slice(2, -2) : value }))
 }
-
-export function executionEvents(events, generationId) {
-  return events.filter(event => !generationId || event.job_id === generationId)
-    .sort((left, right) => new Date(left.created_at) - new Date(right.created_at) || left.id.localeCompare(right.id))
-    .map((event, index) => ({ ...event, sequence: event.sequence ?? index + 1 }))
-    .reverse()
-}

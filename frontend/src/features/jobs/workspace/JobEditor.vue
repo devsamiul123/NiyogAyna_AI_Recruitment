@@ -1,7 +1,7 @@
 <script setup>
 import { onUnmounted, reactive, ref } from 'vue'
-import { request } from '../../shared/services/api'
-import { takeRequirementReview } from './feasibility/reviewDrafts.js'
+import { request } from '../../../shared/services/api'
+import { takeRequirementReview } from '../feasibility/reviewDrafts.js'
 
 const props = defineProps({ job: { type: Object, required: true } })
 const emit = defineEmits(['saved', 'cancel'])

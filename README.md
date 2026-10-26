@@ -181,7 +181,7 @@ The existing host capture and persisted short-chunk queue remain. Each non-silen
 
 | Workspace | What to do |
 | --- | --- |
-| **Jobs** | Create/refine a JD, review versions, save score weights and approve the current version. Edit, weights and publishing actions are inside job details and return there. |
+| **Jobs** | Create a JD, then use one workspace to review its steps/history, give AI instructions, adjust and approve score weights, open applications and publish. The manual editor remains available from the JD. |
 | **CV Extract** | Opens the first job directly. Collect CVs, then use **Start processing** for extraction, AI summaries, semantic matching and scoring. One candidate list, result drawer and processing queue show saved findings. |
 | **Candidates** | Browse compact account-linked rows and application, eligibility and interview counts. Choose a job to show its current CV score. Candidates enter through applications or dummy generation. |
 | **Interviews Schedule** | Filter current scored applicants and schedule up to 500 sessions per request, subject to mail capacity. Preview/edit invitation emails, generate synthetic transcripts and manage repeated rounds, sessions and History. |

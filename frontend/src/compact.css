@@ -160,68 +160,6 @@
   }
 }
 
-.jd-detail-layout {
-  align-items: stretch;
-  gap: 18px;
-}
-.jd-detail-layout .jd-main-column {
-  position: relative;
-  min-height: 0;
-  height: 90vh;
-  align-self: start;
-}
-.jd-main-column > .jd-paper {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  padding: 24px 28px;
-  margin: 0;
-}
-.jd-document-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  padding-right: 8px;
-  overscroll-behavior: contain;
-}
-.jd-detail-layout > .jd-refinement {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 18px 22px;
-}
-.jd-refinement .refinement-heading {
-  margin-bottom: 10px;
-}
-.jd-refinement .refinement-heading h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-}
-.jd-refinement .refinement-heading p,
-.jd-refinement .actions {
-  margin: 0;
-}
-.jd-refinement fieldset {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px 18px;
-}
-.jd-refinement label[for='revision-prompt'] {
-  grid-column: 1;
-  margin: 0;
-}
-.jd-refinement #revision-prompt {
-  grid-column: 1;
-  min-height: 96px;
-  margin: 0;
-}
-.jd-refinement .field-help,
-.jd-refinement .actions {
-  grid-column: 1 / -1;
-}
 .scr-ranked-card,
 .scr-top-ranked {
   grid-template-columns: 30px minmax(0, 1fr) 92px;
@@ -284,21 +222,8 @@
   max-width: 230px;
 }
 @media (max-width: 900px) {
-  .jd-detail-layout .jd-main-column {
-    height: 90vh;
-  }
-  .jd-refinement fieldset {
-    display: block;
-  }
-  .jd-refinement #revision-prompt,
-  .jd-refinement .actions {
-    margin: 10px 0;
-  }
 }
 @media (max-width: 640px) {
-  .jd-main-column > .jd-paper {
-    padding: 18px;
-  }
   .scr-ranked-card,
   .scr-top-ranked {
     grid-template-columns: 24px minmax(0, 1fr) 76px;
@@ -391,12 +316,6 @@
   }
 }
 
-.jd-detail-layout .jd-workflow-column {
-  max-height: 90vh;
-  overflow-y: auto;
-  align-content: start;
-  scrollbar-gutter: stable;
-}
 .interview-sessions-panel {
   display: flex;
   flex-direction: column;
