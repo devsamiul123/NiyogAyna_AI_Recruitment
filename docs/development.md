@@ -10,6 +10,8 @@ Create a virtual environment inside `backend` and install `requirements-dev.txt`
 
 The API and worker must use the same database, provider settings, and `DOCUMENT_STORAGE_DIR`. Local defaults use PostgreSQL at localhost and private files under `backend/data/company_documents`. Set environment variables before starting either process; a root `.env` is used by Compose, while local Python commands load `.env` from their working directory.
 
+Compose supplies Ollama at `http://ollama:11434` and keeps models in `ollama_models`; it does not use a host Ollama URL. Native Python defaults to `http://localhost:11434` and still needs a reachable Ollama service. For native development against Docker, publish Ollama only on loopback using a local Compose override. The standard deployment exposes no Ollama port. Model setup installs `nomic-embed-text:latest`, `llama3.2:3b`, `qwen2.5:3b` and `qwen2.5:0.5b`, plus a different configured CV embedding model and optional `OLLAMA_TEXT_MODEL`, before API startup. Existing models are reused; `OLLAMA_PULL_MODELS=false` skips downloads for tests/cloud-only use. CPU is the default; `compose.gpu.yaml` adds NVIDIA devices when the host supports them.
+
 From `backend`:
 
 ```bash
@@ -194,11 +196,12 @@ Latest verification and remaining environment limits are recorded in [progress.m
 
 ## Semantic search and scoring
 
-Compose builds PostgreSQL 17 Alpine with pgvector 0.8.7; migration 0015 enables the extension and preserves existing CV text/profiles. Local PostgreSQL installations must install pgvector before running this migration. Install the embedding model on the Ollama host:
+Compose builds PostgreSQL 17 Alpine with pgvector 0.8.7; migration 0015 enables the extension and preserves existing CV text/profiles. Local PostgreSQL installations must install pgvector before running this migration. Compose downloads the embedding model during startup; check its setup log and installed models:
 
 ~~~bash
-ollama pull nomic-embed-text
 docker compose up --build -d
+docker compose logs ollama-models
+docker compose exec ollama ollama list
 ~~~
 
 CV_EMBEDDING_MODEL defaults to nomic-embed-text:latest; CV_EMBEDDING_TIMEOUT_SECONDS defaults to 120. Embeddings must have 768 dimensions. API and worker use OLLAMA_BASE_URL; model digest and CV content revision identify reusable vectors. Changing dimensions requires a separate schema migration.

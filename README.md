@@ -2,13 +2,13 @@
 
 An AI-assisted recruitment workspace for creating jobs, collecting CVs, screening candidates, conducting interviews and reviewing interview evidence.
 
-Built with **Vue 3, FastAPI, LangGraph and PostgreSQL/pgvector**. Docker Compose runs the application, API, background worker and database. Submitted background jobs continue processing when you navigate away or sign out.
+Built with **Vue 3, FastAPI, LangGraph and PostgreSQL/pgvector**. Docker Compose runs the application, API, background worker, database and Ollama. Submitted background jobs continue processing when you navigate away or sign out.
 
 [Installation](#install-from-a-blank-computer) | [Recruitment workflow](#use-the-recruitment-workflow) | [Innovation feature](#innovation-feature-job-requirement-feasibility-advisor) | [Public interviews](#public-interviews-across-networks) | [Privacy](#delete-candidate-data-and-limit-temporary-media) | [Updates and storage](#start-stop-and-update) | [Verification](#verify-an-installation) | [Troubleshooting](#troubleshooting)
 
 ## Install from a blank computer
 
-Follow these steps in order. Docker supplies Python, Node.js, PostgreSQL, pgvector and Tesseract OCR; you do not need to install them separately for this setup.
+Follow these steps in order. Docker supplies Python, Node.js, PostgreSQL, pgvector, Tesseract OCR, Ollama and cloudflared; you do not need to install them separately for this setup.
 
 ### 1. Install the prerequisites
 
@@ -69,7 +69,7 @@ docker compose up --build -d --wait
 docker compose ps
 ```
 
-The first build downloads dependencies and may take several minutes. Database migrations run automatically before the API starts. Expect `db`, `backend` and `frontend` to be healthy and `worker` to be running; the worker has no Compose health check.
+The first build downloads dependencies and four Ollama models and may take several minutes. Follow the model download with `docker compose logs -f ollama-models`. The API starts after model setup succeeds and applies database migrations automatically. Expect `ollama`, `db`, `backend` and `frontend` to be healthy, `worker` to be running and `ollama-models` to have exited with code 0; that setup container is a one-time task.
 
 Open:
 
@@ -116,35 +116,43 @@ Configure the services required by the work you plan to run:
 | Groq | `GROQ_API_KEY` |
 | OpenRouter | `OPENROUTER_API_KEY` |
 | Cloudflare Workers AI | `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` |
-| Local Ollama | Running Ollama with an installed text model; `OLLAMA_BASE_URL` |
+| Local Ollama | Compose Ollama service and an installed text model |
 
 Provider access, quotas and model availability depend on your account. API keys stay on the server. Selecting a cloud text model sends the relevant job/CV/transcript content to that provider.
 
-**Semantic matching:** install [Ollama](https://ollama.com/download) on the host computer, start it, then download the embedding model:
+**Ollama models:** Compose automatically installs `nomic-embed-text:latest`, `llama3.2:3b`, `qwen2.5:3b` and `qwen2.5:0.5b`. The first model is for semantic embeddings; the other three appear in the text-model selector. A different configured CV embedding model is also installed. No host Ollama installation is needed. Models persist in the `ollama_models` volume. Verify installed models:
 
 ```bash
-ollama pull nomic-embed-text
-ollama list
+docker compose exec ollama ollama list
 ```
 
 Keep these values in the project's `.env`:
 
 ```env
-OLLAMA_BASE_URL=http://host.docker.internal:11434
 CV_EMBEDDING_MODEL=nomic-embed-text:latest
+OLLAMA_PULL_MODELS=true
+OLLAMA_TEXT_MODEL=
 ```
 
-Ollama runs separately from Compose. The embedding model must return 768-dimensional vectors. A cloud text API key does not replace this embedding setup.
+API and worker connect to `http://ollama:11434` through Docker DNS. Port 11434 is not exposed on the PC or public tunnel. `OLLAMA_BASE_URL` in `.env.example` is for native Python development only; Compose supplies its own internal URL. The embedding model must return 768-dimensional vectors. A cloud text API key does not replace this embedding setup.
 
-To use Ollama for text generation too, install a text model, for example `ollama pull llama3.2:3b`, and select it in the UI. This is a starter example, not a quality guarantee; CPU-only analysis can exceed the default timeout.
+Select Ollama in the sidebar and refresh the model list after setup finishes. To automatically install one additional text model, set `OLLAMA_TEXT_MODEL=MODEL_NAME` in `.env` and run `docker compose up -d --wait`. CPU-only analysis can exceed the configured timeout; model availability does not guarantee output quality. Existing host-installed models are not copied automatically. Setup downloads missing models into Docker and skips already-installed models rather than silently updating their weights.
 
 Verify that the API container can reach Ollama:
 
 ```bash
-docker compose exec backend python -c "import urllib.request; print(urllib.request.urlopen('http://host.docker.internal:11434/api/tags', timeout=10).status)"
+docker compose exec backend python -c "import urllib.request; print(urllib.request.urlopen('http://ollama:11434/api/tags', timeout=10).status)"
 ```
 
-Expect `200`. If host access works but container access fails, follow [Ollama's environment/network setup](https://docs.ollama.com/faq#how-do-i-configure-ollama-server). Set `OLLAMA_HOST=0.0.0.0:11434` in the **host operating system**, then restart Ollama. On Windows, quit the tray app, set the user environment variable and reopen it. Restrict firewall access to the trusted Docker/private network; Ollama's API is not authenticated by this project. Setting this variable only in the project's `.env` does not configure the host Ollama service.
+Expect `200`. If model setup fails, inspect `docker compose logs ollama ollama-models`, correct the model name/network/disk problem, then run `docker compose up -d --wait` again. A partial download remains in the model volume. `OLLAMA_PULL_MODELS=false` skips automatic downloads for a cloud-only installation or a startup check; semantic matching still needs its model installed before use.
+
+CPU works by default. For a supported NVIDIA GPU, use the optional overlay for startup and subsequent deployment commands:
+
+```bash
+docker compose -f compose.yaml -f compose.gpu.yaml up -d --build --wait
+```
+
+The host needs a compatible NVIDIA driver and Docker GPU support; Linux also needs the NVIDIA Container Toolkit. Without a supported GPU, omit the overlay. See [Ollama Docker setup](https://docs.ollama.com/docker). Do not change the model, embedding dimensions or project volumes just to enable GPU acceleration.
 
 After changing project `.env` settings, recreate the API and worker:
 
@@ -406,11 +414,18 @@ Persistent data is stored in Docker named volumes:
 | `interview_identity` | Face-reference encryption key and related private storage |
 | `mcp_sessions` | Private independently authenticated MCP session files |
 | `public_links` | Short-lived managed Quick Tunnel URL registry shared by API and worker |
+| `ollama_models` | Downloaded embedding and optional text models |
 | `app_logs` | Application/worker logs |
 
 Compose prefixes these names with the project name, normally `niyogayna_`. Keep the same project name and volume configuration when recreating containers. Rebuilding or recreating containers reuses the existing volumes; it does not copy the database into an image.
 
 Original CVs are private files; extracted text, profiles, vectors and analysis results are database records. Back up the database, private files and identity key together before moving an installation. **Do not use `docker compose down -v` unless you intend to delete the stored data.** Changing `.env`'s database password alone does not change a password already initialized in a PostgreSQL volume.
+
+### Run on another computer
+
+Install Git and Docker, clone this repository, privately copy your `.env` (or create a new one), then run `docker compose up -d --build --wait`. No host Python, Node, PostgreSQL, Ollama or cloudflared installation is required. Fresh volumes create an empty installation; moving existing records requires restoring the database and private-file volumes together. Models can be downloaded again or restored with `ollama_models`.
+
+LiveKit Cloud, AssemblyAI, text providers, SMTP and Google/platform integrations remain external services configured with credentials. LiveKit Cloud needs no local server. For temporary public access, enable `QUICK_TUNNEL_ENABLED=true` and start the link from **Public access** or the JD workspace; cloudflared runs inside the backend container. For a stable hostname, use `compose.tunnel.yaml` as described in [Public interviews](docs/public-interviews.md). When combining NVIDIA and a named tunnel, include both overlays: `docker compose -f compose.yaml -f compose.gpu.yaml -f compose.tunnel.yaml up -d --build --wait`. Keep the selected computer and Docker online. A new Quick Tunnel produces a new URL; previously sent links do not move automatically.
 
 ### Connect DBeaver to PostgreSQL
 

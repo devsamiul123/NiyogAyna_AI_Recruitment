@@ -40,7 +40,7 @@ class QuickTunnel:
                     publish_link_state(self.settings, "failed")
                 except OSError:
                     pass
-                raise HTTPException(503, "cloudflared could not start; install it on the application host") from None
+                raise HTTPException(503, "cloudflared could not start; rebuild the backend image or check the native installation") from None
             self.task = asyncio.create_task(self.monitor(self.process))
             return public_link_state(self.settings)
 

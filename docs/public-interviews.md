@@ -1,6 +1,6 @@
 # Public interviews with Cloudflare Tunnel and LiveKit
 
-The host PC still runs NiyogAyna and must stay awake and online. Cloudflare Tunnel provides the application's public HTTPS address. Browsers connect directly to LiveKit Cloud for audio/video, including its managed connectivity/relay infrastructure. Do not tunnel a local LiveKit media port through the HTTP tunnel. This setup does not require router port forwarding or a public IP on the host PC.
+Any supported Docker computer can run NiyogAyna and must stay awake and online. Ollama, model storage and cloudflared run in containers; no host Ollama or Cloudflare executable is required. Cloudflare Tunnel provides the application's public HTTPS address. Browsers connect directly to LiveKit Cloud for audio/video, including its managed connectivity/relay infrastructure. Do not tunnel a local LiveKit media port through the HTTP tunnel. This setup does not require router port forwarding or a public IP on the host PC.
 
 ## 1. Create a LiveKit Cloud project
 
@@ -34,9 +34,12 @@ LIVEKIT_API_SECRET=YOUR_LIVEKIT_API_SECRET
 CLOUDFLARE_TUNNEL_TOKEN=YOUR_CLOUDFLARE_CONNECTOR_TOKEN
 APPLICATION_BASE_URL=https://interviews.example.com
 SESSION_COOKIE_SECURE=true
+QUICK_TUNNEL_ENABLED=false
 ```
 
 `CLOUDFLARE_TUNNEL_TOKEN` is different from `CLOUDFLARE_API_TOKEN`, which belongs to text AI configuration. No provider key goes into a `VITE_*` variable. Leave `WEBRTC_ICE_SERVERS` alone: it applies to the alternative P2P transport, not LiveKit Cloud. Speech provider settings stay independent.
+
+Use one public-link mode: the named connector above with `QUICK_TUNNEL_ENABLED=false`, or the managed Quick Tunnel below with `QUICK_TUNNEL_ENABLED=true`. Managed mail waits for a live Quick Tunnel when that mode is enabled, even if a named hostname is configured.
 
 ## 4. Build and start the app and connector
 
@@ -104,12 +107,18 @@ The registry expires within 35 seconds without the API process heartbeat; it rep
 For an interview-only test, you can use a Quick Tunnel instead of step 2's named tunnel. Start the regular application first, then leave this separate command running:
 
 ```powershell
-docker run --rm --add-host=host.docker.internal:host-gateway cloudflare/cloudflared:2026.10.3 tunnel --no-autoupdate --url http://host.docker.internal:8080
+docker run --rm --network niyogayna_app cloudflare/cloudflared:2026.10.3 tunnel --no-autoupdate --url http://frontend:80
 ```
 
-Copy the printed `https://...trycloudflare.com` address into `APPLICATION_BASE_URL`, set the LiveKit variables and `SESSION_COOKIE_SECURE=true` as above, and recreate backend/worker with regular `docker compose` commands. Use that HTTPS address on both devices. This mode needs no connector token or tunnel overlay. Replace port 8080 if you changed the frontend port.
+Copy the printed `https://...trycloudflare.com` address into `APPLICATION_BASE_URL`, set `QUICK_TUNNEL_ENABLED=false`, the LiveKit variables and `SESSION_COOKIE_SECURE=true` as above, and recreate backend/worker with regular `docker compose` commands. Use that HTTPS address on both devices. This mode needs no connector token or tunnel overlay. The network name above assumes the default Compose project name `niyogayna`; use the matching network if you changed it. Prefer the managed option to avoid manual URL copying.
 
 The address changes when the tunnel is restarted, invalidating previously emailed links. Quick Tunnels are for testing, lack SSE support and cannot support the full JD streaming experience. Prefer a stable named tunnel for invitations and the complete application.
+
+## Move the deployment or self-host media
+
+On another Docker computer, copy the repository and private configuration and start the same Compose files. Restore database/private-file volumes if you need existing records; a checkout alone contains no application data. The managed tunnel can be started from that installation and the same LiveKit Cloud project can be configured without installing anything on the PC. Stop the old deployment before transferring its data and sending links from the new one. An existing Windows-installed tunnel service is not controlled by Compose; stop it through Windows Services when retiring that connector.
+
+Self-hosting LiveKit is a separate deployment option, not required here. Public self-hosting needs a reachable public server, trusted TLS and exposed media/TURN ports; an HTTP Quick Tunnel cannot provide that alone. See [LiveKit deployment](https://docs.livekit.io/transport/self-hosting/deployment/) and [ports](https://docs.livekit.io/transport/self-hosting/ports-firewall/). LiveKit Cloud remains the portable cross-network path configured by this project.
 
 ### Access and remaining checks
 

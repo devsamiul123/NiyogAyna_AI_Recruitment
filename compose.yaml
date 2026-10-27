@@ -1,5 +1,48 @@
 name: niyogayna
 services:
+  ollama:
+    image: ollama/ollama:0.40.11
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - app
+    healthcheck:
+      test: [CMD, ollama, list]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+  ollama-models:
+    image: ollama/ollama:0.40.11
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      CV_EMBEDDING_MODEL: ${CV_EMBEDDING_MODEL:-nomic-embed-text:latest}
+      OLLAMA_TEXT_MODEL: ${OLLAMA_TEXT_MODEL:-}
+      OLLAMA_PULL_MODELS: ${OLLAMA_PULL_MODELS:-true}
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        if [ "$$OLLAMA_PULL_MODELS" = "false" ]; then
+          echo "Automatic model download disabled."
+          exit 0
+        fi
+        for model in nomic-embed-text:latest llama3.2:3b qwen2.5:3b qwen2.5:0.5b "$$CV_EMBEDDING_MODEL" "$$OLLAMA_TEXT_MODEL"; do
+          [ -n "$$model" ] || continue
+          if ollama show "$$model" >/dev/null 2>&1; then
+            echo "Model already installed: $$model"
+          else
+            ollama pull "$$model"
+          fi
+        done
+    depends_on:
+      ollama:
+        condition: service_healthy
+    networks:
+      - app
+    restart: "no"
   db:
     image: niyogayna-postgres-vector
     build:
@@ -48,7 +91,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       CV_EMBEDDING_MODEL: ${CV_EMBEDDING_MODEL:-nomic-embed-text:latest}
       CV_EMBEDDING_TIMEOUT_SECONDS: ${CV_EMBEDDING_TIMEOUT_SECONDS:-120}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_BASE_URL: http://ollama:11434
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
@@ -87,8 +130,6 @@ services:
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
       SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-20}
       LOG_DIR: /app/logs
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
     volumes:
       - app_logs:/app/logs
       - company_documents:/app/data/company_documents
@@ -101,6 +142,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      ollama-models:
+        condition: service_completed_successfully
     networks:
       - app
     healthcheck:
@@ -115,8 +158,6 @@ services:
     pull_policy: never
     command: [python, -m, app.worker]
     environment: *backend_environment
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
     volumes:
       - app_logs:/app/logs
       - company_documents:/app/data/company_documents
@@ -148,6 +189,7 @@ services:
 networks:
   app:
 volumes:
+  ollama_models:
   postgres_data:
   app_logs:
   company_documents:

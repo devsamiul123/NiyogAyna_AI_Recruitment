@@ -23,7 +23,8 @@ def test_runtime_origin_is_shared_and_expired_or_untrusted_state_is_ignored(tmp_
         assert application_origin(config) == 'http://localhost:8080'
 
 
-def test_quick_tunnel_uses_fixed_arguments_captures_url_and_stops(tmp_path, monkeypatch):
+@pytest.mark.parametrize('origin', ['http://localhost:8080', 'http://frontend:80'])
+def test_quick_tunnel_uses_fixed_arguments_captures_url_and_stops(tmp_path, monkeypatch, origin):
     monkeypatch.setenv('SMTP_PASSWORD', 'fictional-app-secret')
     calls = []
     class Process:
@@ -43,6 +44,7 @@ def test_quick_tunnel_uses_fixed_arguments_captures_url_and_stops(tmp_path, monk
         return Process()
     async def run():
         config = settings(tmp_path)
+        config.quick_tunnel_origin = origin
         manager = QuickTunnel(config, launch)
         assert (await manager.start())['status'] == 'starting'
         for _ in range(20):
@@ -52,7 +54,7 @@ def test_quick_tunnel_uses_fixed_arguments_captures_url_and_stops(tmp_path, monk
         assert public_link_state(config)['url'] == 'https://fictional-test.trycloudflare.com'
         await manager.start()
         assert len(calls) == 1
-        assert calls[0][0][-2:] == ('--url', 'http://localhost:8080')
+        assert calls[0][0][-2:] == ('--url', origin)
         assert calls[0][0][0] == 'cloudflared' and 'shell' not in calls[0][1]
         assert 'SMTP_PASSWORD' not in calls[0][1]['env']
         assert (await manager.stop())['status'] == 'stopped'

@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2100" height="1330" viewBox="0 0 2100 1330" role="img" aria-labelledby="title description"><title id="title">NiyogAyna — High-level system</title><desc id="description">Current implementation, reviewed 27 October 2026. Rounded panels and icons group the recruitment workflow and its shared dependencies.</desc><defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M1 1L7 4L1 7" fill="none" stroke="#73839b" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="data" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M1 1L7 4L1 7" fill="none" stroke="#087f8c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="2100" height="1330" rx="0" fill="#f7f9fd" stroke="#f7f9fd" stroke-width="1.6"/>
+<rect x="40" y="40" width="2020" height="1250" rx="30" fill="white" stroke="#e6ebf3" stroke-width="1.6"/>
+<g font-family="Segoe UI, DejaVu Sans, sans-serif">
+<defs><marker id="ai" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto-start-reverse"><path d="M1 1L7 4L1 7" fill="none" stroke="#9273bb" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<text x="95" y="106" font-size="44" fill="#172b49" font-weight="700" text-anchor="start">NiyogAyna</text>
+<text x="95" y="149" font-size="22" fill="#64748b" font-weight="400" text-anchor="start">Agentic AI insights from CV to hiring decision</text>
+<rect x="1720" y="83" width="280" height="30" rx="12" fill="#edf3fc" stroke="#edf3fc" stroke-width="1.6"/>
+<text x="1860" y="104" font-size="14" fill="#466181" font-weight="700" text-anchor="middle">HIGH-LEVEL SYSTEM</text>
+<rect x="75" y="195" width="1650" height="385" rx="24" fill="#f8faff" stroke="#e3eaf5" stroke-width="1.6"/>
+<text x="110" y="240" font-size="21" fill="#466181" font-weight="700" text-anchor="start">01  JOB POSTING &amp; APPLICATIONS</text>
+<g transform="translate(150 350) scale(1.0555555555555556)" stroke="#3266bf" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="34" cy="20" r="12"/><path d="M9 65V56C9 35 59 35 59 56V65ZM25 43L34 52L43 43M34 52V63"/></g>
+<text x="188" y="457" font-size="23" fill="#172b49" font-weight="700" text-anchor="middle">Recruiter</text>
+<rect x="320" y="310" width="310" height="195" rx="20" fill="white" stroke="#dce4ee" stroke-width="1.6"/>
+<g transform="translate(345 331) scale(0.7916666666666666)" stroke="#3266bf" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5H43L59 21V66H12Z"/><path d="M43 5V21H59M23 32H48M23 43H48M23 54H40"/></g>
+<text x="475" y="430" font-size="25" fill="#172b49" font-weight="700" text-anchor="middle">Job workspace</text>
+<text x="475" y="467" font-size="19" fill="#64748b" font-weight="400" text-anchor="middle">Generate · approve · publish</text>
+<rect x="710" y="310" width="310" height="195" rx="20" fill="white" stroke="#dce4ee" stroke-width="1.6"/>
+<g transform="translate(735 331) scale(0.7916666666666666)" stroke="#6555c4" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="9" width="62" height="52" rx="7"/><path d="M5 23H67M16 16H18M25 16H27"/><rect x="21" y="33" width="31" height="20" rx="3"/><path d="M29 33V28H43V33M21 42H52"/></g>
+<text x="865" y="430" font-size="25" fill="#172b49" font-weight="700" text-anchor="middle">Job platforms</text>
+<text x="865" y="467" font-size="19" fill="#64748b" font-weight="400" text-anchor="middle">Blogger · Bluesky</text>
+<rect x="1110" y="310" width="310" height="195" rx="20" fill="white" stroke="#dce4ee" stroke-width="1.6"/>
+<g transform="translate(1135 331) scale(0.7916666666666666)" stroke="#087f8c" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M35 45V9M23 21L35 9L47 21M9 42V64H61V42M22 54H48"/></g>
+<text x="1265" y="430" font-size="25" fill="#172b49" font-weight="700" text-anchor="middle">Apply &amp; collect CVs</text>
+<text x="1265" y="467" font-size="19" fill="#64748b" font-weight="400" text-anchor="middle">Portal · bulk upload · Drive</text>
+<g transform="translate(1520 372) scale(0.7361111111111112)" stroke="#087f8c" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="34" cy="20" r="12"/><path d="M9 65V56C9 35 59 35 59 56V65ZM25 43L34 52L43 43M34 52V63"/></g>
+<g transform="translate(1591 372) scale(0.7361111111111112)" stroke="#087f8c" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="34" cy="20" r="12"/><path d="M9 65V56C9 35 59 35 59 56V65ZM25 43L34 52L43 43M34 52V63"/></g>
+<g transform="translate(1545 344) scale(1)" stroke="#087f8c" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="34" cy="20" r="12"/><path d="M9 65V56C9 35 59 35 59 56V65ZM25 43L34 52L43 43M34 52V63"/></g>
+<text x="1580" y="457" font-size="23" fill="#172b49" font-weight="700" text-anchor="middle">Candidates</text>
+<path d="M249 397H305" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M249 397H305" fill="none" stroke="#73839b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<path d="M642 397H698" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M642 397H698" fill="none" stroke="#73839b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<text x="672" y="379" font-size="17" fill="#64748b" font-weight="400" text-anchor="middle">Post</text>
+<path d="M865 300V280H1580V334" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M865 300V280H1580V334" fill="none" stroke="#73839b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<text x="1240" y="268" font-size="18" fill="#64748b" font-weight="400" text-anchor="middle">Follow application link</text>
+<path d="M1496 397H1434" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M1496 397H1434" fill="none" stroke="#73839b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<path d="M475 513V550H1925V640" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M475 513V550H1925V640" fill="none" stroke="#a4b7ce" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 7"/>
+<path d="M1265 513V550" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M1265 513V550" fill="none" stroke="#a4b7ce" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 7"/>
+<text x="1040" y="539" font-size="18" fill="#7187a1" font-weight="400" text-anchor="middle">Save job + CVs</text>
+<rect x="75" y="610" width="1650" height="602" rx="24" fill="#fcfcff" stroke="#e3eaf5" stroke-width="1.6"/>
+<text x="110" y="655" font-size="21" fill="#466181" font-weight="700" text-anchor="start">02  SCREENING TO HIRING</text>
+<rect x="110" y="695" width="445" height="76" rx="18" fill="#f2effb" stroke="#e5dff5" stroke-width="1.6"/>
+<g transform="translate(126 707) scale(0.6666666666666666)" stroke="#6555c4" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="20" height="17" rx="4"/><rect x="46" y="28" width="20" height="17" rx="4"/><rect x="5" y="49" width="20" height="17" rx="4"/><path d="M25 15H34V36H46M25 58H34V36"/></g>
+<text x="192" y="725" font-size="22" fill="#172b49" font-weight="700" text-anchor="start">Requirement advisor</text>
+<text x="192" y="752" font-size="18" fill="#6555c4" font-weight="400" text-anchor="start">MCP · evidence · what-if</text>
+<g transform="translate(664 689) scale(0.8055555555555556)" stroke="#3266bf" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="34" cy="20" r="12"/><path d="M9 65V56C9 35 59 35 59 56V65ZM25 43L34 52L43 43M34 52V63"/></g>
+<text x="742" y="715" font-size="23" fill="#172b49" font-weight="700" text-anchor="start">Recruiter</text>
+<text x="742" y="743" font-size="18" fill="#64748b" font-weight="400" text-anchor="start">Joins interview</text>
+<g transform="translate(995 689) scale(0.8055555555555556)" stroke="#087f8c" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="34" cy="20" r="12"/><path d="M9 65V56C9 35 59 35 59 56V65ZM25 43L34 52L43 43M34 52V63"/></g>
+<text x="1073" y="715" font-size="23" fill="#172b49" font-weight="700" text-anchor="start">Candidate</text>
+<text x="1073" y="743" font-size="18" fill="#64748b" font-weight="400" text-anchor="start">Joins interview</text>
+<path d="M790 757V780H852V798" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M790 757V780H852V798" fill="none" stroke="#73839b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<path d="M1120 757V780H948V798" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M1120 757V780H948V798" fill="none" stroke="#73839b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="95" y="810" width="258" height="293" rx="20" fill="white" stroke="#dce4ee" stroke-width="1.6"/>
+<rect x="114" y="830" width="34" height="30" rx="12" fill="#eaf1ff" stroke="#eaf1ff" stroke-width="1.6"/>
+<text x="131" y="851" font-size="14" fill="#3266bf" font-weight="700" text-anchor="middle">1</text>
+<rect x="180" y="868" width="88" height="88" rx="22" fill="#eaf1ff" stroke="#eaf1ff" stroke-width="1.6"/>
+<g transform="translate(189 879) scale(0.9583333333333334)" stroke="#3266bf" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5H43L59 21V66H12Z"/><path d="M43 5V21H59M23 32H48M23 43H48M23 54H40"/></g>
+<text x="224" y="994" font-size="24" fill="#172b49" font-weight="700" text-anchor="middle">CV processing</text>
+<text x="224" y="1034" font-size="18" fill="#64748b" font-weight="400" text-anchor="middle">Text extraction + OCR</text>
+<text x="224" y="1061" font-size="18" fill="#64748b" font-weight="400" text-anchor="middle">AI summaries</text>
+<path d="M362 956H421" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M362 956H421" fill="none" stroke="#73839b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="433" y="810" width="258" height="293" rx="20" fill="white" stroke="#dce4ee" stroke-width="1.6"/>
+<rect x="452" y="830" width="34" height="30" rx="12" fill="#f2effb" stroke="#f2effb" stroke-width="1.6"/>
+<text x="469" y="851" font-size="14" fill="#6555c4" font-weight="700" text-anchor="middle">2</text>
+<rect x="518" y="868" width="88" height="88" rx="22" fill="#f2effb" stroke="#f2effb" stroke-width="1.6"/>
+<g transform="translate(527 879) scale(0.9583333333333334)" stroke="#6555c4" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="7" width="42" height="56" rx="6"/><path d="M19 20H38M19 31H32M19 42H27"/><circle cx="49" cy="48" r="15" fill="white"/><path d="M60 59L70 69M42 48L48 54L57 43"/></g>
+<text x="562" y="994" font-size="24" fill="#172b49" font-weight="700" text-anchor="middle">Screen &amp; rank</text>
+<text x="562" y="1034" font-size="18" fill="#64748b" font-weight="400" text-anchor="middle">JD match · score · rank</text>
+<text x="562" y="1061" font-size="18" fill="#64748b" font-weight="400" text-anchor="middle">Eligible CVs move forward</text>
+<path d="M700 956H759" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M700 956H759" fill="none" stroke="#73839b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="771" y="810" width="258" height="293" rx="20" fill="white" stroke="#dce4ee" stroke-width="1.6"/>
+<rect x="790" y="830" width="34" height="30" rx="12" fill="#e5f6f3" stroke="#e5f6f3" stroke-width="1.6"/>
+<text x="807" y="851" font-size="14" fill="#087f8c" font-weight="700" text-anchor="middle">3</text>
+<rect x="856" y="868" width="88" height="88" rx="22" fill="#e5f6f3" stroke="#e5f6f3" stroke-width="1.6"/>
+<g transform="translate(865 879) scale(0.9583333333333334)" stroke="#087f8c" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="63" height="45" rx="7"/><circle cx="35" cy="28" r="8"/><path d="M20 47C20 34 50 34 50 47M35 55V67M20 68H50"/></g>
+<text x="900" y="994" font-size="24" fill="#172b49" font-weight="700" text-anchor="middle">Interview</text>
+<text x="900" y="1034" font-size="18" fill="#64748b" font-weight="400" text-anchor="middle">Schedule · invite · call</text>
+<text x="900" y="1061" font-size="18" fill="#64748b" font-weight="400" text-anchor="middle">Speaker-labelled transcript</text>
+<path d="M1038 956H1097" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M1038 956H1097" fill="none" stroke="#73839b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="1109" y="810" width="258" height="293" rx="20" fill="white" stroke="#dce4ee" stroke-width="1.6"/>
+<rect x="1128" y="830" width="34" height="30" rx="12" fill="#fff4de" stroke="#fff4de" stroke-width="1.6"/>
+<text x="1145" y="851" font-size="14" fill="#aa6a13" font-weight="700" text-anchor="middle">4</text>
+<rect x="1194" y="868" width="88" height="88" rx="22" fill="#fff4de" stroke="#fff4de" stroke-width="1.6"/>
+<g transform="translate(1203 879) scale(0.9583333333333334)" stroke="#aa6a13" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="6" width="51" height="62" rx="6"/><path d="M19 18H48M22 53V43M34 53V34M46 53V26"/></g>
+<text x="1238" y="994" font-size="24" fill="#172b49" font-weight="700" text-anchor="middle">Analysis &amp; reports</text>
+<text x="1238" y="1034" font-size="18" fill="#64748b" font-weight="400" text-anchor="middle">CV + interview evidence</text>
+<text x="1238" y="1061" font-size="18" fill="#64748b" font-weight="400" text-anchor="middle">Compare candidates</text>
+<path d="M1376 956H1435" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M1376 956H1435" fill="none" stroke="#73839b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="1447" y="810" width="258" height="293" rx="20" fill="white" stroke="#dce4ee" stroke-width="1.6"/>
+<rect x="1466" y="830" width="34" height="30" rx="12" fill="#e7f5ed" stroke="#e7f5ed" stroke-width="1.6"/>
+<text x="1483" y="851" font-size="14" fill="#258160" font-weight="700" text-anchor="middle">5</text>
+<rect x="1532" y="868" width="88" height="88" rx="22" fill="#e7f5ed" stroke="#e7f5ed" stroke-width="1.6"/>
+<g transform="translate(1541 879) scale(0.9583333333333334)" stroke="#258160" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="26" cy="20" r="11"/><path d="M5 61V54C5 37 48 37 48 54V61Z"/><circle cx="52" cy="51" r="18" fill="white"/><path d="M42 51L49 58L63 43"/></g>
+<text x="1576" y="994" font-size="24" fill="#172b49" font-weight="700" text-anchor="middle">Hiring decision</text>
+<text x="1576" y="1034" font-size="18" fill="#64748b" font-weight="400" text-anchor="middle">Recruiter reviews</text>
+<text x="1576" y="1061" font-size="18" fill="#64748b" font-weight="400" text-anchor="middle">and decides</text>
+<rect x="1790" y="650" width="250" height="440" rx="24" fill="#f1f6fc" stroke="#dce4ee" stroke-width="1.6"/>
+<g transform="translate(1877 680) scale(1.1111111111111112)" stroke="#537395" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18V55C6 74 64 74 64 55V18"/><ellipse cx="35" cy="18" rx="29" ry="10" fill="white"/><path d="M6 36C6 53 64 53 64 36M6 52C6 69 64 69 64 52"/></g>
+<text x="1915" y="800" font-size="23" fill="#172b49" font-weight="700" text-anchor="middle">Shared storage</text>
+<text x="1915" y="836" font-size="18" fill="#537395" font-weight="600" text-anchor="middle">PostgreSQL + pgvector</text>
+<text x="1915" y="866" font-size="17" fill="#64748b" font-weight="400" text-anchor="middle">Records · vectors · results</text>
+<g transform="translate(1886 905) scale(0.8472222222222222)" stroke="#087f8c" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20V13H29L36 21H64V61H6Z"/><path d="M6 29H64M21 40H47M21 50H41"/></g>
+<text x="1915" y="999" font-size="20" fill="#172b49" font-weight="700" text-anchor="middle">Private file volumes</text>
+<text x="1915" y="1031" font-size="17" fill="#64748b" font-weight="400" text-anchor="middle">CVs · company documents</text>
+<path d="M224 1113V1164" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M224 1113V1164" fill="none" stroke="#a4b7ce" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 7"/>
+<path d="M562 1113V1164" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M562 1113V1164" fill="none" stroke="#a4b7ce" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 7"/>
+<path d="M900 1113V1164" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M900 1113V1164" fill="none" stroke="#a4b7ce" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 7"/>
+<path d="M1238 1113V1164" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M1238 1113V1164" fill="none" stroke="#a4b7ce" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 7"/>
+<path d="M224 1164H1755V975H1778" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M224 1164H1755V975H1778" fill="none" stroke="#a4b7ce" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 7"/>
+<text x="110" y="1256" font-size="21" fill="#258160" font-weight="700" text-anchor="start">AI supports the review. People make the hiring decision.</text>
+<path d="M1660 1250H1710" fill="none" stroke="white" stroke-width="6" stroke-linejoin="round"/>
+<path d="M1660 1250H1710" fill="none" stroke="#a4b7ce" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 7"/>
+<text x="1725" y="1256" font-size="18" fill="#7c8ba0" font-weight="400" text-anchor="start">Saved / used data</text>
+</g></svg>

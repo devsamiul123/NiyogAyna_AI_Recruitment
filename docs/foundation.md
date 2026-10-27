@@ -2,6 +2,12 @@
 
 Module 8 innovation scope is defined in [innovation.md](innovation.md): Job Requirement Feasibility Advisor. Requirement-level evidence, bounded pool simulations and the recruiter workspace use one shared MCP execution path. Current verification and remaining acceptance are recorded in progress.md.
 
+## Portable Docker services (2026-10-27)
+
+Compose runs pinned Ollama 0.40.11 on the app network, without a published host port, and stores its models in `ollama_models`. API and worker use `http://ollama:11434`; native Python retains a separate localhost default. A one-shot `ollama-models` task installs `nomic-embed-text:latest`, `llama3.2:3b`, `qwen2.5:3b` and `qwen2.5:0.5b`, plus any different configured CV embedding model and an optional `OLLAMA_TEXT_MODEL`, before API startup; existing models are reused and failed downloads block startup. `OLLAMA_PULL_MODELS=false` skips setup for tests/cloud-only use. CPU is the default; `compose.gpu.yaml` optionally reserves NVIDIA devices. Existing database/private-file volumes are unchanged.
+
+Managed cloudflared remains inside the backend image with runtime URL capture and the shared public-link registry; a named connector uses `compose.tunnel.yaml`. LiveKit Cloud remains external and portable through credentials; self-hosted public media would require separate TLS and reachable media/TURN ports. No host Ollama/cloudflared installation is required for Compose. Six bootstrap scenarios, YAML network/storage/dependency checks and five isolated tunnel cases passed. Docker/Compose execution, actual image pulls/inference, GPU and two-network calls were unavailable and remain unverified.
+
 ## Code organization update (2026-10-24)
 
 Backend page/workspace code is grouped under modules/admin, jobs, cv_workspace, interviews, analysis_reports, candidates and candidate_portal; reusable auth, AI queues, application/CV records, processing limits and office scheduling are under app/shared. Frontend feature folders mirror those page boundaries, with local composables and reusable code under src/shared. The [codebase map](codebase-map.md) lists current source locations, canonical API/browser routes and compatibility aliases. Python model locations changed without changing database tables or persisted workflow keys. API, worker, CLI, subprocess, MCP and frontend references follow the new paths. Admin diagrams use current pipeline names and viewport-bounded previews; SVG exports retain full content.
@@ -335,6 +341,8 @@ The repeatable 20-CV test uses ten real native PDF and ten DOCX fixtures with te
 infra/verify-clean-start.ps1 prepares an isolated random Compose project with unique images, fresh named volumes and random loopback ports, checks health/migrations and fictional persistence markers across restarts, then removes only that project's containers/volumes unless -Keep is supplied. Syntax passed; execution is pending because Docker is unavailable. docs/verification.md records repeat commands and the remaining live/cold-machine checks.
 
 ## Delivery documentation (2026-10-22)
+
+Current high-level and detailed SVG/PNG architecture diagrams are in [diagram/updated-2026-10-27](diagram/updated-2026-10-27/README.md). They reflect the unified workspaces, both MCP servers, feasibility advisor, AssemblyAI, optional public-call transport and PostgreSQL/private-file storage boundaries; the original diagrams remain preserved.
 
 README now links the deletion/retention guidance and delivery references. docs/architecture.md records the as-built API/worker/graph, same-origin signaling versus direct WebRTC, provider, ownership and storage boundaries. docs/wbs-actuals.md retains Module 6's 17 task estimates (15 hours), records actual status/evidence and leaves historical effort unrecorded. docs/delivery.md supplies a fictional-data, 25-minute demo/release checklist. docs/delivery-demo.pptx contains ten editable slides, presenter notes and a native chart of the controlled benchmark.
 

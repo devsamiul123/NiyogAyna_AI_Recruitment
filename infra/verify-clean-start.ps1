@@ -13,7 +13,7 @@ $environmentFile = Join-Path $directory ($project + '.env')
 $overrideFile = Join-Path $directory ($project + '.yaml')
 $password = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-[IO.File]::WriteAllText($environmentFile, "POSTGRES_PASSWORD=$password`n", $utf8)
+[IO.File]::WriteAllText($environmentFile, "POSTGRES_PASSWORD=$password`nOLLAMA_PULL_MODELS=false`n", $utf8)
 $override = @"
 services:
   db:
@@ -43,7 +43,10 @@ services:
       GOOGLE_DRIVE_REFRESH_TOKEN: ""
       BLUESKY_APP_PASSWORD: ""
       SMTP_PASSWORD: ""
-      INTERVIEW_TRANSCRIPTION_PROVIDER: groq
+      ASSEMBLYAI_API_KEY: ""
+      LIVEKIT_API_KEY: ""
+      LIVEKIT_API_SECRET: ""
+      QUICK_TUNNEL_ENABLED: "false"
   worker:
     image: ${project}-backend
     environment: *check_environment
