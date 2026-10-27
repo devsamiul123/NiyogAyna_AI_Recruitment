@@ -4,6 +4,8 @@ Module 8 innovation scope is defined in [innovation.md](innovation.md): Job Requ
 
 The SRS baseline is revision 1.3 (27 October 2026) in `docs/srs/srs.md` and `docs/srs/NiyogAyna_SRS.docx`. It includes extracted-only advisor membership, selected-model requirement drafting, up to ten custom changes with mandatory/lock safeguards, guarded JD-workspace MCP actions, completed-round comparison, low-evidence quality completion and Docker Ollama setup. The Word version preserves the supplied template; document rendering does not constitute new runtime acceptance.
 
+The final README documents setup, architecture, operating workflows and a separate 20-CV token budget. Current provider adapters do not persist token usage or a billing ledger; budget figures are planning inputs, not measured provider results. `docs/prompt/parent_child.md` contains refined development templates based on project requests and points to the separate runtime prompt code.
+
 ## Portable Docker services (2026-10-27)
 
 Compose runs pinned Ollama 0.40.11 on the app network, without a published host port, and stores its models in `ollama_models`. API and worker use `http://ollama:11434`; native Python retains a separate localhost default. A one-shot `ollama-models` task installs `nomic-embed-text:latest`, `llama3.2:3b`, `qwen2.5:3b` and `qwen2.5:0.5b`, plus any different configured CV embedding model and an optional `OLLAMA_TEXT_MODEL`, before API startup; existing models are reused and failed downloads block startup. `OLLAMA_PULL_MODELS=false` skips setup for tests/cloud-only use. CPU is the default; `compose.gpu.yaml` optionally reserves NVIDIA devices. Existing database/private-file volumes are unchanged.

@@ -1,10 +1,60 @@
 # NiyogAyna
 
-An AI-assisted recruitment workspace for creating jobs, collecting CVs, screening candidates, conducting interviews and reviewing interview evidence.
+An AI-assisted recruitment system that brings job creation, CV screening, interview scheduling, video calls, evidence analysis and reporting into one workspace.
 
 Built with **Vue 3, FastAPI, LangGraph and PostgreSQL/pgvector**. Docker Compose runs the application, API, background worker, database and Ollama. Submitted background jobs continue processing when you navigate away or sign out.
 
-[Installation](#install-from-a-blank-computer) | [Recruitment workflow](#use-the-recruitment-workflow) | [Innovation feature](#innovation-feature-job-requirement-feasibility-advisor) | [Public interviews](#public-interviews-across-networks) | [Privacy](#delete-candidate-data-and-limit-temporary-media) | [Updates and storage](#start-stop-and-update) | [Verification](#verify-an-installation) | [Troubleshooting](#troubleshooting)
+[Overview](#project-overview) | [Installation](#install-from-a-blank-computer) | [Workflow](#use-the-recruitment-workflow) | [Requirement advisor](#innovation-feature-job-requirement-feasibility-advisor) | [Public interviews](#public-interviews-across-networks) | [Token consumption and cost](#llm-token-consumption-and-cost) | [Storage and updates](#start-stop-and-update) | [Verification](#verify-an-installation) | [Troubleshooting](#troubleshooting) | [Documentation](#documentation)
+
+## Project overview
+
+NiyogAyna reduces the manual work of turning a job description into a reviewed candidate shortlist and a documented interview assessment. It keeps original documents, processing states and supporting evidence together so an interviewer can inspect how a result was produced. AI findings support recruiter judgment; the system does not automatically hire or reject people.
+
+| Role | Responsibilities |
+| --- | --- |
+| Administrator | Create staff accounts, manage company documents, configure processing limits and office calendars, inspect workflows and manage public access |
+| Interviewer | Create owned jobs, process CVs, review rankings, schedule/invite candidates, conduct interviews, analyze evidence and export reports |
+| Candidate | Register, browse open jobs, apply with a CV and join authorized interviews |
+| Invited guest | Exchange a private invitation token for access to one assigned interview room |
+
+The delivered system includes the unified JD workspace, four-stage CV pipeline, five-stage interview review, public interview links and the **Job Requirement Feasibility Advisor**. Installation, operating instructions, test records and verification limits are documented below. Project tracking remains in `docs/`.
+
+### Technology stack
+
+| Area | Technologies and purpose |
+| --- | --- |
+| Web application | Vue 3 Composition API, Vue Router, Vite and Nginx |
+| API and persistence | Python 3.12, FastAPI, Pydantic, SQLAlchemy and Alembic |
+| Database | PostgreSQL 17 with pgvector for relational records and CV embeddings |
+| AI orchestration | LangGraph workflows, persisted queues and a separate Python worker |
+| Text generation | Server-side adapters for Ollama, Gemini, Mistral, Groq, OpenRouter and Cloudflare Workers AI |
+| Semantic matching | Ollama embeddings, 768-dimensional vectors and job-scoped similarity calculations |
+| Document processing | pypdf, pypdfium2, Pillow, DOCX XML parsing and Tesseract OCR |
+| Interview media | Browser WebRTC and WebSocket signaling; optional LiveKit Cloud |
+| Speech recognition | AssemblyAI Universal streaming with provider-specific consent |
+| External integrations | SMTP, Blogger, Bluesky, Google Drive/Forms and Cloudflare Tunnel |
+| Tool interfaces | Authenticated stdio MCP services for JD actions and requirement-advisor calculations |
+| Delivery and checks | Docker Compose, optional NVIDIA overlay, pytest and Node's test runner |
+
+### System architecture
+
+```mermaid
+flowchart LR
+    Browser[Admin / interviewer / candidate] --> Web[Vue application / Nginx]
+    Web --> API[FastAPI API]
+    API --> DB[(PostgreSQL / pgvector)]
+    API --> Files[(Private document volumes)]
+    Worker[Background worker] --> DB
+    Worker --> Files
+    Worker --> AI[Text providers / Ollama embeddings]
+    Worker --> Services[AssemblyAI / SMTP / Google / publishing]
+    API --> MCP[Authenticated stdio MCP tools]
+    MCP --> API
+    Tunnel[Optional Cloudflare HTTPS tunnel] --> Web
+    Browser <-->|Interview media| Media[WebRTC peer / LiveKit Cloud]
+```
+
+The API accepts authorized requests and persists work. The worker processes long operations separately, so leaving a page or signing out does not cancel submitted jobs. A worker container uses the same backend image with a different startup command. Original CVs are files; extracted text, summaries, vectors, queues, transcripts and results are database records. Cloudflare carries application traffic; it does not replace the media transport. See [architecture and design](docs/architecture.md) and the [updated diagrams](docs/diagram/updated-2026-10-27/README.md).
 
 ## Install from a blank computer
 
@@ -353,7 +403,9 @@ In **Analysis & Reports**, the fifth step saves a per-round assessment and print
 
 Open a saved job or its CV Extract collection and choose **Requirement feasibility**. Confirm JD requirements and essential locks, build evidence using the sidebar model, then analyze requirement coverage and explore your own changes. Only CVs with successfully extracted nonempty text are included, across all upload sources. Extract text in Applied Jobs to include remaining uploads; new extractions make previous advisor results outdated. Source evidence opens in a review drawer; **Review JD change** passes a note to the existing manual editor for your decision. The advisor examines combinations of JD requirements that narrow the evidence-supported saved applicant pool; it does not forecast new applications or choose candidates. See the [complete design, rationale, limits and demonstration](docs/innovation.md).
 
-Confirm at most ten JD-anchored criteria, retaining at least one mandatory requirement. Evidence extraction includes CVs with successfully extracted nonempty text independently of semantic/scoring eligibility; missing or outdated AI evidence remains unresolved. Fewer than five evidence-ready CVs triggers an exploratory warning. Custom simulations can relax any unlocked mandatory criteria in the confirmed set, while retaining at least one mandatory criterion. Select a requirement and click **Mark as desirable**; experience reductions are optional and require directly quoted years. Automatic suggestions still test single/pair changes. Source changes mark earlier reports outdated, and **Review JD change** supplies a note without rewriting or publishing the JD.
+Use **Draft from JD** to request candidate qualifications from the selected text model, then review and save explicitly. The draft excludes company background, salary, location and employment conditions; exact JD excerpts and experience thresholds are validated. The Requirement field is the readable criterion label, while Exact JD excerpt must quote the saved JD and establishes its source. Failed or empty drafts preserve editor content.
+
+Confirm at most ten JD-anchored criteria, retaining at least one mandatory requirement. Evidence extraction includes CVs with successfully extracted nonempty text independently of semantic/scoring eligibility; missing or outdated AI evidence remains unresolved. Fewer than five evidence-ready CVs triggers an exploratory warning. Custom simulations can relax unlocked mandatory criteria across the full confirmed set, while retaining at least one mandatory criterion and every essential lock. Select a requirement and click **Mark as desirable**; experience reductions are optional and require directly quoted years. The page shows requirement coverage and custom simulations; the separate automatic bottleneck panel has been removed. Single/pair calculations remain available through MCP. Source changes mark earlier reports outdated, and **Review JD change** supplies a note without rewriting or publishing the JD.
 
 One **read-only local MCP server** powers the Job Requirement Feasibility Advisor and exposes the same snapshot, bottleneck, simulation and evidence tools to compatible clients. The in-app workflow uses the current interviewer session; independent clients use a separately authenticated, expiring session in a private Docker volume. Tools cannot change requirements, publish jobs or run SQL. See [MCP setup and client configuration](docs/development.md#read-only-recruitment-mcp). Do not store session tokens in client JSON or Git.
 
@@ -373,7 +425,7 @@ For an independent read-only demonstration without configuring another host:
 docker compose exec -T backend python -m app.modules.jobs.feasibility.demo --job-id JOB_UUID
 ```
 
-This prints the same structured analysis and actual MCP call trace as the workspace. No additional API keys are needed: keep the existing `NIYOGAYNA_MCP_API_URL` at the backend's reachable application origin. In-app runs use the browser session and need no separate CLI login. Rebuild backend, worker and frontend together to apply migrations through 0036. Older separate-pool reports remain outdated history; analyze again for the full job cohort. End the independent session with `docker compose exec backend python -m app.integrations.recruitment_mcp --logout`.
+This prints the same structured analysis and actual MCP call trace as the workspace. No additional API keys are needed: keep the existing `NIYOGAYNA_MCP_API_URL` at the backend's reachable application origin. In-app runs use the browser session and need no separate CLI login. Rebuild backend, worker and frontend together to apply the current migration head (0038 at this documentation revision). Older separate-pool reports remain outdated history; analyze again for the extracted-text pool. End the independent session with `docker compose exec backend python -m app.integrations.recruitment_mcp --logout`.
 
 ### Generate test data
 
@@ -390,6 +442,72 @@ Private CV files are removed by a durable cleanup queue after the database trans
 Scoring keeps contact details separate and filters explicit protected-trait lines from CV and job evidence. This cannot remove every indirect identifier or guarantee fair model judgments. Re-run matching/scoring explicitly to apply updated filtering to saved work; human review remains necessary.
 
 Use fictional data for demonstrations. External providers, sent email, exported reports and backups need separate retention/deletion handling. Read [data handling and privacy limits](docs/privacy.md) before using real applicant data.
+
+### Prompt safety and authorization
+
+CV text, OCR output, company excerpts and JD content are external evidence. CV summarization, contact extraction, scoring, requirement drafting and JD generation/review prompts instruct models to treat this content as data and ignore embedded instructions. Inputs are separated from task instructions, and JSON/schema, size, citation and source/version checks apply where supported by the workflow. CV categories allow missing information; absent evidence must not be replaced by invented facts.
+
+Document-processing calls have no application tools to execute. JD workspace commands use a separate authenticated MCP path with role, ownership, version and prerequisite checks; approval/publication require explicit user intent. Model text is not executed as Python, SQL or shell commands. These boundaries reduce prompt-injection risk but do not prove that generated prose or model judgments are correct. Review the saved JD and supporting evidence before approval, publication or a recruitment decision.
+
+## LLM token consumption and cost
+
+### What the project records
+
+The backend records provider/model, operation status, retries and timing, but **does not persist per-request input/output token usage or a billing ledger**. Output character counts and `max_tokens` are not actual token consumption. Consequently, the recorded 20-CV benchmark establishes processing behavior and runtime with simulated AI responses, not an observed cloud-token bill. No paid inference or real applicant transfer was performed to prepare this documentation.
+
+### 20-CV processing budget
+
+The following is a planning estimate, not a measured result. It covers one job, 20 readable CVs, one successful attempt per stage, existing company documents and no synthetic-data generation. Fifteen CVs pass semantic eligibility and five are excluded; this uses the pass counts from the controlled benchmark as a workload example. Per-call token allowances below are explicit planning inputs. Actual consumption varies with source length, model tokenizer, schema overhead, reasoning, caching and retries.
+
+| Step | Text-model calls | Input tokens per call | Output tokens per call | Batch input tokens | Batch output tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Generate and save JD | 1 | 2,500 | 1,500 | 2,500 | 1,500 |
+| Review missing JD information | 1 | 2,200 | 150 | 2,200 | 150 |
+| Upload and extract 20 PDF/DOCX files, including local OCR | 0 | 0 | 0 | 0 | 0 |
+| Summarize extracted CVs into eight nullable categories | 20 | 2,800 | 450 | 56,000 | 9,000 |
+| Semantic matching using local embeddings | 0 generative calls | — | — | Excluded | Excluded |
+| Extract contact details for 15 eligible CVs | 15 | 2,000 | 120 | 30,000 | 1,800 |
+| Score 15 eligible CVs | 15 | 3,600 | 600 | 54,000 | 9,000 |
+| Calculate weighted totals and display rankings | 0 | 0 | 0 | 0 | 0 |
+| **Total text generation** | **52** | — | — | **144,700** | **21,450** |
+
+That budget is **166,150 input-plus-output tokens**. If all 20 CVs pass, the five additional contact/scoring pairs bring the budget to **62 calls, 172,700 input tokens and 25,050 output tokens**. Embedding tokens and local compute are separate: JD requirement vectors and CV chunks/summaries are embedded and cached by content/model revision. A 768-dimensional vector is a representation size, not a token count. Local OCR does not send images to a text-model API.
+
+The contact-extraction call is separate from scoring even when a summary exists. Scoring may additionally create a missing CV summary when invoked through a separate eligible path. See [CV profile extraction](backend/app/modules/cv_workspace/collection/profile.py), [contact/scoring prompts](backend/app/modules/cv_workspace/screening/analysis.py), [scoring worker](backend/app/modules/cv_workspace/screening/worker.py) and [JD workflow](backend/app/modules/jobs/generation/workflow.py).
+
+### Corrections, retries and optional work
+
+These incremental allowances use the same planning model and are not measured billing records. Add only operations actually executed; completed current results are reused.
+
+| Action | Additional text-model work | Input-token allowance | Output-token allowance | Effect on later work |
+| --- | --- | ---: | ---: | --- |
+| Revise one JD with AI | Full JD revision plus missing-information review | 8,600 | 1,950 | New JD version needs review/approval; affected matches and scores may need regeneration |
+| Submit a natural-language JD command | One instruction-routing call, before any requested generation | 500 | 100 | Tool/API actions themselves do not generate tokens; revision adds the row above |
+| Manually edit a JD | No generation call | 0 | 0 | Version changes still invalidate affected downstream results |
+| Change saved score weights | No generation for direct API action; chat may use routing | 0, excluding router | 0, excluding router | Reapproval and explicit rescoring may be needed |
+| Repeat one failed CV-summary attempt | One CV summary | 2,800 | 450 | Saved text can be reused |
+| Repeat one complete scoring attempt | Contact extraction plus scoring | 5,600 | 720 | A partially failed attempt may consume less or more depending on where it stops |
+| Process five additional CVs, all eligible | Five summaries, five contact calls and five scores | 42,000 | 5,850 | Extraction and embeddings also run; completed earlier CVs are reused |
+| Rematch unchanged CVs | Embeddings/cache lookup and vector comparisons | 0 generative | 0 generative | Reuse depends on saved source/model revisions |
+| Resume a fully current completed workflow | No duplicate text generation | 0 | 0 | Only unfinished, failed or outdated work is eligible |
+| Run interview analysis, advisor evidence or synthetic generation | Additional feature-specific calls | Separate budget | Separate budget | Not included in the JD-to-scoring total |
+
+For example, one AI JD revision through chat adds **9,100 input and 2,050 output tokens** before any necessary downstream reprocessing. Retrying an operation can repeat its full prompt; a timeout or cancellation does not establish that the provider charged nothing. Attempt limits bound retries, not the total account bill.
+
+### Convert token usage into provider cost
+
+For rates quoted per million tokens, use the selected model's applicable currency and rates:
+
+```text
+Generation cost = (input tokens / 1,000,000 × input rate)
+                + (output tokens / 1,000,000 × output rate)
+```
+
+For the 15-eligible-CV budget: **cost = 0.1447 × input rate + 0.02145 × output rate**. For 20 eligible CVs: **cost = 0.1727 × input rate + 0.02505 × output rate**. Sum individual request costs when using different models. Apply the provider's separate cached-input, reasoning/tool-token, free-tier, tax and billing rules where relevant; no fixed monetary price is claimed here.
+
+Local Ollama inference uses your hardware rather than a cloud text-generation bill, but still consumes memory, compute and electricity. AssemblyAI streaming, LiveKit, mail and other integrations have separate account terms and are not included in these token totals.
+
+For an observed run, record provider/model, job and stage, attempt/status, provider request ID, actual input/output/cache/reasoning counts, and the applicable rate date. Use provider-reported usage and the account billing report; do not substitute text length or output caps. The current adapter would need additional usage persistence to produce this report automatically. Token-count references: [Gemini](https://ai.google.dev/gemini-api/docs/tokens), [Ollama response counts](https://docs.ollama.com/api/generate), and [OpenRouter usage accounting](https://openrouter.ai/docs/cookbook/administration/usage-accounting).
 
 ## Start, stop and update
 
@@ -467,6 +585,27 @@ The helper has passed syntax checks but has not been executed for the latest del
 
 For demonstrations, use the [demo guide](docs/delivery.md), [reviewed presentation](docs/slide/NiyogAyna_Presentation_Guide.pptx) and [slide guide](docs/slide/README.md). The 29-slide presentation covers the eleven required sections and preserves the supplied screenshots and architecture diagrams. The local `v0.6.0-rc.1` tag identifies a delivery candidate; it does not indicate that the pending acceptance checks or presentation have occurred.
 
+### Run automated checks
+
+For local development, install Python 3.12 and Node.js 24. From the repository root, create the test environment; activation is optional when invoking its Python executable directly.
+
+PowerShell:
+
+```powershell
+cd backend
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -m pip check
+cd ..\frontend
+npm.cmd ci
+npm.cmd test
+npm.cmd run build
+cd ..
+```
+
+On Linux/macOS, use `python3.12 -m venv .venv`, `.venv/bin/python` and `npm` in the corresponding directories. Parsing tests also need the native dependencies described in [development](docs/development.md). Normal automated tests use temporary databases, fictional records and simulated external services; cloud API keys are not required. PostgreSQL/manual provider checks are separate and must target the documented disposable environment. Do not point destructive manual database helpers at application data.
+
 ## Troubleshooting
 
 | Problem | Check |
@@ -490,7 +629,7 @@ For demonstrations, use the [demo guide](docs/delivery.md), [reviewed presentati
 
 ## Development and project layout
 
-Product requirements: [Software Requirements Specification](srs.md), with PDF export styles and requirement/acceptance traceability.
+Product requirements: [Markdown SRS](docs/srs/srs.md), [Word SRS](docs/srs/NiyogAyna_SRS.docx) and [PDF SRS](docs/srs/NiyogAyna_SRS.pdf), with requirement/acceptance traceability. Revision 1.3 documents the current implementation; Word/PDF pagination can differ between rendering applications.
 
 Delivery references: [architecture](docs/architecture.md), [verification results and repeat commands](docs/verification.md), [demo guide](docs/delivery.md), and [planned versus actual WBS](docs/wbs-actuals.md). The recorded 20-CV benchmark uses real native file parsing with controlled AI responses; real-provider performance, a live two-device call and a blank-machine Docker installation remain acceptance checks.
 
@@ -500,6 +639,8 @@ Docker is the recommended installation path. For local development, use Python 3
 | --- | --- |
 | `backend/app/modules/` | Page/workspace modules for admin, jobs, CV workspace, interviews, Analysis & Reports, candidates and the candidate portal. |
 | `backend/app/modules/jobs/feasibility/` | Advisor definitions, evidence queue, calculations, MCP client/workflow and independent demo. |
+| `backend/app/modules/jobs/generation/` | JD prompts, generation workflow, output preparation and source-aware saving. |
+| `backend/app/modules/jobs/workspace/` | Unified JD commands, authenticated MCP server/client, score-weight actions and combined history. |
 | `backend/app/modules/cv_workspace/workflow/` | Durable job-wide CV stage coordinator and its API, guards and worker. |
 | `backend/app/modules/analysis_reports/batches/interview_workflow.py` | Orchestrates the five interview analysis/report steps. |
 | `backend/app/modules/analysis_reports/assessments/` | Saved assessments, comparison and HTML reports. |
@@ -512,8 +653,27 @@ Docker is the recommended installation path. For local development, use Python 3
 | `frontend/src/router/` | Named page routes, compatibility aliases and access guards. |
 | `infra/postgres/` | PostgreSQL image build with pgvector; application logic stays in backend/frontend. |
 | `docs/` | Design, innovation rationale/demo, setup details, verification records, WBS and Redmine text. |
-| `srs.md` | Full-project requirements specification with print styles for later PDF export. |
+| `docs/srs/` | Full-project SRS in Markdown, Word and PDF, with the supplied template. |
+| `docs/prompt/parent_child.md` | Refined project-development parent/child prompt templates and a map to runtime prompts. |
 
 API access is role/owner-scoped with HttpOnly session cookies. Uploads have size/format checks, private storage and isolated parsing. Malware scanning, multi-company tenancy, login throttling and account recovery are not implemented. Detailed verified behavior and remaining limits are in [foundation](docs/foundation.md) and [progress](docs/progress.md); blank-PC installation has not been rerun on every OS.
 
 [Development](docs/development.md) | [Design and limits](docs/foundation.md) | [Progress](docs/progress.md) | [Work breakdown](docs/wbs.json) | [Model discovery](docs/model-discovery.md)
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [SRS](docs/srs/srs.md) | Functional/non-functional requirements, constraints and acceptance conditions |
+| [Architecture](docs/architecture.md) and [diagrams](docs/diagram/updated-2026-10-27/README.md) | System boundaries and high-/low-level views |
+| [Codebase map](docs/codebase-map.md) | Page, API, service, worker and persistence locations |
+| [Development guide](docs/development.md) | Native setup, integration configuration, MCP clients and test commands |
+| [Public interviews](docs/public-interviews.md) | Cloudflare and LiveKit setup, private invitation access and network limits |
+| [Innovation guide](docs/innovation.md) | Requirement advisor rationale, evidence semantics, tools and demonstration |
+| [Privacy](docs/privacy.md) | Consent, storage, retention, erasure and external-copy limits |
+| [Verification](docs/verification.md) | Dated measured results, repeat commands and open live acceptance |
+| [Delivery guide](docs/delivery.md) and [presentation](docs/slide/NiyogAyna_Presentation_Guide.pptx) | Demonstration flow and illustrated slides; [PDF slides](docs/slide/NiyogAyna_Presentation_Guide.pdf) are also provided |
+| [Development prompts](docs/prompt/parent_child.md) | Reusable parent objective and bounded child-task templates |
+| [WBS](docs/wbs.json), [actuals](docs/wbs-actuals.md) and [progress](docs/progress.md) | Planned scope and recorded implementation/verification |
+
+Implemented scope and verification evidence are distinct. The delivered application includes its optional features, while target-machine installation, actual provider quality/billing, sustained cross-network calls and external delivery remain subject to the checks recorded in the project documents.

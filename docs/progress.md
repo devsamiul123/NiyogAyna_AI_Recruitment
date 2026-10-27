@@ -1,5 +1,13 @@
 # Implementation progress
 
+## 6.4.1 / 6.4.4 / 8.1.2 Final project documentation and submission (2026-10-27)
+
+Expanded the README with the delivered roles, technology stack, architecture, current advisor/JD behavior, prompt-safety boundaries, test commands, SRS/presentation references and documentation index. Added a 20-CV text-generation budget that includes separate contact extraction and scoring calls, incremental corrections/retries and provider-rate formulas. The documentation explicitly distinguishes the controlled benchmark from token estimates: current adapters do not persist actual token usage or billing. No live/paid calls or runtime metering were added.
+
+Created `docs/prompt/parent_child.md` with one parent objective, fourteen refined child-task templates, implementation mapping and runtime prompt locations. The templates summarize project requests rather than claim verbatim historical authorship. Replaced local `docs/redmine.textile` with the requested plain Textile full-project submission, including implemented scope, recorded verification, security and remaining acceptance. It remains ignored by the existing repository rule.
+
+Verification: 57 local Markdown links, balanced code fences, per-stage/token-total arithmetic and plain Textile/date checks passed; whitespace checks passed. Checked the workload against the JD, profile, contact/scoring and provider adapters. No application code, private environment, live data or service configuration changed; no runtime acceptance or full application test rerun is claimed.
+
 ## 6.4.1 / 8.1.2 SRS baseline synchronization (2026-10-27)
 
 Updated the Markdown SRS and template-based Word SRS to revision 1.3 after comparing current implementation and project records. Added FR-JD-09 for the unified instruction input and authenticated job-workspace MCP actions; revised advisor eligibility, AI drafting, custom simulations, interview-quality completion, repeated-round comparison, UI inventory and portable Ollama deployment. Retained explicit confirmation, ownership/version checks, evidence limitations and separate runtime acceptance requirements. The updated baseline contains 163 requirement IDs and 18 acceptance scenarios.
