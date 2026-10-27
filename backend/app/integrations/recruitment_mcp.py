@@ -105,7 +105,7 @@ def create_server(gateway=None):
             raise ToolError("Applicant context exceeds the supported scope")
         return value
 
-    @server.tool(description="Establish a current owned-job applicant snapshot with confirmed requirements, readiness, unknowns and baseline counts. Includes every CV saved for the job.", annotations=annotations, structured_output=True)
+    @server.tool(description="Establish a current owned-job applicant snapshot with confirmed requirements, readiness, unknowns and baseline counts. Includes only CVs with successfully extracted nonempty text, regardless of upload source.", annotations=annotations, structured_output=True)
     async def describe_applicant_pool(job_id: UUID) -> dict[str, Any]:
         return bounded(describe_pool(await context(job_id)))
 
@@ -117,9 +117,9 @@ def create_server(gateway=None):
         except ValueError as error:
             raise ToolError(str(error)) from None
 
-    @server.tool(description="Calculate a read-only what-if scenario for at most two unlocked mandatory requirements in the same snapshot. Make a criterion desirable or lower an explicit experience threshold; keep at least one mandatory criterion.", annotations=annotations, structured_output=True)
+    @server.tool(description="Calculate a read-only what-if scenario for any unlocked mandatory requirements in the same snapshot, up to the job's ten confirmed criteria. Make a criterion desirable or lower an explicit experience threshold; keep at least one mandatory criterion.", annotations=annotations, structured_output=True)
     async def simulate_requirement_changes(job_id: UUID, snapshot_hash: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
-            changes: Annotated[list[RequirementChange], Field(min_length=1, max_length=2)]) -> dict[str, Any]:
+            changes: Annotated[list[RequirementChange], Field(min_length=1, max_length=10)]) -> dict[str, Any]:
         try:
             return bounded(scenario(await context(job_id, snapshot_hash), changes))
         except ValueError as error:

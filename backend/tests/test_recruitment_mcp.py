@@ -56,7 +56,7 @@ def test_advisor_tools_discovery_calculations_and_locks(client, db, tmp_path, fe
             result = await mcp.call_tool('describe_applicant_pool', {'job_id': values['job']['id']})
             assert not result.is_error, result
             snapshot = result.structured_content['snapshot_hash']
-            assert result.structured_content['readiness']['total'] == 2
+            assert result.structured_content['readiness']['total'] == 1
             assert result.structured_content['baseline']['explicit_gap'] == 1
             args = {'job_id': values['job']['id'], 'snapshot_hash': snapshot}
             result = await mcp.call_tool('find_requirement_bottlenecks', args)
@@ -68,7 +68,7 @@ def test_advisor_tools_discovery_calculations_and_locks(client, db, tmp_path, fe
             result = await mcp.call_tool('simulate_requirement_changes', {**args, 'changes': [{'criterion_id': 'python', 'action': 'make_desirable'}]})
             assert result.is_error
             result = await mcp.call_tool('get_requirement_evidence', {**args, 'criterion_id': 'python'})
-            assert not result.is_error and result.structured_content['total'] == 2
+            assert not result.is_error and result.structured_content['total'] == 1
             assert any(entry['cell'].get('quote') == 'Python backend development.' for entry in result.structured_content['entries'])
             result = await mcp.call_tool('get_requirement_evidence', {**args, 'criterion_id': '../auth', 'limit': 100})
             assert result.is_error
@@ -93,6 +93,39 @@ def test_mcp_ownership_expiry_and_candidate_access_are_rechecked(client, db, tmp
     client.post('/api/v1/auth/logout')
     with pytest.raises(ToolError, match='expired or revoked'):
         asyncio.run(candidate.get(path.removeprefix('/api/v1')))
+
+
+def test_web_simulation_runs_nine_changes_through_mcp_and_preserves_confirmed_requirements(client, db, tmp_path, monkeypatch, feasibility_setup):
+    from app.modules.jobs.feasibility.client import AdvisorClient
+    values = feasibility_setup
+    configuration = db.scalar(select(FeasibilityConfiguration))
+    configuration.criteria = [*configuration.criteria, *[
+        {'id': f'extra{index}', 'label': f'Additional skill {index}', 'source_text': 'Python backend development.',
+            'kind': 'skill', 'required': True, 'locked': False, 'minimum_years': None} for index in range(7)]]
+    db.commit()
+    original = configuration.criteria
+    seed_evidence(db, values)
+    gateway = gateway_for(client, tmp_path)
+    monkeypatch.setattr('app.modules.jobs.feasibility.router.AdvisorClient', lambda token: AdvisorClient(token, create_server(gateway)))
+    context = client.get(values['path'] + '/context').json()
+    changes = [{'criterion_id': row['id'], 'action': 'make_desirable'} for row in original[1:]]
+    response = client.post(values['path'] + '/analyze', json={'changes': changes, 'snapshot_hash': context['snapshot_hash']})
+    assert response.status_code == 200, response.text
+    report = response.json()['history'][0]['result']
+    assert len(report['simulation']['changes']) == 9
+    assert report['simulation']['counts']['evidence_supported'] == 1
+    assert report['simulation']['mandatory_retained'] == report['simulation']['locked_retained'] == ['python']
+    assert report['simulation']['snapshot_hash'] == context['snapshot_hash']
+    assert response.json()['configuration']['criteria'] == original
+    async def check_tool_schema():
+        async with Client(create_server(gateway)) as mcp:
+            tools = await mcp.list_tools()
+            tool = next(row for row in tools.tools if row.name == 'simulate_requirement_changes')
+            assert tool.input_schema['properties']['changes']['maxItems'] == 10
+            result = await mcp.call_tool(tool.name, {'job_id': values['job']['id'], 'snapshot_hash': context['snapshot_hash'],
+                'changes': [*changes, {'criterion_id': 'python', 'action': 'make_desirable'}]})
+            assert result.is_error
+    asyncio.run(check_tool_schema())
 
 
 def test_stale_snapshot_fails_without_reextracting_evidence(client, db, tmp_path, feasibility_setup):

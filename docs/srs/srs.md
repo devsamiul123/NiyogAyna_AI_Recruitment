@@ -503,7 +503,7 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-ADV-05.** Analyze Pool shall calculate the baseline, per-criterion coverage and permitted single/pair bottlenecks against one consistent current-job snapshot, retaining unknowns and a fixed denominator.
 
-**FR-ADV-06.** Custom simulations shall change at most two unlocked mandatory criteria by making them desirable and/or lowering an explicit experience threshold. At least one mandatory criterion shall remain.
+**FR-ADV-06.** Custom simulations shall support changes to any unlocked mandatory criteria within the maximum ten confirmed criteria, by making them desirable and/or lowering an explicit experience threshold. At least one mandatory criterion shall remain. Selecting a criterion shall default to making it desirable without an additional action dropdown; experience criteria shall offer an optional lower-threshold control.
 
 **FR-ADV-07.** Results shall expose affected criteria, evidence-supported gain, unresolved records and retained essential criteria. A paired scenario shall distinguish its gain from the better single change.
 
@@ -925,7 +925,7 @@ These values describe the current baseline. A configurable setting shall be vali
 | Transcript chunk admission | Up to 10 seconds / 350 KB per uploaded chunk; 120 outstanding chunks globally; 14,400 chunks and two-hour offsets per session. |
 | Face reference | One eligible expected-candidate reference; 256-dimensional descriptor; expiry after 30 days. |
 | Face-match state | Baseline cosine threshold 0.85; refresh/expiry state is not a calibrated probability or identity proof. |
-| Advisor criteria and changes | At most 10 confirmed criteria and 2 custom changes; at least 1 mandatory criterion remains. Experience thresholds/observations are finite values from 0 to 60 years. |
+| Advisor criteria and changes | At most 10 confirmed criteria and 10 custom changes; at least 1 mandatory criterion remains and locked criteria cannot change. Experience thresholds/observations are finite values from 0 to 60 years. |
 | Advisor evidence | Up to 100 queued items per dispatch within global capacity; evidence pages up to 10 records. |
 | Advisor execution | Up to 3 concurrent analysis/source operations; analysis orchestration deadline 90 seconds. |
 | MCP output/read bounds | Tool output up to 160,000 UTF-8 bytes; upstream reads up to 3 MB with a 15-second request bound. |

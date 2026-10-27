@@ -43,8 +43,9 @@ def save_configuration(db, job, payload):
 
 
 def job_cvs(db, job):
-    query = select(ApplicationCV).where(ApplicationCV.job_id == job.id)
-    return db.scalars(query.order_by(ApplicationCV.created_at, ApplicationCV.id)).all()
+    query = select(ApplicationCV).where(ApplicationCV.job_id == job.id, ApplicationCV.text_status == "ready")
+    return [cv for cv in db.scalars(query.order_by(ApplicationCV.created_at, ApplicationCV.id)).all()
+            if any(isinstance(section.get("text"), str) and section["text"].strip() for section in cv.sections or [] if isinstance(section, dict))]
 
 
 def evidence_current(row, configuration, cv, job):
@@ -69,7 +70,7 @@ def pool_context(db, job):
         row = rows.get(cv.id)
         current = evidence_current(row, configuration, cv, job)
         readiness["total"] += 1
-        readiness["text_ready"] += cv.text_status == "ready" and bool(cv.sections)
+        readiness["text_ready"] += 1
         readiness["evidence_ready"] += current
         readiness["active"] += bool(row and row.status in ACTIVE)
         readiness["failed"] += bool(row and row.status == "failed")
@@ -108,11 +109,14 @@ def workspace_read(db, job):
         .order_by(FeasibilityRun.created_at.desc(), FeasibilityRun.id.desc()).limit(10)).all()
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=2)
     interrupted = {row.id for row in history if row.status == "running" and row.created_at.replace(tzinfo=timezone.utc) < cutoff}
+    readiness = context["readiness"] if context else {"total": len(job_cvs(db, job))}
+    if not context:
+        readiness["text_ready"] = readiness["total"]
     return {"job": {"id": job.id, "owner_id": job.owner_id, "title": job.title, "description": job.description, "current_version": job.current_version},
         "configuration": {"revision": configuration.revision, "job_version": configuration.job_version,
             "criteria": configuration.criteria, "stale": configuration.job_version != job.current_version} if configuration else None,
         "snapshot_hash": context["snapshot_hash"] if context else None,
-        "readiness": context["readiness"] if context else {"total": len(job_cvs(db, job))},
+        "readiness": readiness,
         "history": [{"id": row.id, "created_at": row.created_at, "status": "failed" if row.id in interrupted else row.status, "result": row.result,
             "trace": row.trace, "error_message": "The advisor run was interrupted. Analyze again." if row.id in interrupted else row.error_message,
             "stale": not context or row.source_hash != context["snapshot_hash"]} for row in history]}
@@ -155,7 +159,7 @@ def queue_evidence(db, job, payload):
 
 def cancel_evidence(db, job):
     configuration = current_configuration(db, job)
-    ids = [cv.id for cv in job_cvs(db, job)]
+    ids = db.scalars(select(ApplicationCV.id).where(ApplicationCV.job_id == job.id)).all()
     for row in db.scalars(select(RequirementEvidence).where(RequirementEvidence.configuration_id == configuration.id,
         RequirementEvidence.cv_id.in_(ids), RequirementEvidence.status.in_(ACTIVE)).with_for_update()):
         row.status, row.completed_at = "cancelled", datetime.now(timezone.utc)

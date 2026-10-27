@@ -48,6 +48,25 @@ class ConfigurationInput(StrictModel):
         return self
 
 
+class RequirementDraftRequest(StrictModel):
+    provider: Provider
+    model: str = Field(min_length=1, max_length=200)
+    base_version: int = Field(ge=1)
+    revision: int = Field(ge=0)
+
+
+class DraftCriterion(StrictModel):
+    label: str = Field(min_length=3, max_length=200)
+    source_text: str = Field(min_length=3, max_length=1000)
+    kind: Literal["skill", "experience", "qualification"] = "skill"
+    required: bool = True
+    minimum_years: float | None = Field(default=None, ge=0, le=60, allow_inf_nan=False)
+
+
+class RequirementDraftOutput(StrictModel):
+    criteria: list[DraftCriterion] = Field(default_factory=list, max_length=10)
+
+
 class EvidenceRequest(StrictModel):
     provider: Provider
     model: str = Field(min_length=1, max_length=200)
@@ -79,7 +98,7 @@ class RequirementChange(StrictModel):
 
 
 class AdvisorRequest(StrictModel):
-    changes: list[RequirementChange] = Field(default_factory=list, max_length=2)
+    changes: list[RequirementChange] = Field(default_factory=list, max_length=10)
     snapshot_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 

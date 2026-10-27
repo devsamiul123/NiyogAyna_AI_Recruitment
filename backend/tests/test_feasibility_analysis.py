@@ -1,5 +1,6 @@
 import pytest
 from app.modules.jobs.feasibility.analysis import describe_pool, find_bottlenecks, pool_counts, scenario
+from app.modules.jobs.feasibility.schemas import AdvisorRequest
 
 
 def context():
@@ -72,3 +73,22 @@ def test_cannot_remove_every_mandatory_requirement_or_accept_unbounded_changes()
         scenario(source, [{'criterion_id': 'aws', 'action': 'make_desirable'}, {'criterion_id': 'years', 'action': 'make_desirable'}])
     with pytest.raises(ValueError):
         find_bottlenecks(context(), 100)
+
+
+def test_custom_simulation_can_make_nine_of_ten_criteria_desirable_without_mutating_sources():
+    source = context()
+    source['criteria'].extend({'id': f'extra{index}', 'label': f'Additional skill {index}', 'kind': 'skill',
+        'required': True, 'locked': False} for index in range(7))
+    changes = [{'criterion_id': row['id'], 'action': 'make_desirable'} for row in source['criteria'][1:]]
+    result = scenario(source, changes)
+    assert len(result['changes']) == 9
+    assert result['mandatory_retained'] == result['locked_retained'] == ['python']
+    assert result['counts'] == {'evidence_supported': 4, 'explicit_gap': 0, 'unresolved': 2, 'total': 6}
+    assert all(row['required'] for row in source['criteria'])
+
+
+def test_request_accepts_ten_changes_but_rejects_more_than_the_job_criteria_limit():
+    changes = [{'criterion_id': f'r{index}', 'action': 'lower_experience', 'minimum_years': 1} for index in range(10)]
+    assert len(AdvisorRequest(changes=changes).changes) == 10
+    with pytest.raises(ValueError):
+        AdvisorRequest(changes=[*changes, {'criterion_id': 'extra', 'action': 'make_desirable'}])

@@ -134,3 +134,66 @@ def test_role_ownership_and_schema_match(client, db, feasibility_setup):
     login(client, 'candidate')
     assert client.get(values['path']).status_code == 403
     assert client.get(values['path'] + '/context').status_code == 403
+
+
+def test_pool_and_evidence_pages_include_only_29_extracted_cvs_not_11_unextracted(client, db, feasibility_setup, analysis_provider):
+    from app.modules.jobs.feasibility.analysis import describe_pool
+    values = feasibility_setup
+    job_id = UUID(values['job']['id'])
+    ready = [values['cv']]
+    for index in range(28):
+        cv = ApplicationCV(job_id=job_id, filename=f'extracted-{index}.pdf', size_bytes=100, text_status='ready',
+            sections=[{'location': 'Page 1', 'text': 'Python backend development.'}],
+            source='synthetic' if index % 2 else 'interviewer')
+        db.add(cv)
+        ready.append(cv)
+    for index in range(11):
+        state = 'pending' if index < 7 else 'ready'
+        sections = [] if index < 9 else [{'location': 'Page 1', 'text': '  \n  '}]
+        db.add(ApplicationCV(job_id=job_id, filename=f'unextracted-{index}.pdf', size_bytes=100,
+            text_status=state, sections=sections))
+    db.commit()
+    workspace = client.get(values['path']).json()
+    assert workspace['readiness']['total'] == workspace['readiness']['text_ready'] == 29
+    context = client.get(values['path'] + '/context').json()
+    assert len(context['matrix']) == 29
+    assert describe_pool(context)['baseline']['total'] == 29
+    entries = []
+    for offset in [0, 10, 20]:
+        page = client.get(values['path'] + f'/evidence/python?offset={offset}&snapshot_hash=' + context['snapshot_hash']).json()
+        assert page['total'] == 29
+        entries.extend(page['entries'])
+    assert {entry['cv_id'] for entry in entries} == {str(cv.id) for cv in ready}
+    assert [entry['record'] for entry in entries] == list(range(1, 30))
+    response = client.post(values['path'] + '/evidence', json={'provider': 'ollama', 'model': 'text-model'})
+    assert response.status_code == 202 and response.json()['queued'] == 29
+    ready[0].text_status = 'queued'
+    db.commit()
+    assert client.post(values['path'] + '/evidence/cancel').status_code == 200
+    db.expire_all()
+    assert all(row.status == 'cancelled' for row in db.scalars(select(RequirementEvidence)))
+
+
+def test_newly_extracted_cvs_enter_the_pool_and_invalidate_previous_reports(client, db, feasibility_setup):
+    from app.modules.jobs.feasibility.models import FeasibilityRun
+    values = feasibility_setup
+    job_id = UUID(values['job']['id'])
+    before = client.get(values['path'] + '/context').json()
+    configuration = db.scalar(select(FeasibilityConfiguration).where(FeasibilityConfiguration.job_id == job_id))
+    from app.modules.jobs.models import Job
+    job = db.get(Job, job_id)
+    db.add(FeasibilityRun(job_id=job_id, owner_id=job.owner_id, source_hash=before['snapshot_hash'],
+        status='succeeded', result={'counts': {'total': 1}}))
+    cv = ApplicationCV(job_id=job_id, filename='later.pdf', size_bytes=100, text_status='pending')
+    db.add(cv)
+    db.commit()
+    assert client.get(values['path'] + '/context').json()['snapshot_hash'] == before['snapshot_hash']
+    assert not client.get(values['path']).json()['history'][0]['stale']
+    cv.text_status, cv.sections = 'ready', [{'location': 'Page 1', 'text': 'Python backend development.'}]
+    db.commit()
+    assert client.get(values['path']).json()['readiness']['total'] == 2
+    assert client.get(values['path']).json()['history'][0]['stale']
+    assert client.get(values['path'] + '/evidence/python?snapshot_hash=' + before['snapshot_hash']).status_code == 409
+    db.delete(configuration)
+    db.commit()
+    assert client.get(values['path']).json()['readiness'] == {'total': 2, 'text_ready': 2}

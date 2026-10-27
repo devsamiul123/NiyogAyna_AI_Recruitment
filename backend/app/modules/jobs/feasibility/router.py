@@ -5,18 +5,24 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import func, select
 from app.core.logging import log_event
 from app.integrations.ai import ProviderError
+from app.modules.cv_workspace.screening.analysis import completion, wire_schema
 from app.modules.jobs.feasibility.client import AdvisorClient
+from app.modules.jobs.feasibility.drafting import requirement_draft_prompt, validate_requirement_draft
 from app.modules.jobs.feasibility.evidence import ground_original, normalize_evidence
 from app.modules.jobs.feasibility.models import FeasibilityRun, RequirementEvidence
-from app.modules.jobs.feasibility.schemas import AdvisorRequest, ConfigurationInput, EvidenceCorrection, EvidenceInspection, EvidenceRequest
+from app.modules.jobs.feasibility.schemas import (
+    AdvisorRequest, ConfigurationInput, EvidenceCorrection, EvidenceInspection, EvidenceRequest,
+    RequirementDraftOutput, RequirementDraftRequest,
+)
 from app.modules.jobs.feasibility.service import (
     cancel_evidence, check_snapshot, current_configuration, evidence_current, pool_context, job_cvs, queue_evidence,
-    prune_runs, requirement_evidence_page, save_configuration, workspace_read,
+    configuration_for, prune_runs, requirement_evidence_page, save_configuration, workspace_read,
 )
-from app.modules.jobs.service import owned_job, read_owned_job
+from app.modules.jobs.service import check_version, owned_job, read_owned_job
 from app.modules.jobs.feasibility.workflow import build_feasibility_graph
 from app.shared.ai.dependencies import ProviderClient
 from app.shared.auth.dependencies import COOKIE_NAME, CurrentUser, Database
+from app.shared.processing.service import processing_limits
 
 router = APIRouter(prefix="/jobs", tags=["Job requirement feasibility"])
 advisor_slots = asyncio.Semaphore(3)
@@ -97,6 +103,41 @@ def confirm_requirements(job_id: UUID, payload: ConfigurationInput, user: Curren
     job = owned_job(db, job_id, user.id)
     save_configuration(db, job, payload)
     return workspace_read(db, job)
+
+
+@router.post("/{job_id}/feasibility/requirements/draft")
+async def draft_requirements(job_id: UUID, payload: RequirementDraftRequest, user: CurrentUser, db: Database, providers: ProviderClient):
+    job = read_owned_job(db, job_id, user)
+    check_version(job, payload.base_version)
+    configuration = configuration_for(db, job)
+    if payload.revision != (configuration.revision if configuration else 0):
+        raise HTTPException(409, "Requirements changed; reload before drafting")
+    description = job.description
+    if not description.strip():
+        raise HTTPException(422, "Save a job description before drafting requirements")
+    limits = processing_limits(db)
+    db.rollback()
+    try:
+        async with asyncio.timeout(limits.timeout_seconds), advisor_slots:
+            if payload.model not in {row["id"] for row in await providers.models(payload.provider)}:
+                raise HTTPException(422, "Choose an available text generation model")
+            output = await completion(providers, payload.provider, payload.model, requirement_draft_prompt(description),
+                wire_schema(RequirementDraftOutput), limits.timeout_seconds, 4096)
+            result = validate_requirement_draft(output, description)
+    except ProviderError as error:
+        log_event("FEASIBILITY", "requirement_draft_failed", error_type=error.code)
+        raise HTTPException(503, "AI could not draft requirements: " + error.message) from None
+    except TimeoutError:
+        raise HTTPException(504, "Requirement drafting timed out; retry or choose another model") from None
+    except ValueError:
+        raise HTTPException(502, "The model returned an invalid requirement draft; retry or choose another model") from None
+    db.expire_all()
+    job = read_owned_job(db, job_id, user)
+    check_version(job, payload.base_version)
+    configuration = configuration_for(db, job)
+    if job.description != description or payload.revision != (configuration.revision if configuration else 0):
+        raise HTTPException(409, "The JD or requirements changed during drafting; reload and try again")
+    return {**result, "base_version": job.current_version, "revision": payload.revision}
 
 
 @router.post("/{job_id}/feasibility/evidence", status_code=202)

@@ -66,7 +66,22 @@ export function useRequirementAdvisor(api = request, schedule = setTimeout, canc
       if (!stopped && current === epoch) busy.value = ''
     }
   }
-  return { workspace, loading, busy, error, connectionError, evidence, load, refresh, inspect,
+  async function draftRequirements(settings) {
+    if (busy.value || !workspace.value || stopped) return null
+    const current = epoch
+    busy.value = 'draft'; error.value = ''; readVersion++; cancel(timer)
+    try {
+      const result = await api(path() + '/requirements/draft', { method: 'POST', timeoutMs: 610000,
+        body: JSON.stringify({ ...settings, base_version: workspace.value.job.current_version, revision: workspace.value.configuration?.revision || 0 }) })
+      return !stopped && current === epoch ? result : null
+    } catch (exception) {
+      if (!stopped && current === epoch) error.value = exception.message
+      return null
+    } finally {
+      if (!stopped && current === epoch) { busy.value = ''; poll() }
+    }
+  }
+  return { workspace, loading, busy, error, connectionError, evidence, load, refresh, inspect, draftRequirements,
     save: criteria => mutate('save', '/requirements', { criteria, base_version: workspace.value.job.current_version, revision: workspace.value.configuration?.revision || 0 }, 'PUT'),
     build: (settings, retryFailed = false) => mutate('evidence', '/evidence', { ...settings, retry_failed: retryFailed }),
     cancelEvidence: () => mutate('cancel', '/evidence/cancel'),
