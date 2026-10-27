@@ -337,13 +337,15 @@ The first job is selected automatically; use the job dropdown to switch. Choose 
 
 **View summary** presents all five outcomes together, with compact scores and counts plus expandable findings/evidence. Q&A accepts missing fields and reports uncertain or no-interview conversations without inventing scores. Runs continue while you leave or sign out. Citations open saved source turns; source changes mark affected results outdated. Strict citation/speaker validation rejects ungrounded output, and cancelled output cannot overwrite a newer run. These results require human review and do not make hiring decisions. Live AI judgment quality and browser visual interaction remain unverified.
 
+A greeting-only transcript does not block Interview quality. When no interviewer speech was captured, the worker saves a completed low-evidence process review without a model call. No questions or candidate scores are invented. Resume an affected interview to fill that missing step and refresh its saved report; current successful steps are reused.
+
 Failure messages stay collapsed under **Details** or **View issues**. **View summary** opens findings in a right-side drawer (70% desktop width, full width on small screens); close it with Close, Escape or the backdrop. In **Your sessions**, choose a job and tick sessions or select all in the current status/search view, then **Delete selected**. Confirmation permanently removes their transcripts, analysis, assessments and linked invitations while retaining candidates, CVs and the job.
 
 ### Compare candidates and export reports
 
 In **Analysis & Reports**, the fifth step saves a per-round assessment and printable report. Assessments require current CV semantic matching/scoring and Q&A analysis; current optional claim checks, interview scores and quality are included. Compare all saved candidates or selected candidates below the shared workflow. Component scores stay separate, missing evidence remains explicit and changed sources mark reports outdated. Open the candidate summary for report preview, HTML download and browser Print/Save as PDF.
 
-**Compare all candidates** uses the latest saved round for each candidate in the job. Alternatively, expand **Choose rounds** to select any number of different candidates and pick another saved round. Every selected assessment must be current. The comparison shows one candidate per row with full evidence available through Inspect assessment. Dummy and real rounds can be combined and remain clearly marked; no automatic winner is selected.
+**Compare all completed interviews** includes every round for the job with all four current analyses and a current saved assessment. Alternatively, expand **Choose rounds** and use **Select all completed interviews** or select individual rows. Repeated rounds for the same candidate are included and labelled by date/time and session ID. Incomplete or outdated results are excluded by both the UI and API. Dummy and real rounds can be combined and remain clearly marked; no automatic winner is selected.
 
 **View summary** and **Inspect assessment** open assessment/report details in the same right-side drawer as interview analysis. Saved findings and printable report/download controls appear inside it; Close, Escape or the backdrop returns to the list.
 

@@ -310,6 +310,39 @@ def test_quality_uses_grounded_questions_and_computes_balance(client, db, analys
     assert result["speaking_balance"]["estimated_duration_ms"]["candidate"] == 2000
 
 
+@pytest.mark.parametrize("greeting", ["Hello, wonderful!", ""])
+def test_quality_completes_with_limited_evidence_without_interviewer_speech(client, db, analysis_provider, greeting):
+    from sqlalchemy import select
+    from app.modules.analysis_reports.batches.service import review_state
+    path, interview = completed(client, db, mixed=False)
+    chunk = db.scalar(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == interview.id))
+    chunk.speaker = "candidate"
+    chunk.result = [{"text": greeting, "start_ms": 0, "end_ms": 1000}] if greeting else []
+    db.commit()
+    identifier = queue(client, path, "quality")
+    asyncio.run(AnalysisWorker(sessionmaker(bind=db.get_bind()), analysis_provider).run_one())
+    db.expire_all()
+    row = db.get(InterviewAnalysis, identifier)
+    assert row.status == "succeeded" and row.progress == 100
+    assert row.result["assessment_status"] == "insufficient_evidence"
+    assert row.result["questions"] == []
+    assert all(item["status"] == "unexplored" for item in row.result["coverage"])
+    assert "Low interview evidence" in row.result["summary"]
+    assert review_state(db, interview, "quality")["status"] == "analyzed"
+    assert not analysis_provider.closed
+
+
+def test_quality_accepts_no_substantive_questions_without_fabricating_question_evidence(client, db):
+    from app.modules.analysis_reports.analysis.service import snapshot
+    path, interview = completed(client, db)
+    review(client, path)
+    source = snapshot(db, interview, "quality")
+    output = quality_result(source)
+    output["questions"] = []
+    value = validate_output("quality", json.dumps(output), source)
+    assert value["assessment_status"] == "insufficient_evidence"
+
+
 def test_splitting_mixed_turns_does_not_fabricate_individual_speaking_time():
     from app.modules.analysis_reports.analysis.analysis import speaking_balance
     source = {"turns": [{"source_id": "mixed-one", "speaker": "interviewer", "text": "Explain API testing", "start_ms": 0, "end_ms": 3000},

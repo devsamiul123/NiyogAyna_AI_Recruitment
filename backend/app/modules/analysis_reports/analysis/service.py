@@ -61,10 +61,8 @@ def snapshot(db, interview, kind="qa"):
     if interview.status != "completed":
         raise HTTPException(409, "Complete the interview before analysis")
     job = db.get(Job, interview.job_id)
-    raw = transcript_source(db, interview, allow_empty=kind == "qa")
+    raw = transcript_source(db, interview, allow_empty=kind in {"qa", "quality"})
     turns = reviewed_turns(db, interview, raw)
-    if kind == "quality" and not any(row["speaker"] == "interviewer" for row in turns):
-        raise HTTPException(409, "Interviewer questions are required for this analysis")
     if kind == "scores" and not any(row["speaker"] == "candidate" for row in turns):
         raise HTTPException(409, "Candidate statements are required for interview scoring")
     source = {"job": {"id": str(job.id), "version": job.current_version, "title": job.title,

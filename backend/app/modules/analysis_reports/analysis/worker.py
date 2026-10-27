@@ -1,4 +1,5 @@
 import asyncio
+import json
 from time import monotonic
 from datetime import datetime, timezone
 from sqlalchemy import select, update
@@ -6,7 +7,7 @@ from langsmith.run_helpers import tracing_context
 from app.core.config import get_settings
 from app.core.logging import log_event
 from app.modules.interviews.models import Interview
-from app.modules.analysis_reports.analysis.analysis import output_schema, prompt_for, validate_output
+from app.modules.analysis_reports.analysis.analysis import output_schema, prompt_for, quality_without_interviewer, validate_output
 from app.modules.analysis_reports.analysis.models import InterviewAnalysis
 from app.modules.analysis_reports.analysis.service import ACTIVE, fingerprint, snapshot
 from app.modules.cv_workspace.screening.analysis import completion
@@ -40,6 +41,11 @@ class AnalysisContext:
 
     async def generate(self):
         state = self.state
+        if state["kind"] == "quality":
+            result = quality_without_interviewer(state["source"])
+            if result is not None:
+                await asyncio.to_thread(self.check_active)
+                return json.dumps(result)
         prompt = prompt_for(state["kind"], state["source"])
         if self.feedback:
             prompt += "\nRepair the previous invalid response. Use only the source above. Validation problem: " + self.feedback

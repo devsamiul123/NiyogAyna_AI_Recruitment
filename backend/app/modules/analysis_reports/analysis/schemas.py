@@ -147,7 +147,7 @@ class Improvement(StrictModel):
 
 class QualityOutput(StrictModel):
     summary: str = Field(min_length=1, max_length=2000)
-    questions: list[QuestionQuality] = Field(min_length=1, max_length=50)
-    coverage: list[Coverage] = Field(min_length=1, max_length=50)
+    questions: list[QuestionQuality] = Field(max_length=50)
+    coverage: list[Coverage] = Field(max_length=50)
     interaction: list[InteractionFinding] = Field(max_length=10)
-    improvements: list[Improvement] = Field(min_length=1, max_length=15)
+    improvements: list[Improvement] = Field(max_length=15)

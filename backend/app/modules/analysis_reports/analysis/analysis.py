@@ -40,7 +40,10 @@ INSTRUCTIONS = {
     'quality': (
         'Evaluate the interview process, not the candidate. Return summary, questions, coverage, interaction and '
         'improvements. For each question give high/moderate/low signal value, reason and exact interviewer '
-        'evidence. Assess question relevance and effectiveness for job competencies; identify questions that '
+        'evidence. A greeting or unrelated conversation is not an interview question. Return an empty '
+        'questions list when no substantive questions were asked, and explain the limited interview evidence. '
+        'Do not invent questions, give the candidate a zero score or fail merely because the interview was poor. For actual questions use '
+        'evidence to assess relevance and effectiveness for job competencies; identify questions that '
         'produce little signal. Coverage must quote actual JD requirements, with evidence only for explored items. '
         'Interaction findings need transcript evidence. Every improvement needs evidence or an exact '
         'job_requirement excerpt for an unexplored need. Give specific neutral suggestions for the next interview. '
@@ -48,6 +51,23 @@ INSTRUCTIONS = {
         'time or infer cross-candidate process consistency from a single interview.'
     ),
 }
+
+
+def quality_without_interviewer(source):
+    if any(turn["speaker"] == "interviewer" for turn in source["turns"]):
+        return None
+    from types import SimpleNamespace
+    from app.modules.cv_workspace.screening.service import requirements
+    job_text = normalized(source["job"]["description"] + "\n" + source["job"]["requirements"])
+    coverage = [{"requirement": text, "status": "unexplored", "evidence": []}
+                for text in requirements(SimpleNamespace(**source["job"])) if normalized(text) in job_text]
+    return {"summary": "Low interview evidence: no interviewer questions were captured. "
+                       "Question quality cannot be assessed and job competency coverage was not established. "
+                       "This is a completed process review, not a judgment of the candidate's ability.",
+            "questions": [], "coverage": coverage, "interaction": [],
+            "improvements": [{"recommendation": "Ask a substantive question about this job requirement.",
+                              "reason": "The saved transcript contains no interviewer question exploring it.",
+                              "evidence": [], "job_requirement": item["requirement"]} for item in coverage[:3]]}
 
 
 def prompt_for(kind, source):
@@ -150,6 +170,7 @@ def validate_output(kind, output, source):
         result["score_basis"] = "interview"
     elif kind == "quality":
         validate_quality(result, source)
+        result["assessment_status"] = "reviewed" if result["questions"] else "insufficient_evidence"
         result["speaking_balance"] = speaking_balance(source)
         result["process_consistency"] = "Not assessed across candidates; this analysis covers one interview."
     return result

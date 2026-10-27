@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.shared.auth.dependencies import CurrentUser, Database
 from app.modules.analysis_reports.assessments.models import CandidateAssessment
 from app.modules.analysis_reports.assessments.reports import report_html
-from app.modules.analysis_reports.assessments.service import assessment_read, build_assessment, compare_assessments, save_assessment
+from app.modules.analysis_reports.assessments.service import assessment_read, build_assessment, compare_assessments, comparison_ready, save_assessment
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
 from app.modules.jobs.service import owned_job, read_owned_job
@@ -61,6 +61,8 @@ def list_candidates(job_id: UUID, user: CurrentUser, db: Database,
         .order_by(Interview.scheduled_at.desc(), Interview.id).offset(offset).limit(limit)).all()
     return [{"interview_id": str(interview.id), "candidate_id": str(candidate.id), "name": candidate.full_name,
              "scheduled_at": interview.scheduled_at, "synthetic": interview.synthetic,
+             "comparison_ready": comparison_ready(assessment_read(db, row, interview)) if row else False,
+             "assessment_source_hash": row.source_hash if row else None,
              "assessment_id": str(row.id) if row else None} for interview, candidate, row in rows]
 
 

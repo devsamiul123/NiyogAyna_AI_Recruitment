@@ -8,6 +8,7 @@ const seconds = (value) => Math.round(value / 1000) + 's'
   <div class="analysis-summary-grid">
     <section class="panel">
       <h2>Interview process</h2>
+      <p v-if="result.assessment_status === 'insufficient_evidence'" class="notice">Low interview evidence · Processed</p>
       <p>{{ result.summary }}</p>
       <p class="muted">{{ result.process_consistency }}</p>
     </section>

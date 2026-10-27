@@ -68,18 +68,18 @@ test('report section explains missing prerequisites without automatically saving
   } finally { view.close() }
 })
 
-test('candidate comparison choices allow at most one saved round per candidate', async () => {
+test('candidate comparison permits all completed rounds for the same candidate', async () => {
   const view = mount(path => path.includes('/jobs?') ? [{ id: 'job', title: 'Role' }] : [
-    { interview_id: 'one', name: 'First', candidate_id: 'same', scheduled_at: '2026-10-14T10:00:00Z', assessment_id: 'a' },
-    { interview_id: 'two', name: 'First', candidate_id: 'same', scheduled_at: '2026-10-15T10:00:00Z', assessment_id: 'b' },
-    { interview_id: 'three', name: 'Second', candidate_id: 'other', scheduled_at: '2026-10-14T11:00:00Z', assessment_id: 'c' },
+    { interview_id: 'one', name: 'First', candidate_id: 'same', scheduled_at: '2026-10-14T10:00:00Z', assessment_id: 'a', comparison_ready: true },
+    { interview_id: 'two', name: 'First', candidate_id: 'same', scheduled_at: '2026-10-15T10:00:00Z', assessment_id: 'b', comparison_ready: true },
+    { interview_id: 'three', name: 'Second', candidate_id: 'other', scheduled_at: '2026-10-14T11:00:00Z', assessment_id: 'c', comparison_ready: true },
   ])
   try {
     await settle()
     const choices = () => nodes(view.root).filter(node => node.type === 'input' && node.props.type === 'checkbox' && !node.props['aria-label'])
     choices()[0].props['onUpdate:modelValue'](['one'])
     await settle()
-    assert.equal(choices()[1].props.disabled, true)
+    assert.equal(choices()[1].props.disabled, false)
     assert.equal(choices()[2].props.disabled, false)
   } finally { view.close() }
 })
@@ -102,17 +102,37 @@ test('saved report controls and evidence are available in the combined candidate
 })
 
 test('compare all sends more than four mixed candidate rounds in JSON with no automatic request on load', async () => {
-  const entries = Array.from({ length: 6 }, (_, index) => ({ interview_id: 'round-' + index, candidate_id: 'candidate-' + index, name: 'Candidate ' + index, scheduled_at: '2030-01-01T10:00:00Z', assessment_id: 'saved-' + index, synthetic: index % 2 === 0 }))
+  const entries = Array.from({ length: 6 }, (_, index) => ({ interview_id: 'round-' + index, candidate_id: 'candidate-' + index, name: 'Candidate ' + index, scheduled_at: '2030-01-01T10:00:00Z', assessment_id: 'saved-' + index, comparison_ready: true, synthetic: index % 2 === 0 }))
   const view = mount(path => path.includes('/jobs?') ? [{ id: 'job', title: 'Role' }] : path.endsWith('/compare') ? { candidates: [], note: 'Test comparison', synthetic_warning: 'Mixed fictional and real interviews' } : entries)
   try {
     await settle()
     assert.equal(view.calls.filter(call => call.path.endsWith('/compare')).length, 0)
-    await nodes(view.root).find(node => node.type === 'button' && text(node).includes('Compare all candidates (6)')).props.onClick()
+    await nodes(view.root).find(node => node.type === 'button' && text(node).includes('Compare all completed interviews (6)')).props.onClick()
     await settle()
     const sent = view.calls.find(call => call.path.endsWith('/compare'))
     assert.equal(sent.options.method, 'POST')
     assert.deepEqual(JSON.parse(sent.options.body), { interview_ids: entries.map(row => row.interview_id) })
     assert.match(text(view.root), /Mixed fictional and real interviews/)
+  } finally { view.close() }
+})
+
+test('select all includes 24 complete rounds across 11 candidates and excludes partial reports', async () => {
+  const entries = Array.from({ length: 24 }, (_, index) => ({ interview_id: 'round-' + index,
+    candidate_id: 'candidate-' + index % 11, name: 'Candidate ' + index % 11,
+    scheduled_at: '2030-01-01T10:00:00Z', assessment_id: 'saved-' + index, comparison_ready: true }))
+  const view = mount(path => path.endsWith('/compare') ? { candidates: [], note: 'Compared completed rounds' } :
+    [...entries, { interview_id: 'partial', candidate_id: 'partial', name: 'Incomplete', assessment_id: 'saved-partial', comparison_ready: false }])
+  try {
+    await settle()
+    await nodes(view.root).find(node => node.type === 'button' && text(node).includes('Select all completed interviews')).props.onClick()
+    await settle()
+    assert.match(text(view.root), /24 selected/)
+    const choices = nodes(view.root).filter(node => node.type === 'input' && node.props.type === 'checkbox')
+    assert.equal(choices.length, 24)
+    await nodes(view.root).find(node => node.type === 'button' && text(node).includes('Compare selected (24)')).props.onClick()
+    await settle()
+    const sent = view.calls.find(call => call.path.endsWith('/compare'))
+    assert.deepEqual(JSON.parse(sent.options.body).interview_ids, entries.map(row => row.interview_id))
   } finally { view.close() }
 })
 

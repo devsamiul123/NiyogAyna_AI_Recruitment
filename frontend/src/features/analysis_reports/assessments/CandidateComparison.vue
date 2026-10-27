@@ -7,29 +7,15 @@ const emit = defineEmits(['view'])
 const selected = ref([]),
   search = ref('')
 const { result, busy, error, clear, compare } = useCandidateComparison()
-const eligible = computed(() => props.interviews.filter((row) => row.assessment_id))
+const eligible = computed(() => props.interviews.filter((row) => row.comparison_ready))
 const visible = computed(() =>
   eligible.value.filter((row) => row.name.toLowerCase().includes(search.value.trim().toLowerCase())),
 )
-const selectedCandidates = computed(
-  () =>
-    new Set(
-      eligible.value
-        .filter((row) => selected.value.includes(row.interview_id))
-        .map((row) => row.candidate_id),
-    ),
-)
-const latest = computed(() => {
-  const candidates = new Set()
-  return [...eligible.value]
+const allCompleted = computed(() =>
+  [...eligible.value]
     .sort((a, b) => Date.parse(b.scheduled_at) - Date.parse(a.scheduled_at))
-    .filter((row) => {
-      if (candidates.has(row.candidate_id)) return false
-      candidates.add(row.candidate_id)
-      return true
-    })
-    .map((row) => row.interview_id)
-})
+    .map((row) => row.interview_id),
+)
 watch(
   () => props.jobId,
   () => {
@@ -39,7 +25,7 @@ watch(
   },
 )
 watch(
-  () => eligible.value.map((row) => `${row.interview_id}:${row.assessment_id}`).join('|'),
+  () => eligible.value.map((row) => `${row.interview_id}:${row.assessment_id}:${row.assessment_source_hash}`).join('|'),
   () => {
     selected.value = selected.value.filter((id) => eligible.value.some((row) => row.interview_id === id))
     clear()
@@ -49,7 +35,7 @@ watch(selected, () => {
   clear()
 })
 async function compareAll() {
-  selected.value = [...latest.value]
+  selected.value = [...allCompleted.value]
   await nextTick()
   await compare(props.jobId, selected.value)
 }
@@ -64,17 +50,17 @@ const coverage = (value) =>
       <div>
         <h2>Compare candidates</h2>
         <p class="muted">
-          Compare all saved candidates or choose a selection. One current completed round per candidate; dummy
-          and real rounds can be combined.
+          Compare interviews with all five steps complete. Multiple rounds for a candidate and dummy or real
+          interviews can be selected together.
         </p>
       </div>
-      <button type="button" :disabled="latest.length < 2 || busy" @click="compareAll">
-        {{ busy ? 'Comparing...' : 'Compare all candidates (' + latest.length + ')' }}
+      <button type="button" :disabled="allCompleted.length < 2 || busy" @click="compareAll">
+        {{ busy ? 'Comparing...' : 'Compare all completed interviews (' + allCompleted.length + ')' }}
       </button>
     </div>
     <details>
       <summary>Choose rounds · {{ selected.length }} selected</summary>
-      <p v-if="!eligible.length" class="muted">Save current candidate assessments first.</p>
+      <p v-if="!eligible.length" class="muted">Complete all analysis steps and save the current assessments first.</p>
       <div class="actions comparison-selection">
         <label
           >Find candidate<input v-model="search" type="search" placeholder="Search saved candidates"
@@ -82,16 +68,15 @@ const coverage = (value) =>
         <button
           type="button"
           class="secondary"
-          :disabled="busy || !latest.length"
-          @click="selected = [...latest]"
+          :disabled="busy || !allCompleted.length"
+          @click="selected = [...allCompleted]"
         >
-          Select all candidates
+          Select all completed interviews
         </button>
         <button type="button" class="secondary" :disabled="busy" @click="selected = []">Clear</button>
       </div>
       <p class="muted">
-        Select all uses the latest saved round for each candidate. Choose a different round here if needed;
-        update outdated assessments before comparing.
+        Each row is a completed interview round. Incomplete or outdated results are excluded.
       </p>
       <div class="assessment-choice-list">
         <label v-for="row in visible" :key="row.interview_id">
@@ -99,13 +84,11 @@ const coverage = (value) =>
             v-model="selected"
             type="checkbox"
             :value="row.interview_id"
-            :disabled="
-              busy || (!selected.includes(row.interview_id) && selectedCandidates.has(row.candidate_id))
-            "
+            :disabled="busy"
           />
           <span
             >{{ row.name }} · {{ new Date(row.scheduled_at).toLocaleString()
-            }}{{ row.synthetic ? ' · Dummy' : '' }}</span
+            }} · {{ row.interview_id.slice(0, 8) }}{{ row.synthetic ? ' · Dummy' : '' }}</span
           >
         </label>
       </div>
@@ -138,7 +121,8 @@ const coverage = (value) =>
                 {{ row.result.candidate.name
                 }}<small
                   >{{ row.result.interview.synthetic ? 'Dummy interview' : 'Real interview' }} ·
-                  {{ new Date(row.result.interview.scheduled_at).toLocaleDateString() }}</small
+                  {{ new Date(row.result.interview.scheduled_at).toLocaleString() }} ·
+                  {{ row.result.interview.id.slice(0, 8) }}</small
                 ><small>{{ row.result.position }}</small>
               </th>
               <td>

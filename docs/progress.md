@@ -1,5 +1,13 @@
 # Implementation progress
 
+## 8.1.2 / 4.4 / 5.2 Quality completion and comparison correction (2026-10-27)
+
+Removed the quality-stage admission failure for transcripts without interviewer speech. The worker validates and saves a deterministic completed low-evidence review without a provider call, fabricated questions or candidate scores. Empty question, coverage and improvement arrays are valid for insufficient evidence; normal question/citation guards remain. A resume reuses current analyses, fills the missing quality step and refreshes assessment provenance. The greeting-only workflow regression reaches five completed steps with a current report.
+
+Comparison now includes every completed interview round, including repeated rounds for the same candidate, rather than silently selecting one round per person. Date/time and session ID identify each round. Both listing and comparison require all four current analyses plus a current saved assessment; stale or partial reports cannot be selected or submitted directly. Updated setup/help records to match the selection behavior.
+
+Verification: 58 distinct backend cases passed across the combined analysis/assessment/review regression run and a corrected focused greeting-workflow rerun. All 14 focused frontend checks passed, including selecting 24 complete rounds across 11 candidates while excluding an incomplete report. Production frontend build passed with the existing bundle-size warning; whitespace checks passed. Tests use disposable SQLite, fictional records and simulated providers. Existing application records were not changed; Docker deployment, live models and browser visual interaction remain unverified. No database migration is needed.
+
 ## 6.4.4 Presentation guide refresh (2026-10-27)
 
 Replaced the earlier delivery deck with `docs/slide/NiyogAyna_Presentation_Guide.pptx`: 25 editable slides with varied layouts, blank component/stepper/drawer frames, high- and low-level architecture spaces, technologies, the feasibility advisor and deployment notes. Each slide has purpose, capture instructions and project sources in its speaker notes; `docs/slide/README.md` provides the matching capture checklist. Removed `docs/delivery-demo.pptx` and updated active links. Package, layout, Arial font policy and re-import checks passed; all 25 exported slides were rendered and visually reviewed. PowerPoint application rendering and the actual presentation remain unverified. No application was run and no screenshot, live call, email or post was made for this documentation update.

@@ -157,24 +157,27 @@ def save_assessment(db, interview, expected_hash, commit=True, review_batch_id=N
     return assessment_read(db, row, interview)
 
 
+def comparison_ready(value):
+    return bool(value and not value["stale"] and all(
+        value["result"].get("provenance", {}).get(kind, {}).get("status") == "current" for kind in KINDS))
+
+
 def compare_assessments(db, job, interview_ids):
     if len(interview_ids) < 2 or len(set(interview_ids)) != len(interview_ids):
         raise HTTPException(422, "Choose at least two distinct completed rounds")
     rows = []
-    candidates = set()
     for interview_id in interview_ids:
         interview = db.scalar(select(Interview).where(Interview.id == interview_id, Interview.job_id == job.id))
         if not interview:
             raise HTTPException(404, "Interview not found for this job")
-        if interview.candidate_id in candidates:
-            raise HTTPException(422, "Choose one round per candidate for comparison")
-        candidates.add(interview.candidate_id)
         row = db.scalar(select(CandidateAssessment).where(CandidateAssessment.interview_id == interview.id))
         if not row:
             raise HTTPException(409, "Save every selected candidate assessment before comparing")
         value = assessment_read(db, row, interview)
         if value["stale"]:
             raise HTTPException(409, "Update outdated assessments before comparison")
+        if not comparison_ready(value):
+            raise HTTPException(409, "Complete all four analysis steps and save the current assessment before comparing")
         rows.append(value)
     models = {(row["result"]["cv_model"]["provider"], row["result"]["cv_model"]["model"],
                row["result"]["provenance"]["qa"]["provider"], row["result"]["provenance"]["qa"]["model"]) for row in rows}
