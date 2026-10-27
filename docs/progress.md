@@ -1,5 +1,9 @@
 # Implementation progress
 
+## 6.4.4 Presentation guide refresh (2026-10-27)
+
+Replaced the earlier delivery deck with `docs/slide/NiyogAyna_Presentation_Guide.pptx`: 25 editable slides with varied layouts, blank component/stepper/drawer frames, high- and low-level architecture spaces, technologies, the feasibility advisor and deployment notes. Each slide has purpose, capture instructions and project sources in its speaker notes; `docs/slide/README.md` provides the matching capture checklist. Removed `docs/delivery-demo.pptx` and updated active links. Package, layout, Arial font policy and re-import checks passed; all 25 exported slides were rendered and visually reviewed. PowerPoint application rendering and the actual presentation remain unverified. No application was run and no screenshot, live call, email or post was made for this documentation update.
+
 ## 8.1.1 / 8.1.2 Portable Docker deployment correction (2026-10-27)
 
 Model setup refinement: Compose now installs the requested four-model baseline automatically: `nomic-embed-text:latest`, `llama3.2:3b`, `qwen2.5:3b` and `qwen2.5:0.5b`. Configured alternate embeddings and an optional extra text model remain supported. The six bootstrap scenarios were rerun successfully against the updated command, including cached-model reuse, all four downloads, additional models, disabled downloads, failure propagation and literal arguments. Actual model downloads and Docker startup remain unverified because Docker is unavailable in this session.
