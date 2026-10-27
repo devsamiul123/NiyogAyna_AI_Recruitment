@@ -9,11 +9,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 from app.core.config import get_settings
 from app.core.links import application_origin, interview_link, reachable_meeting_link
-from app.modules.cvs.models import SyntheticTranscriptBatch, SyntheticTranscriptItem
-from app.modules.cvs.transcript_generation import scenario
-from app.modules.cvs.transcript_generation_worker import TranscriptGenerationWorker
+from app.modules.interviews.synthetic.models import SyntheticTranscriptBatch, SyntheticTranscriptItem
+from app.modules.interviews.synthetic.service import scenario
+from app.modules.interviews.synthetic.worker import TranscriptGenerationWorker
 from app.modules.interviews.models import Interview, InterviewAudioChunk
-from app.modules.scheduling.service import CalendarSettings, windows
+from app.shared.scheduling.service import CalendarSettings, windows
 from test_assessments import assessment_sources
 from test_interview_analysis import analysis_provider
 from test_auth import login
@@ -22,13 +22,13 @@ from test_interview_sessions import session_setup
 
 @pytest.mark.parametrize("origin", ["http://192.168.1.20:8080", "http://10.0.0.4:8081", "http://172.20.1.2:8080", "https://example.com"])
 def test_lan_and_https_origins_are_supported(origin):
-    assert application_origin(SimpleNamespace(application_base_url=origin)) == origin
+    assert application_origin(SimpleNamespace(application_base_url=origin, quick_tunnel_enabled=False)) == origin
 
 
 @pytest.mark.parametrize("origin", ["http://8.8.8.8", "http://example.com", "http://user:password@192.168.1.2", "http://192.168.1.2/path", "http://192.168.1.2:99999"])
 def test_invalid_or_public_http_origins_are_rejected(origin):
     with pytest.raises(HTTPException):
-        application_origin(SimpleNamespace(application_base_url=origin))
+        application_origin(SimpleNamespace(application_base_url=origin, quick_tunnel_enabled=False))
 
 
 def test_meeting_defaults_and_loopback_links_use_host_origin(monkeypatch):
@@ -58,12 +58,12 @@ def test_common_calendar_inherits_lunch_only_when_it_fits():
 
 
 def test_common_calendar_is_persisted_and_legacy_closed_breaks_do_not_block(admin_client, db):
-    response = admin_client.put("/api/v1/scheduling/calendar", json={"version": 0, "settings": common_calendar()})
+    response = admin_client.put("/api/v1/office-calendar/calendar", json={"version": 0, "settings": common_calendar()})
     assert response.status_code == 200, response.text
-    read = admin_client.get("/api/v1/scheduling/calendar").json()
+    read = admin_client.get("/api/v1/office-calendar/calendar").json()
     assert read["settings"]["common"]["start"].startswith("09:00")
     assert read["settings"]["week"][4]["breaks"] == []
-    from app.modules.scheduling.service import Day
+    from app.shared.scheduling.service import Day
     assert Day(weekday=4, closed=True, start="09:00", end="12:00", breaks=[{"label": "Lunch", "start": "13:00", "end": "14:00"}]).closed
 
 
@@ -107,7 +107,7 @@ def output():
 
 
 def endpoint(values):
-    return f'/api/v1/cvs/jobs/{values["job"].id}/dummy-transcripts'
+    return f'/api/v1/interviews/synthetic/jobs/{values["job"].id}/transcripts'
 
 
 def processor(db, provider):
@@ -146,11 +146,11 @@ def test_llm_generation_fills_existing_sessions_survives_logout_and_marks_synthe
         assert all(row.audio is None for row in turns)
     login(client)
     assert client.get(endpoint(values)).json()[0]["counts"]["succeeded"] == 3
-    assert client.get(endpoint(values).replace("dummy-transcripts", "dummy-transcript-sessions")).json() == []
+    assert client.get(endpoint(values).replace("transcripts", "sessions")).json() == []
     assert client.post(endpoint(values), json=generation_payload(values)).status_code == 409
     directory = client.get("/api/v1/candidates/directory").json()["candidates"]
     assert directory[0]["appointed"] == 1 and directory[0]["participated"] == 0
-    assert client.delete("/api/v1/interview-sessions/" + str(generated[0].id)).status_code == 204
+    assert client.delete("/api/v1/interviews/sessions/" + str(generated[0].id)).status_code == 204
     db.expire_all()
     assert db.scalar(select(SyntheticTranscriptItem).where(SyntheticTranscriptItem.interview_id.is_(None)))
     login(client, "candidate")
@@ -273,7 +273,7 @@ def test_generation_rechecks_session_before_saving_without_overwriting_activity(
 
 def test_generation_lists_only_empty_current_owned_sessions_and_reserves_by_session(client, db, transcript_sources, analysis_provider):
     values = transcript_sources
-    path = endpoint(values).replace("dummy-transcripts", "dummy-transcript-sessions")
+    path = endpoint(values).replace("transcripts", "sessions")
     rows = client.get(path).json()
     assert {row["interview_id"] for row in rows} == {str(row.id) for row in values["sessions"]}
     assert client.post(endpoint(values), json=generation_payload(values)).status_code == 202
@@ -287,7 +287,7 @@ def test_generation_lists_only_empty_current_owned_sessions_and_reserves_by_sess
 
 @pytest.mark.parametrize("status", ["queued", "sending", "failed", "sent"])
 def test_generation_completes_session_and_cancels_unsent_invitation(client, db, transcript_sources, analysis_provider, status):
-    from app.modules.invitations.models import InterviewInvitation
+    from app.modules.interviews.schedule.invitations.models import InterviewInvitation
     values = transcript_sources
     target = values["sessions"][0]
     invitation = InterviewInvitation(job_id=values["job"].id, cv_id=values["cv"].id, score_id=values["item"].id,
@@ -335,6 +335,6 @@ def test_sessions_sort_by_creation_and_expose_creation_only_as_metadata(client, 
         created_at=datetime(2026, 10, 2, tzinfo=timezone.utc))
     db.add(newer)
     db.commit()
-    rows = client.get("/api/v1/interview-sessions").json()
+    rows = client.get("/api/v1/interviews/sessions").json()
     assert rows[0]["id"] == str(newer.id) and rows[1]["id"] == str(older.id)
     assert "created_at" in rows[0]

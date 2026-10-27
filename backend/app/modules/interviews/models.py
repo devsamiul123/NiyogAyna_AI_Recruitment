@@ -41,7 +41,7 @@ class InterviewAudioChunk(Record, Base):
     client_id: Mapped[UUID] = mapped_column()
     offset_ms: Mapped[int] = mapped_column(Integer)
     duration_ms: Mapped[int] = mapped_column(Integer)
-    transcription_provider: Mapped[str] = mapped_column(String(10), default="local", server_default="local")
+    transcription_provider: Mapped[str] = mapped_column(String(10), default="assemblyai", server_default="assemblyai")
     audio: Mapped[bytes | None] = mapped_column(LargeBinary)
     status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
@@ -55,3 +55,22 @@ class InterviewIdentityReference(Record, Base):
     encrypted_descriptor: Mapped[bytes] = mapped_column(LargeBinary)
     consented_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class InterviewAccessGrant(Base):
+    __tablename__ = "interview_access_grants"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    invitation_id: Mapped[UUID] = mapped_column(ForeignKey("interview_invitations.id", ondelete="CASCADE"), unique=True)
+    interview_id: Mapped[UUID] = mapped_column(ForeignKey("interviews.id", ondelete="CASCADE"), index=True)
+    candidate_id: Mapped[UUID] = mapped_column()
+    account_id: Mapped[UUID | None] = mapped_column()
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class InterviewGuestSession(Base):
+    __tablename__ = "interview_guest_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    grant_hash: Mapped[str] = mapped_column(ForeignKey("interview_access_grants.token_hash", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

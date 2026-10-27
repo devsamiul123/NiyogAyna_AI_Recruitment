@@ -14,13 +14,16 @@ from app.api.router import router
 from app.api.body_limit import DocumentBodyLimit
 from app.db.session import engine, get_db
 from app.core.logging import log_event, setup_logging
+from app.integrations.cloudflare_tunnel import QuickTunnel
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
+    app.state.quick_tunnel = QuickTunnel()
     log_event("SYSTEM", "api_started")
     yield
+    await app.state.quick_tunnel.stop()
     log_event("SYSTEM", "api_stopped")
     engine.dispose()
 

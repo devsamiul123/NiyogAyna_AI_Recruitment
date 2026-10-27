@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 from sqlalchemy import case, delete, func, literal, select, union_all
-from app.modules.ai.models import AIJob, AIJobEvent
-from app.modules.ai.service import ACTIVE
+from app.shared.ai.models import AIJob, AIJobEvent
+from app.shared.ai.service import ACTIVE
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
 from app.modules.jobs.models import Job, JobVersion, JobManualUpdate
@@ -45,11 +45,12 @@ def ensure_idle(db, job):
 
 
 def delete_job_records(db, job):
-    from app.modules.applications.models import JobApplication
-    from app.modules.applications.service import schedule_application_cleanup
-    from app.modules.publishing.models import JobPosting
-    from app.modules.publishing.service import schedule_posting_cleanup
-    from app.modules.cvs.service import schedule_job_cv_cleanup
+    from app.modules.jobs.workspace.models import JobWorkspaceEvent
+    from app.shared.applications.models import JobApplication
+    from app.shared.applications.service import schedule_application_cleanup
+    from app.modules.jobs.publishing.models import JobPosting
+    from app.modules.jobs.publishing.service import schedule_posting_cleanup
+    from app.modules.cv_workspace.collection.service import schedule_job_cv_cleanup
     schedule_job_cv_cleanup(db, [job.id])
     schedule_application_cleanup(db, JobApplication.job_id == job.id)
     schedule_posting_cleanup(db, [job.id])
@@ -59,6 +60,7 @@ def delete_job_records(db, job):
     db.execute(delete(Candidate).where(Candidate.job_id == job.id))
     db.execute(delete(JobVersion).where(JobVersion.job_id == job.id))
     db.execute(delete(JobManualUpdate).where(JobManualUpdate.job_id == job.id))
+    db.execute(delete(JobWorkspaceEvent).where(JobWorkspaceEvent.job_id == job.id))
     db.execute(delete(AIJobEvent).where(AIJobEvent.job_id.in_(requests)))
     db.execute(delete(AIJob).where(AIJob.target_job_id == job.id))
     db.delete(job)
@@ -79,3 +81,10 @@ def history(db, job_id, offset=0, limit=20):
     rows = db.execute(select(records).order_by(records.c.created_at.desc(), records.c.id.desc()).offset(offset).limit(limit)).mappings().all()
     return {"generation_history": [dict(row) for row in rows],
             "generation_count": db.scalar(select(func.count()).select_from(records))}
+
+
+def read_owned_job(db, job_id, user):
+    job = db.scalar(select(Job).where(Job.id == job_id, Job.owner_id == user.id))
+    if not job:
+        raise HTTPException(404, "Job not found")
+    return job

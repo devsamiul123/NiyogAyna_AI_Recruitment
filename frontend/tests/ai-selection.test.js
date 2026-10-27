@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createAISelection, DEFAULT_MODEL, DEFAULT_PROVIDER } from '../src/composables/useAISelection.js'
+import { createAISelection, DEFAULT_MODEL, DEFAULT_PROVIDER } from '../src/shared/ai/useAISelection.js'
 
 const catalog = [{ id: 'gemini', configured: true }, { id: 'ollama', configured: true, local: true }]
 function storage() {

@@ -3,12 +3,13 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
-from app.modules.applications.models import ApplicationCV
-from app.modules.cvs.models import CVExtractionBatch, CVExtractionItem, CVWorkflowRun
-from app.modules.cvs.service import sync_status
-from app.modules.cvs.workflow_worker import CVWorkflowWorker
+from app.shared.applications.models import ApplicationCV
+from app.modules.cv_workspace.collection.models import CVExtractionBatch, CVExtractionItem
+from app.modules.cv_workspace.workflow.models import CVWorkflowRun
+from app.modules.cv_workspace.collection.service import sync_status
+from app.modules.cv_workspace.workflow.worker import CVWorkflowWorker
 from app.modules.jobs.models import Job
-from app.modules.screening.models import ScoringItem, SemanticMatch, SemanticSearch
+from app.modules.cv_workspace.screening.models import ScoringItem, SemanticMatch, SemanticSearch
 from test_auth import login
 from test_cvs import upload
 from test_documents import pdf
@@ -57,7 +58,7 @@ def start(client, db):
     for cv in db.scalars(select(ApplicationCV)):
         cv.text_status, cv.status = "stored", "stored"
     db.commit()
-    endpoint = f"/api/v1/cv-workflows/jobs/{job_id}"
+    endpoint = f"/api/v1/cv-workspace/workflows/jobs/{job_id}"
     response = client.post(endpoint, json=SETTINGS)
     assert response.status_code == 202, response.text
     return endpoint, UUID(response.json()["id"]), ids
@@ -67,7 +68,7 @@ def test_stage_barriers_snapshot_late_upload_and_completion_after_logout(client,
     endpoint, identifier, ids = start(client, db)
     assert client.post(endpoint, json=SETTINGS).status_code == 409
     job_id = endpoint.rsplit("/", 1)[1]
-    assert client.post(f"/api/v1/cvs/jobs/{job_id}/extract", json={}).status_code == 409
+    assert client.post(f"/api/v1/cv-workspace/jobs/{job_id}/extract", json={}).status_code == 409
     late = upload(client, job_id, [("files", ("late.pdf", pdf("Late candidate"), "application/pdf"))])
     assert late.status_code == 201
     coordinator(db).run_one()
@@ -147,7 +148,7 @@ def test_changed_sources_cancel_pending_child_and_end_run(client, db, scoring_pr
 def test_workflow_authorization_and_server_owned_limits(client, db, scoring_provider):
     endpoint, identifier, ids = start(client, db)
     assert client.post(endpoint, json={**SETTINGS, "timeout_seconds": 600}).status_code == 422
-    assert client.get(f"/api/v1/cv-workflows/jobs/{uuid4()}").status_code == 404
+    assert client.get(f"/api/v1/cv-workspace/workflows/jobs/{uuid4()}").status_code == 404
     assert client.post(endpoint + f"/{uuid4()}/cancel").status_code == 404
     login(client, "candidate")
     assert client.get(endpoint).status_code == 403
@@ -162,7 +163,7 @@ def test_large_stage_finishes_all_sub_batches_before_advancing(client, db, scori
         db.add(ApplicationCV(job_id=UUID(job_id), filename=f"extra-{index}.pdf", size_bytes=10,
             sections=[{"location": "Page 1", "text": "Python engineering"}], text_status="ready", analysis_status="ready", profile={"skills": None}))
     db.commit()
-    response = client.post(f"/api/v1/cv-workflows/jobs/{job_id}", json=SETTINGS)
+    response = client.post(f"/api/v1/cv-workspace/workflows/jobs/{job_id}", json=SETTINGS)
     assert response.status_code == 202, response.text
     identifier = UUID(response.json()["id"])
     for _ in range(3):

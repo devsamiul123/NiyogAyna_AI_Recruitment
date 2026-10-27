@@ -4,10 +4,10 @@ import pytest
 from sqlalchemy import select
 from app.integrations.ai import get_providers
 from app.main import app
-from app.modules.ai.models import AIJob
-from app.modules.documents.models import CompanyDocument, DocumentChunk
-from app.modules.jobs.document_output import DocumentOutputError, parse_document, parse_information
-from app.modules.documents.service import tokenize
+from app.shared.ai.models import AIJob
+from app.modules.admin.company_documents.models import CompanyDocument, DocumentChunk
+from app.modules.jobs.generation.document_output import DocumentOutputError, parse_document, parse_information
+from app.modules.admin.company_documents.service import tokenize
 from app.modules.jobs.models import JobVersion
 from test_ai import FakeProviders, worker
 from test_auth import login
@@ -61,8 +61,8 @@ def test_full_document_recommendations_and_owner_isolation(client, db):
     assert "description" not in client.get(URL).json()[0]
     assert client.patch(URL + "/" + target["id"], json={"title": "Changed", "description": "Body"}).status_code == 409
     assert client.post(URL + "/" + target["id"] + "/retry").status_code == 409
-    from app.modules.auth.models import User
-    from app.modules.auth.security import hash_password
+    from app.shared.auth.models import User
+    from app.shared.auth.security import hash_password
     db.add(User(full_name="Other", email="other@example.com", role="interviewer", password_hash=hash_password("sample-password-123")))
     db.commit()
     login(client, email="other@example.com")

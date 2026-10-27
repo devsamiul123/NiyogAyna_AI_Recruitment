@@ -2,20 +2,20 @@ from uuid import UUID, uuid4
 import json
 import pytest
 from sqlalchemy import func, select
-from app.modules.applications.models import ApplicationCV
-from app.modules.assessments.models import CandidateAssessment
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
+from app.shared.applications.models import ApplicationCV
+from app.modules.analysis_reports.assessments.models import CandidateAssessment
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
 from app.modules.jobs.models import Job
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview, InterviewAudioChunk
-from app.modules.post_interview.analysis import validate_output
-from app.modules.post_interview.models import InterviewAnalysis
-from app.modules.post_interview.service import fingerprint, snapshot
-from app.modules.screening.analysis import validate_score
-from app.modules.screening.models import ScoringBatch, ScoringItem, SemanticMatch, SemanticSearch
+from app.modules.analysis_reports.analysis.analysis import validate_output
+from app.modules.analysis_reports.analysis.models import InterviewAnalysis
+from app.modules.analysis_reports.analysis.service import fingerprint, snapshot
+from app.modules.cv_workspace.screening.analysis import validate_score
+from app.modules.cv_workspace.screening.models import ScoringBatch, ScoringItem, SemanticMatch, SemanticSearch
 from test_auth import login
-from test_interview_analysis import completed, review, qa_result
+from test_interview_analysis import analysis_provider, completed, review, qa_result, quality_result, scores_result
 
 WEIGHTS = {"technical_skills": 50, "relevant_experience": 30, "qualifications": 20}
 
@@ -50,7 +50,7 @@ def assessment_sources(client, db):
                            result=validate_output("qa", json.dumps(qa_result(source)), source))
     db.add_all([item, qa])
     db.commit()
-    return {"path": f"/api/v1/assessments/interviews/{interview.id}", "interview": interview, "cv": cv, "job": job, "qa": qa, "item": item}
+    return {"path": f"/api/v1/analysis-reports/assessments/interviews/{interview.id}", "interview": interview, "cv": cv, "job": job, "qa": qa, "item": item}
 
 
 def save(client, values):
@@ -144,17 +144,40 @@ def another_candidate(db, values, same_candidate=False):
         timeout_seconds=120, status="succeeded", source_hash=fingerprint(source), source=source,
         result=validate_output("qa", json.dumps(qa_result(source)), source)))
     db.commit()
-    return {**values, "interview": interview, "path": f"/api/v1/assessments/interviews/{interview.id}"}
+    return {**values, "interview": interview, "path": f"/api/v1/analysis-reports/assessments/interviews/{interview.id}"}
 
 
 def compare_path(values, ids):
     return f"/api/v1/assessments/jobs/{values['job'].id}/compare?" + "&".join(f"interview_ids={value}" for value in ids)
 
 
+def save_complete(client, db, values):
+    for kind in ["claims", "scores", "quality"]:
+        source = snapshot(db, values["interview"], kind)
+        if kind == "claims":
+            section = source["cv"]["sections"][0]
+            output = {"summary": "Further CV discussion is needed.", "claims": [{"claim": section["text"],
+                "status": "undiscussed", "reason": "The specific CV claim was not explored.",
+                "cv_evidence": {"section_id": section["id"], "quote": section["text"]},
+                "transcript_evidence": [], "follow_up": "Could you describe this experience?"}]}
+        else:
+            output = scores_result(source) if kind == "scores" else quality_result(source)
+        row = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.interview_id == values["interview"].id,
+            InterviewAnalysis.kind == kind))
+        if not row:
+            row = InterviewAnalysis(interview_id=values["interview"].id, kind=kind, provider="ollama", model="test",
+                max_attempts=1, timeout_seconds=120)
+            db.add(row)
+        row.status, row.source_hash, row.source = "succeeded", fingerprint(source), source
+        row.result = validate_output(kind, json.dumps(output), source)
+    db.commit()
+    return save(client, values)
+
+
 def test_comparison_preserves_separate_scores_and_source_evidence(client, db, assessment_sources):
-    first = save(client, assessment_sources)
+    first = save_complete(client, db, assessment_sources)
     other = another_candidate(db, assessment_sources)
-    second = save(client, other)
+    second = save_complete(client, db, other)
     response = client.get(compare_path(other, [other["interview"].id, assessment_sources["interview"].id]))
     assert response.status_code == 200, response.text
     values = response.json()
@@ -168,15 +191,17 @@ def test_comparison_preserves_separate_scores_and_source_evidence(client, db, as
     assert client.get(compare_path(other, [other["interview"].id, assessment_sources["interview"].id])).status_code == 409
 
 
-def test_comparison_rejects_duplicate_rounds_and_allows_labelled_mixed_dummy_data(client, db, assessment_sources):
-    save(client, assessment_sources)
+def test_comparison_includes_repeated_rounds_and_labelled_mixed_dummy_data(client, db, assessment_sources):
+    save_complete(client, db, assessment_sources)
     duplicate = another_candidate(db, assessment_sources, True)
-    save(client, duplicate)
-    assert client.get(compare_path(duplicate, [duplicate["interview"].id, assessment_sources["interview"].id])).status_code == 422
+    save_complete(client, db, duplicate)
+    response = client.get(compare_path(duplicate, [duplicate["interview"].id, assessment_sources["interview"].id]))
+    assert response.status_code == 200, response.text
+    assert len(response.json()["candidates"]) == 2
     other = another_candidate(db, assessment_sources)
     other["interview"].synthetic = True
     db.commit()
-    save(client, other)
+    save_complete(client, db, other)
     response = client.get(compare_path(other, [other["interview"].id, assessment_sources["interview"].id]))
     assert response.status_code == 200, response.text
     assert response.json()["synthetic_warning"]
@@ -184,11 +209,11 @@ def test_comparison_rejects_duplicate_rounds_and_allows_labelled_mixed_dummy_dat
 
 
 def test_comparison_accepts_more_than_four_using_a_read_only_json_request(client, db, assessment_sources):
-    save(client, assessment_sources)
+    save_complete(client, db, assessment_sources)
     selected = [assessment_sources["interview"].id]
     for _ in range(5):
         other = another_candidate(db, assessment_sources)
-        save(client, other)
+        save_complete(client, db, other)
         selected.append(other["interview"].id)
     before = db.scalar(select(func.count()).select_from(CandidateAssessment))
     path = f"/api/v1/assessments/jobs/{assessment_sources['job'].id}/compare"
@@ -202,6 +227,75 @@ def test_comparison_accepts_more_than_four_using_a_read_only_json_request(client
     assert client.post(path, json={"interview_ids": [str(identifier) for identifier in selected]}).status_code == 403
 
 
+def test_comparison_requires_all_five_current_steps_in_list_and_api(client, db, assessment_sources):
+    save(client, assessment_sources)
+    other = another_candidate(db, assessment_sources)
+    save_complete(client, db, other)
+    path = f"/api/v1/analysis-reports/assessments/jobs/{assessment_sources['job'].id}/interviews"
+    rows = {row["interview_id"]: row for row in client.get(path).json()}
+    assert not rows[str(assessment_sources["interview"].id)]["comparison_ready"]
+    assert rows[str(other["interview"].id)]["comparison_ready"]
+    ids = [other["interview"].id, assessment_sources["interview"].id]
+    assert client.get(compare_path(other, ids)).status_code == 409
+    save_complete(client, db, assessment_sources)
+    assert all(row["comparison_ready"] for row in client.get(path).json())
+    quality = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.interview_id == other["interview"].id,
+        InterviewAnalysis.kind == "quality"))
+    quality.source_hash = "0" * 64
+    db.commit()
+    assert not next(row for row in client.get(path).json() if row["interview_id"] == str(other["interview"].id))["comparison_ready"]
+    assert client.get(compare_path(other, ids)).status_code == 409
+
+
+def test_greeting_round_resumes_quality_and_refreshes_report_to_five_complete_steps(client, db, assessment_sources, analysis_provider):
+    import asyncio
+    from sqlalchemy.orm import sessionmaker
+    from app.modules.analysis_reports.analysis.analysis import SCORE_DIMENSIONS
+    from app.modules.analysis_reports.analysis.worker import AnalysisWorker
+    from app.modules.analysis_reports.batches.worker import InterviewReviewWorker
+    values = assessment_sources
+    interview = values["interview"]
+    chunk = db.scalar(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == interview.id))
+    chunk.speaker = "candidate"
+    chunk.result = [{"text": "Hello, wonderful!", "start_ms": 0, "end_ms": 1000}]
+    db.flush()
+    source = snapshot(db, interview)
+    values["qa"].source_hash, values["qa"].source = fingerprint(source), source
+    values["qa"].result = validate_output("qa", json.dumps({"summary": "Only a greeting was saved.",
+        "conversation_status": "no_interview", "conversation_evidence": [{"turn_id": source["turns"][0]["id"],
+        "quote": "Hello, wonderful!"}]}), source)
+    for kind in ["claims", "scores"]:
+        source = snapshot(db, interview, kind)
+        if kind == "scores":
+            output = {"summary": "No job-related answers were captured.", **{key: {"score": None,
+                "reason": "No assessable evidence.", "evidence": []} for key in SCORE_DIMENSIONS}}
+        else:
+            section = source["cv"]["sections"][0]
+            output = {"summary": "CV claims were not discussed.", "claims": [{"claim": section["text"],
+                "status": "undiscussed", "reason": "Only a greeting was captured.",
+                "cv_evidence": {"section_id": section["id"], "quote": section["text"]},
+                "transcript_evidence": [], "follow_up": "Could you describe this experience?"}]}
+        db.add(InterviewAnalysis(interview_id=interview.id, kind=kind, provider="ollama", model="text-model",
+            max_attempts=1, timeout_seconds=120, status="succeeded", source_hash=fingerprint(source), source=source,
+            result=validate_output(kind, json.dumps(output), source)))
+    db.commit()
+    save(client, values)
+    endpoint = f"/api/v1/analysis-reports/jobs/{interview.job_id}/reviews/interview"
+    response = client.post(endpoint, json={"interview_ids": [str(interview.id)], "settings": {"provider": "ollama", "model": "text-model"}})
+    assert response.status_code == 202, response.text
+    factory = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
+    for _ in range(12):
+        InterviewReviewWorker(factory).run_one()
+        asyncio.run(AnalysisWorker(factory, analysis_provider).run_one())
+    db.expire_all()
+    progress = client.get(endpoint + "?status=all").json()
+    assert progress["step_counts"] == {key: 1 for key in ["qa", "claims", "scores", "quality", "assessment"]}
+    assert progress["counts"]["analyzed"] == 1
+    rows = client.get(f"/api/v1/analysis-reports/assessments/jobs/{interview.job_id}/interviews").json()
+    assert rows[0]["comparison_ready"]
+    assert not analysis_provider.closed
+
+
 def test_bulk_session_delete_cascades_assessments_analysis_and_audio_preserving_other_rounds(client, db, assessment_sources):
     save(client, assessment_sources)
     second = another_candidate(db, assessment_sources)
@@ -209,7 +303,7 @@ def test_bulk_session_delete_cascades_assessments_analysis_and_audio_preserving_
     keep = another_candidate(db, assessment_sources)
     keep_assessment = save(client, keep)
     selected = [assessment_sources["interview"].id, second["interview"].id]
-    response = client.request("DELETE", "/api/v1/interview-sessions/bulk", json={
+    response = client.request("DELETE", "/api/v1/interviews/sessions/bulk", json={
         "job_id": str(assessment_sources["job"].id), "session_ids": [str(identifier) for identifier in selected]})
     assert response.status_code == 204, response.text
     db.expire_all()

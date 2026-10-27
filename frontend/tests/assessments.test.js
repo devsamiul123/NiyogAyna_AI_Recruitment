@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { useAssessments } from '../src/composables/useAssessments.js'
-import { useCandidateComparison } from '../src/composables/useCandidateComparison.js'
+import { useAssessments } from '../src/features/analysis_reports/assessments/useAssessments.js'
+import { useCandidateComparison } from '../src/features/analysis_reports/assessments/useCandidateComparison.js'
 
 test('assessment loading is read only and save sends the preview fingerprint', async () => {
   const calls = []
@@ -46,7 +46,7 @@ test('comparison reads only selected rounds and ignores responses after changing
   await view.compare('job', ['one'])
   assert.equal(path, undefined)
   const pending = view.compare('job', ['one', 'two'])
-  assert.equal(path, '/assessments/jobs/job/compare')
+  assert.equal(path, '/analysis-reports/assessments/jobs/job/compare')
   assert.deepEqual(payload, { interview_ids: ['one', 'two'] })
   view.clear()
   finish({ candidates: [{ private: true }] })

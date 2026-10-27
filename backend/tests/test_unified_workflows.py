@@ -1,14 +1,14 @@
 import asyncio
 from uuid import UUID, uuid4
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import sessionmaker
-from app.modules.applications.models import ApplicationCV
+from app.shared.applications.models import ApplicationCV
 from app.modules.interviews.models import Interview
-from app.modules.post_interview.models import InterviewAnalysis
-from app.modules.post_interview.worker import AnalysisWorker
-from app.modules.reviews.models import ReviewBatch, ReviewItem
-from app.modules.reviews.worker import ReviewWorker
-from test_assessments import assessment_sources
+from app.modules.analysis_reports.analysis.models import InterviewAnalysis
+from app.modules.analysis_reports.analysis.worker import AnalysisWorker
+from app.modules.analysis_reports.batches.models import ReviewBatch, ReviewItem
+from app.modules.analysis_reports.batches.worker import InterviewReviewWorker
+from test_assessments import another_candidate, assessment_sources
 from test_auth import login
 from test_interview_analysis import analysis_provider, claims_result, completed, qa_result, quality_result, review, scores_result
 from test_screening import scoring_provider, setup_job, search, score_payload, worker as screening_worker, drain
@@ -30,8 +30,8 @@ OUTPUTS = {"qa": qa_result, "claims": cv_claims, "scores": scores_result, "quali
 
 def run_workflow(db, provider, identifier):
     factory = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
-    for _ in range(14):
-        ReviewWorker(factory).run_one()
+    for _ in range(40):
+        InterviewReviewWorker(factory).run_one()
         db.expire_all()
         batch = db.get(ReviewBatch, identifier)
         if batch.status not in {"queued", "running"}:
@@ -69,13 +69,20 @@ def test_one_click_runs_all_steps_reuses_saved_results_and_survives_logout(clien
 def test_blocked_claim_step_does_not_prevent_other_analysis_and_resumes_only_missing_step(client, db, analysis_provider):
     path, interview = completed(client, db)
     review(client, path)
-    endpoint = f"/api/v1/reviews/jobs/{interview.job_id}/interview"
+    endpoint = f"/api/v1/analysis-reports/jobs/{interview.job_id}/reviews/interview"
+    entry = client.get(endpoint).json()["entries"][0]
+    assert entry["completed_steps"] == 0
+    assert entry["steps"]["assessment"]["status"] == "not_analyzed"
+    assert entry["steps"]["assessment"]["source_hash"] is None
     response = client.post(endpoint, json={"settings": SETTINGS})
     assert response.status_code == 202, response.text
+    assert client.get(endpoint + "?status=all").json()["entries"][0]["steps"]["assessment"]["status"] == "not_analyzed"
     batch = run_workflow(db, analysis_provider, UUID(response.json()["id"]))
     assert batch.status == "failed"
     item = db.scalar(select(ReviewItem).where(ReviewItem.batch_id == batch.id))
     assert item.steps["claims"]["status"] == "blocked"
+    assert item.steps["assessment"]["status"] == "blocked"
+    assert client.get(endpoint + "?status=all").json()["entries"][0]["steps"]["assessment"]["status"] == "attention"
     assert all(item.steps[kind]["status"] == "succeeded" for kind in ["qa", "scores", "quality"])
     previous = {row.kind: row.run_id for row in db.scalars(select(InterviewAnalysis))}
     cv = ApplicationCV(job_id=interview.job_id, filename="fictional.pdf", size_bytes=100,
@@ -97,11 +104,12 @@ def test_workflow_cancellation_targets_dispatched_run_and_blocks_late_output(cli
     assert response.status_code == 202, response.text
     identifier = UUID(response.json()["id"])
     factory = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
-    ReviewWorker(factory).run_one()
+    InterviewReviewWorker(factory).run_one()
+    InterviewReviewWorker(factory).run_one()
     db.expire_all()
     row = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.kind == "claims"))
     assert row.status == "queued"
-    assert client.post(f"/api/v1/reviews/batches/{identifier}/cancel").status_code == 200
+    assert client.post(f"/api/v1/analysis-reports/batches/{identifier}/cancel").status_code == 200
     db.expire_all()
     assert db.get(InterviewAnalysis, row.id).status == "cancelled"
     assert not asyncio.run(AnalysisWorker(factory, analysis_provider).run_one())
@@ -114,7 +122,8 @@ def test_failed_step_continues_remaining_steps_and_can_resume_without_repeating_
     response = client.post(endpoint, json={"settings": SETTINGS})
     assert response.status_code == 202, response.text
     identifier = UUID(response.json()["id"])
-    ReviewWorker(sessionmaker(bind=db.get_bind(), expire_on_commit=False)).run_one()
+    InterviewReviewWorker(sessionmaker(bind=db.get_bind(), expire_on_commit=False)).run_one()
+    InterviewReviewWorker(sessionmaker(bind=db.get_bind(), expire_on_commit=False)).run_one()
     db.expire_all()
     failed = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.kind == "claims"))
     failed.status, failed.error_message = "failed", "Provider deadline exceeded"
@@ -129,6 +138,37 @@ def test_failed_step_continues_remaining_steps_and_can_resume_without_repeating_
     assert db.get(InterviewAnalysis, failed.id).run_id != previous["claims"]
 
 
+def test_each_stage_finishes_for_every_interview_before_next_stage_after_worker_restart(client, db, assessment_sources, analysis_provider):
+    other = another_candidate(db, assessment_sources)
+    ids = [assessment_sources["interview"].id, other["interview"].id]
+    db.execute(delete(InterviewAnalysis).where(InterviewAnalysis.interview_id.in_(ids)))
+    db.commit()
+    endpoint = f'/api/v1/reviews/jobs/{other["job"].id}/interview'
+    response = client.post(endpoint, json={"settings": SETTINGS, "interview_ids": [str(value) for value in ids]})
+    assert response.status_code == 202, response.text
+    identifier = UUID(response.json()["id"])
+    factory = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
+    dispatched = []
+    for kind in OUTPUTS:
+        for _ in ids:
+            InterviewReviewWorker(factory).run_one()
+            db.expire_all()
+            row = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.status == "queued"))
+            assert row is not None and row.kind == kind
+            dispatched.append((row.interview_id, row.kind))
+            history = client.get(f'/api/v1/reviews/jobs/{other["job"].id}/batches/history').json()
+            assert history[0]["stage"] == kind
+            analysis_provider.output = OUTPUTS[kind](row.source)
+            assert asyncio.run(AnalysisWorker(factory, analysis_provider).run_one())
+            InterviewReviewWorker(factory).run_one()
+            db.expire_all()
+            assert not db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.status == "queued"))
+        items = db.scalars(select(ReviewItem).where(ReviewItem.batch_id == identifier)).all()
+        assert all(item.steps[kind]["status"] == "succeeded" for item in items)
+    assert [kind for _, kind in dispatched] == [kind for kind in OUTPUTS for _ in ids]
+    assert run_workflow(db, analysis_provider, identifier).status == "succeeded"
+
+
 def test_workflow_rejects_changed_sources_foreign_jobs_and_candidate_access(client, db, assessment_sources, analysis_provider):
     values = assessment_sources
     endpoint = f'/api/v1/reviews/jobs/{values["job"].id}/interview'
@@ -137,7 +177,7 @@ def test_workflow_rejects_changed_sources_foreign_jobs_and_candidate_access(clie
     assert response.status_code == 202, response.text
     values["cv"].screening_revision += 1
     db.commit()
-    ReviewWorker(sessionmaker(bind=db.get_bind())).run_one()
+    InterviewReviewWorker(sessionmaker(bind=db.get_bind())).run_one()
     db.expire_all()
     assert db.get(ReviewBatch, UUID(response.json()["id"])).status == "failed"
     login(client, "candidate")
@@ -148,7 +188,7 @@ def test_workflow_rejects_changed_sources_foreign_jobs_and_candidate_access(clie
 def test_screening_workflow_counts_passed_cvs_and_unified_score_access(client, db, scoring_provider):
     job_id, identifiers = setup_job(client, db)
     workspace = search(client, db, job_id, scoring_provider)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     flow = workspace["workflow"]
     assert flow["total"] == 3 and flow["text"] == 3 and flow["semantic"] == 3
     assert flow["matched"] == 2 and flow["unmatched"] == 1 and flow["scored"] == 0

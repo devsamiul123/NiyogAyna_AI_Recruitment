@@ -1,5 +1,27 @@
 # Delivery verification
 
+## Requirement advisor verification, 25 October 2026
+
+Subsequent requested simplification: the advisor now includes all job CVs without a source selector or separate live/synthetic cohorts. All 36 scoped backend checks and 178 frontend checks passed after removal, including mixed-source extraction/cancellation, MCP schema changes and preservation of previous reports through migration 0036/downgrade/re-upgrade. Updated production images and the disposable PostgreSQL migration/ORM/evidence lifecycle helper passed. Existing separate-pool results remain outdated history. The original full-suite totals below were recorded before this refinement; browser/live-provider/deployed acceptance remains open.
+
+The feature-specific checks use fictional CV sections and deterministic provider doubles. All 35 scoped backend cases passed across the regression/focused runs. They cover exact AND/unknown/gap counts, interacting single/pair requirements, explicit experience changes, locks, source grounding, separate pools, version/owner changes, manual-review conflicts, cancellation/retry/recovery, role/session boundaries, bounded outputs/history and unavailable MCP service. The full backend regression passed **606 cases** in three isolated processes (198 / 222 / 186), with the final protocol/lifecycle refinements rechecked in a 14-case focused run. See [progress.md](progress.md) for task records.
+
+A real stdio SDK client and the application LangGraph host returned identical findings. The independent `app.modules.jobs.feasibility.demo` host exercised all four discovered tools, including simulation and source inspection. A source revision during an application run prevented saving the stale result. These tests use a local fixture HTTP endpoint for transport; separate in-memory SDK tests exercise the actual authenticated API/access rules. No real applicant or live provider was contacted.
+
+All **178 frontend tests** passed, including the connected analysis/source-review/JD-editor flow, read-only polling, navigation cleanup, late-response rejection, owner/version-scoped notes and protected named routes. Final production frontend/backend images built successfully; the existing large-chunk warning remains. The production backend loaded API/worker/MCP code, upgraded a temporary SQLite database to migration 0035 and passed Alembic/ORM comparison; Nginx configuration passed.
+
+On disposable PostgreSQL 16 + pgvector, a populated 0034 database upgraded to 0035 with ORM parity and preserved source records. Two simultaneous worker claims produced exactly one claim; evidence saving, CV/job cascade deletion, stale aggregate history and downgrade/re-upgrade passed. The isolated container had no published ports or application volumes and was removed after verification. The repeat helper is `backend/tests/manual_feasibility_database_check.py`: it requires an empty disposable database, creates only fictional records and deliberately refuses a populated database.
+
+Repeat focused checks from `backend` using the installed development environment:
+
+```powershell
+python -m pytest -q tests/test_feasibility_analysis.py tests/test_feasibility_evidence.py tests/test_feasibility_lifecycle.py tests/test_recruitment_mcp.py tests/test_mcp_stdio.py tests/test_diagrams.py
+```
+
+For the optional database helper, set `DATABASE_URL` to an empty disposable PostgreSQL/pgvector database and `PYTHONPATH` to the backend directory, then run `python tests/manual_feasibility_database_check.py` from `backend`. It runs migrations and deletes its fictional test records; never point it at an application deployment.
+
+Browser visual layout, actual model extraction accuracy/latency, a real external MCP host UI, deployed restart behaviour and simultaneous deletion/ownership changes during live model work remain separate acceptance. Existing application services were not restarted and existing records were not changed. The operator walkthrough, environment settings and independent demo commands are in [innovation.md](innovation.md#running-and-demonstrating-the-delivered-feature).
+
 ## Recorded local results, 22 October 2026
 
 The repeatable `backend/tests/test_delivery_workflow.py` check uploaded **20 fictional CVs: 10 native PDF and 10 DOCX**, parsed their real files through the extraction subprocess, ran the durable four-stage coordinator and reopened saved results. The database was temporary SQLite. LLM and 768-dimensional embedding responses were deterministic test doubles. This measures application orchestration and native parsing, not cloud-model latency, matching quality, OCR throughput or PostgreSQL vector performance.

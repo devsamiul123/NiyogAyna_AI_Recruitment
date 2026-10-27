@@ -5,13 +5,13 @@ import pytest
 from sqlalchemy import func, select
 from app.integrations.ai import get_providers
 from app.main import app
-from app.modules.ai.models import AIJob, AIJobEvent
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
+from app.shared.ai.models import AIJob, AIJobEvent
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
 from app.modules.jobs.models import Job, JobVersion, JobManualUpdate
-from app.modules.documents.models import CompanyDocument
+from app.modules.admin.company_documents.models import CompanyDocument
 from test_ai import FakeProviders, worker
 from test_auth import login
 from test_foundation import make_candidate, make_job
@@ -274,7 +274,7 @@ def test_deleted_company_evidence_during_regeneration_preserves_saved_jd(client,
             if prompt.startswith("Review missing job information."):
                 return "None"
             from sqlalchemy import delete
-            from app.modules.documents.models import DocumentChunk
+            from app.modules.admin.company_documents.models import DocumentChunk
             db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == chunk.document_id))
             db.delete(db.get(CompanyDocument, chunk.document_id))
             db.commit()

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { useAIWorkflow } from '../src/composables/useAIWorkflow.js'
-import { activeStatuses, canRetry, statusLabel } from '../src/features/ai/status.js'
+import { useAIWorkflow } from '../src/shared/ai/useAIWorkflow.js'
+import { activeStatuses, canRetry, statusLabel } from '../src/shared/ai/status.js'
 
 const job = { id: 'job-1', status: 'queued', provider: 'ollama', model: 'sample', progress: 0, attempts: 0, max_attempts: 3 }
 function clock() {

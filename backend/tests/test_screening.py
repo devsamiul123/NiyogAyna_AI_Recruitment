@@ -7,9 +7,9 @@ from sqlalchemy.orm import sessionmaker
 from app.core.config import get_settings
 from app.integrations.ai import get_providers
 from app.main import app
-from app.modules.applications.models import ApplicationCV
-from app.modules.screening.analysis import validate_score
-from app.modules.screening.models import (
+from app.shared.applications.models import ApplicationCV
+from app.modules.cv_workspace.screening.analysis import validate_score
+from app.modules.cv_workspace.screening.models import (
     CVVectorDocument,
     CVVectorChunk,
     SemanticSearch,
@@ -17,7 +17,7 @@ from app.modules.screening.models import (
     ScoringBatch,
     ScoringItem,
 )
-from app.modules.screening.worker import ScreeningWorker
+from app.modules.cv_workspace.screening.worker import ScreeningWorker
 from test_cvs import upload
 from test_documents import pdf
 from test_foundation import make_job
@@ -153,10 +153,10 @@ async def drain(processor):
 
 
 def search(client, db, job_id, scorer, embedder=None):
-    response = client.post(f"/api/v1/screening/jobs/{job_id}/search", json={})
+    response = client.post(f"/api/v1/cv-workspace/screening/jobs/{job_id}/search", json={})
     assert response.status_code == 202, response.text
     asyncio.run(drain(worker(db, scorer, embedder)))
-    return client.get(f"/api/v1/screening/jobs/{job_id}").json()
+    return client.get(f"/api/v1/cv-workspace/screening/jobs/{job_id}").json()
 
 
 def score_payload(search_id, ids, **extra):
@@ -183,7 +183,7 @@ def test_semantic_search_has_evidence_and_excludes_unmatched_scoring(client, db,
     }
     assert all(item["coverage"] for item in workspace["matches"])
     assert set(workspace["eligible_ids"]) == {str(ids[0]), str(ids[1])}
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     assert client.post(prefix + "/score", json=score_payload(workspace["search"]["id"], ids)).status_code == 409
     assert db.scalar(select(func.count()).select_from(ScoringBatch)) == 0
     assert client.post(prefix + "/score", json=score_payload(workspace["search"]["id"], ids[:2])).status_code == 202
@@ -204,7 +204,7 @@ def test_index_reuse_new_cvs_snapshot_and_changed_sources(client, db, scoring_pr
     embedder = FakeEmbeddings()
     search(client, db, job_id, scoring_provider, embedder)
     first_calls = embedder.calls
-    assert client.post(f"/api/v1/screening/jobs/{job_id}/search", json={}).status_code == 409
+    assert client.post(f"/api/v1/cv-workspace/screening/jobs/{job_id}/search", json={}).status_code == 409
     assert (
         client.patch(
             "/api/v1/jobs/" + job_id,
@@ -224,11 +224,11 @@ def test_index_reuse_new_cvs_snapshot_and_changed_sources(client, db, scoring_pr
     db.refresh(cv)
     cv.screening_revision += 1
     db.commit()
-    workspace = client.get(f"/api/v1/screening/jobs/{job_id}").json()
+    workspace = client.get(f"/api/v1/cv-workspace/screening/jobs/{job_id}").json()
     assert next(item for item in workspace["matches"] if item["cv_id"] == str(ids[0]))["stale"]
     assert (
         client.post(
-            f"/api/v1/screening/jobs/{job_id}/score", json=score_payload(second["search"]["id"], [ids[0]])
+            f"/api/v1/cv-workspace/screening/jobs/{job_id}/score", json=score_payload(second["search"]["id"], [ids[0]])
         ).status_code
         == 409
     )
@@ -237,7 +237,7 @@ def test_index_reuse_new_cvs_snapshot_and_changed_sources(client, db, scoring_pr
 def test_job_changes_invalidate_results_and_keep_old_scores_private(client, db, scoring_provider):
     job_id, ids = setup_job(client, db)
     workspace = search(client, db, job_id, scoring_provider)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     assert client.post(prefix + "/score", json=score_payload(workspace["search"]["id"], ids[:1])).status_code == 202
     asyncio.run(drain(worker(db, scoring_provider)))
     assert (
@@ -259,7 +259,7 @@ def test_job_changes_invalidate_results_and_keep_old_scores_private(client, db, 
 def test_contact_review_export_and_cross_role_privacy(client, db, scoring_provider):
     job_id, ids = setup_job(client, db)
     workspace = search(client, db, job_id, scoring_provider)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     client.post(prefix + "/score", json=score_payload(workspace["search"]["id"], ids[:1]))
     asyncio.run(drain(worker(db, scoring_provider)))
     assert (
@@ -282,7 +282,7 @@ def test_contact_review_export_and_cross_role_privacy(client, db, scoring_provid
 def test_delete_job_cascades_vectors_matches_scores_and_late_work(client, db, scoring_provider):
     job_id, ids = setup_job(client, db)
     workspace = search(client, db, job_id, scoring_provider)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     client.post(prefix + "/score", json=score_payload(workspace["search"]["id"], ids[:1]))
     processor = worker(db, scoring_provider)
     state = processor.claim_score()
@@ -294,10 +294,10 @@ def test_delete_job_cascades_vectors_matches_scores_and_late_work(client, db, sc
 
 def test_unapproved_search_bad_thresholds_and_ownership(client, db, scoring_provider):
     job = make_job(client)
-    prefix = "/api/v1/screening/jobs/" + job["id"]
+    prefix = "/api/v1/cv-workspace/screening/jobs/" + job["id"]
     assert client.post(prefix + "/search", json={}).status_code == 409
     assert client.post(prefix + "/search", json={"match_threshold": 0.4, "close_threshold": 0.6}).status_code == 422
-    assert client.get(f"/api/v1/screening/jobs/{uuid4()}").status_code == 404
+    assert client.get(f"/api/v1/cv-workspace/screening/jobs/{uuid4()}").status_code == 404
     assert client.get(prefix + f"/ranking?cohort={uuid4()}").status_code == 404
 
 
@@ -316,7 +316,7 @@ def test_scoring_requires_original_evidence_and_weighted_math():
 
 def test_cancel_search_and_score_batch_preserve_completed_data(client, db, scoring_provider):
     job_id, ids = setup_job(client, db)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     run = client.post(prefix + "/search", json={}).json()
     assert client.post(prefix + "/search/" + run["id"] + "/cancel").status_code == 200
     assert asyncio.run(worker(db, scoring_provider).run_one()) is False
@@ -334,7 +334,7 @@ def test_scoring_failure_budget_recovery_and_private_errors(client, db, scoring_
 
     job_id, ids = setup_job(client, db)
     workspace = search(client, db, job_id, scoring_provider)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
 
     class Failing(FakeScorer):
         calls = 0
@@ -367,7 +367,7 @@ def test_scoring_failure_budget_recovery_and_private_errors(client, db, scoring_
 def test_models_have_separate_cohorts_and_equal_scores_share_rank(client, db, scoring_provider):
     job_id, ids = setup_job(client, db)
     workspace = search(client, db, job_id, scoring_provider)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     first = client.post(prefix + "/score", json=score_payload(workspace["search"]["id"], ids[:2])).json()
     asyncio.run(drain(worker(db, scoring_provider)))
     second = client.post(
@@ -387,7 +387,7 @@ def test_models_have_separate_cohorts_and_equal_scores_share_rank(client, db, sc
 def test_late_model_completion_cannot_overwrite_cancelled_batch(client, db, scoring_provider):
     job_id, ids = setup_job(client, db)
     workspace = search(client, db, job_id, scoring_provider)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     batch = client.post(prefix + "/score", json=score_payload(workspace["search"]["id"], ids[:1])).json()
     processor = worker(db, scoring_provider)
     state = processor.claim_score()
@@ -411,7 +411,7 @@ def test_oversized_cv_does_not_block_next_semantic_candidate(client, db, scoring
 
 
 def test_contact_output_never_invents_identity_and_scoring_omits_contacts():
-    from app.modules.screening.analysis import extract_contact, scoring_sections
+    from app.modules.cv_workspace.screening.analysis import extract_contact, scoring_sections
 
     class Invented(FakeScorer):
         async def stream_text(self, *args, **kwargs):
@@ -443,8 +443,8 @@ def test_contact_output_never_invents_identity_and_scoring_omits_contacts():
 
 
 def test_another_interviewer_cannot_access_screening_contacts_or_scores(client, db, scoring_provider):
-    from app.modules.auth.models import User
-    from app.modules.auth.security import hash_password
+    from app.shared.auth.models import User
+    from app.shared.auth.security import hash_password
 
     job_id, ids = setup_job(client, db)
     db.add(
@@ -462,7 +462,7 @@ def test_another_interviewer_cannot_access_screening_contacts_or_scores(client, 
         ).status_code
         == 200
     )
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     assert client.get(prefix).status_code == 404
     assert client.get(prefix + "/ranking").status_code == 404
     assert client.post(prefix + "/search", json={}).status_code == 404
@@ -470,12 +470,12 @@ def test_another_interviewer_cannot_access_screening_contacts_or_scores(client, 
 
 
 def test_new_cv_analysis_invalidates_semantic_matches(client, db, scoring_provider):
-    from app.modules.cvs.worker import CVWorker
+    from app.modules.cv_workspace.collection.worker import CVWorker
 
     job_id, ids = setup_job(client, db)
     search(client, db, job_id, scoring_provider)
     response = client.post(
-        f"/api/v1/cvs/jobs/{job_id}/analyze",
+        f"/api/v1/cv-workspace/jobs/{job_id}/analyze",
         json={"provider": "ollama", "model": "test-model", "cv_ids": [str(ids[0])]},
     )
     assert response.status_code == 202, response.text
@@ -483,7 +483,7 @@ def test_new_cv_analysis_invalidates_semantic_matches(client, db, scoring_provid
     asyncio.run(drain(processor))
     db.expire_all()
     assert db.get(ApplicationCV, ids[0]).screening_revision == 2
-    workspace = client.get(f"/api/v1/screening/jobs/{job_id}").json()
+    workspace = client.get(f"/api/v1/cv-workspace/screening/jobs/{job_id}").json()
     assert str(ids[0]) not in workspace["eligible_ids"]
 
 
@@ -496,14 +496,14 @@ def test_populated_screening_migration_blocks_destructive_downgrade(client, db, 
     with pytest.raises(RuntimeError, match="screening data"):
         command.downgrade(Config("alembic.ini"), "0014_cv_processing_phases")
     command.upgrade(Config("alembic.ini"), "head")
-    response = client.get(f"/api/v1/screening/jobs/{job_id}")
+    response = client.get(f"/api/v1/cv-workspace/screening/jobs/{job_id}")
     assert response.status_code == 200, response.text
     assert response.json()["search"]["status"] == "completed"
 
 
 def test_embedding_model_signature_prefix_dimensions_and_private_errors():
     import httpx
-    from app.modules.screening.embeddings import Embeddings, EmbeddingError
+    from app.modules.cv_workspace.screening.embeddings import Embeddings, EmbeddingError
 
     requests = []
     vector = [1.0] + [0.0] * 767
@@ -541,12 +541,12 @@ def test_embedding_model_signature_prefix_dimensions_and_private_errors():
 
 
 def test_admin_account_cleanup_removes_screening_and_preserves_other_users(client, db, scoring_provider):
-    from app.modules.auth.models import User
-    from app.modules.auth.security import hash_password
+    from app.shared.auth.models import User
+    from app.shared.auth.security import hash_password
 
     job_id, ids = setup_job(client, db)
     workspace = search(client, db, job_id, scoring_provider)
-    client.post(f"/api/v1/screening/jobs/{job_id}/score", json=score_payload(workspace["search"]["id"], ids[:1]))
+    client.post(f"/api/v1/cv-workspace/screening/jobs/{job_id}/score", json=score_payload(workspace["search"]["id"], ids[:1]))
     asyncio.run(drain(worker(db, scoring_provider)))
     owner_id = db.scalar(select(User.id).where(User.role == "interviewer"))
     candidate_id = db.scalar(select(User.id).where(User.role == "candidate"))
@@ -570,7 +570,7 @@ def test_admin_account_cleanup_removes_screening_and_preserves_other_users(clien
 def test_cancellation_closes_active_model_stream_and_next_batch_runs(client, db, scoring_provider):
     job_id, ids = setup_job(client, db)
     workspace = search(client, db, job_id, scoring_provider)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     first = client.post(prefix + "/score", json=score_payload(workspace["search"]["id"], ids[:1])).json()
     assert client.post(prefix + "/score", json=score_payload(workspace["search"]["id"], ids[1:2])).status_code == 202
 
@@ -603,7 +603,7 @@ def test_cancellation_closes_active_model_stream_and_next_batch_runs(client, db,
 
 def test_single_semantic_batches_preserve_other_cvs_and_use_only_job_query(client, db, scoring_provider):
     job_id, ids = setup_job(client, db)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     assert client.post(prefix + "/search", json={"focus": "custom query"}).status_code == 422
     first = client.post(prefix + "/search", json={"cv_ids": [str(ids[0])]}).json()
     assert first["total"] == 1 and first["focus"] == ""
@@ -622,7 +622,7 @@ def test_single_semantic_batches_preserve_other_cvs_and_use_only_job_query(clien
 
 def test_single_semantic_cancel_skips_cv_and_completes_rest(client, db, scoring_provider):
     job_id, ids = setup_job(client, db)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     run = client.post(prefix + "/search", json={}).json()
     item = db.scalar(
         select(SemanticMatch).where(SemanticMatch.search_id == UUID(run["id"]), SemanticMatch.cv_id == ids[0])
@@ -640,7 +640,7 @@ def test_single_semantic_cancel_skips_cv_and_completes_rest(client, db, scoring_
 def test_shortlist_contains_only_eligible_unscored_cvs_and_completed_scores_move(client, db, scoring_provider):
     job_id, ids = setup_job(client, db)
     workspace = search(client, db, job_id, scoring_provider)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     assert {row["cv_id"] for row in client.get(prefix + "/shortlist").json()["candidates"]} == {
         str(ids[0]),
         str(ids[1]),
@@ -656,7 +656,7 @@ def test_shortlist_contains_only_eligible_unscored_cvs_and_completed_scores_move
 
 def test_later_semantic_batch_does_not_invalidate_another_cv_scoring(client, db, scoring_provider):
     job_id, ids = setup_job(client, db)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     first = client.post(prefix + "/search", json={"cv_ids": [str(ids[0])]}).json()
     asyncio.run(drain(worker(db, scoring_provider)))
     assert client.post(prefix + "/score", json=score_payload(first["id"], ids[:1])).status_code == 202
@@ -670,10 +670,10 @@ def test_later_semantic_batch_does_not_invalidate_another_cv_scoring(client, db,
 
 
 def test_semantic_failed_batch_retry_preserves_completed_matches(client, db, scoring_provider):
-    from app.modules.screening.embeddings import EmbeddingError
+    from app.modules.cv_workspace.screening.embeddings import EmbeddingError
 
     job_id, ids = setup_job(client, db)
-    prefix = f"/api/v1/screening/jobs/{job_id}"
+    prefix = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
 
     class Failing(FakeEmbeddings):
         async def embed(self, texts, query=False):

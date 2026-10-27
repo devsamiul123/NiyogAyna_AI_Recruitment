@@ -1,5 +1,48 @@
 name: niyogayna
 services:
+  ollama:
+    image: ollama/ollama:0.40.11
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - app
+    healthcheck:
+      test: [CMD, ollama, list]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+  ollama-models:
+    image: ollama/ollama:0.40.11
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      CV_EMBEDDING_MODEL: ${CV_EMBEDDING_MODEL:-nomic-embed-text:latest}
+      OLLAMA_TEXT_MODEL: ${OLLAMA_TEXT_MODEL:-}
+      OLLAMA_PULL_MODELS: ${OLLAMA_PULL_MODELS:-true}
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        if [ "$$OLLAMA_PULL_MODELS" = "false" ]; then
+          echo "Automatic model download disabled."
+          exit 0
+        fi
+        for model in nomic-embed-text:latest llama3.2:3b qwen2.5:3b qwen2.5:0.5b "$$CV_EMBEDDING_MODEL" "$$OLLAMA_TEXT_MODEL"; do
+          [ -n "$$model" ] || continue
+          if ollama show "$$model" >/dev/null 2>&1; then
+            echo "Model already installed: $$model"
+          else
+            ollama pull "$$model"
+          fi
+        done
+    depends_on:
+      ollama:
+        condition: service_healthy
+    networks:
+      - app
+    restart: "no"
   db:
     image: niyogayna-postgres-vector
     build:
@@ -27,13 +70,17 @@ services:
       context: ./backend
     environment: &backend_environment
       POSTGRES_HOST: db
-      INTERVIEW_TRANSCRIPTION_MODEL: ${INTERVIEW_TRANSCRIPTION_MODEL:-small}
-      INTERVIEW_TRANSCRIPTION_PROVIDER: ${INTERVIEW_TRANSCRIPTION_PROVIDER:-local}
-      INTERVIEW_TRANSCRIPTION_THREADS: ${INTERVIEW_TRANSCRIPTION_THREADS:-4}
+      ASSEMBLYAI_API_KEY: ${ASSEMBLYAI_API_KEY:-}
+      ASSEMBLYAI_SPEECH_MODEL: ${ASSEMBLYAI_SPEECH_MODEL:-universal-3-6-pro}
+      ASSEMBLYAI_LANGUAGE: ${ASSEMBLYAI_LANGUAGE:-auto}
+      ASSEMBLYAI_TIMEOUT_SECONDS: ${ASSEMBLYAI_TIMEOUT_SECONDS:-30}
       INTERVIEW_TRANSCRIPTION_CONCURRENCY: ${INTERVIEW_TRANSCRIPTION_CONCURRENCY:-2}
       INTERVIEW_AUDIO_RETENTION_MINUTES: ${INTERVIEW_AUDIO_RETENTION_MINUTES:-30}
-      INTERVIEW_MODEL_CACHE: /app/data/speech_models
       INTERVIEW_IDENTITY_DIR: /app/data/interview_identity
+      INTERVIEW_MEDIA_PROVIDER: ${INTERVIEW_MEDIA_PROVIDER:-p2p}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       WEBRTC_ICE_SERVERS: ${WEBRTC_ICE_SERVERS:-[]}
       SESSION_HOURS: ${SESSION_HOURS:-8}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
@@ -44,7 +91,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       CV_EMBEDDING_MODEL: ${CV_EMBEDDING_MODEL:-nomic-embed-text:latest}
       CV_EMBEDDING_TIMEOUT_SECONDS: ${CV_EMBEDDING_TIMEOUT_SECONDS:-120}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_BASE_URL: http://ollama:11434
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
@@ -62,6 +109,9 @@ services:
       CV_STORAGE_DIR: /app/data/cvs
       CV_OCR_LANGUAGES: ${CV_OCR_LANGUAGES:-eng+ben}
       APPLICATION_BASE_URL: ${APPLICATION_BASE_URL:-http://localhost:8080}
+      QUICK_TUNNEL_ENABLED: ${QUICK_TUNNEL_ENABLED:-false}
+      QUICK_TUNNEL_ORIGIN: http://frontend:80
+      PUBLIC_LINK_STATE_FILE: /app/data/public_links/tunnel.json
       BLUESKY_SERVICE_URL: ${BLUESKY_SERVICE_URL:-https://bsky.social}
       BLUESKY_IDENTIFIER: ${BLUESKY_IDENTIFIER:-}
       BLUESKY_APP_PASSWORD: ${BLUESKY_APP_PASSWORD:-}
@@ -80,20 +130,20 @@ services:
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
       SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-20}
       LOG_DIR: /app/logs
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
     volumes:
       - app_logs:/app/logs
       - company_documents:/app/data/company_documents
       - candidate_cvs:/app/data/cvs
       - interview_identity:/app/data/interview_identity
-      - speech_models:/app/data/speech_models
       - mcp_sessions:/app/data/mcp_sessions
+      - public_links:/app/data/public_links
     ports:
       - '127.0.0.1:${BACKEND_PORT:-8000}:8000'
     depends_on:
       db:
         condition: service_healthy
+      ollama-models:
+        condition: service_completed_successfully
     networks:
       - app
     healthcheck:
@@ -108,14 +158,12 @@ services:
     pull_policy: never
     command: [python, -m, app.worker]
     environment: *backend_environment
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
     volumes:
       - app_logs:/app/logs
       - company_documents:/app/data/company_documents
-      - speech_models:/app/data/speech_models
       - candidate_cvs:/app/data/cvs
       - interview_identity:/app/data/interview_identity
+      - public_links:/app/data/public_links
     depends_on:
       backend:
         condition: service_healthy
@@ -141,10 +189,11 @@ services:
 networks:
   app:
 volumes:
+  ollama_models:
   postgres_data:
   app_logs:
   company_documents:
   candidate_cvs:
-  speech_models:
   interview_identity:
   mcp_sessions:
+  public_links:

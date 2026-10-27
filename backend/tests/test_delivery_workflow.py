@@ -7,12 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 from app.integrations.ai import get_providers
 from app.main import app
-from app.modules.applications.models import ApplicationCV
-from app.modules.auth.dependencies import COOKIE_NAME
-from app.modules.cvs.models import CVWorkflowRun
-from app.modules.cvs.worker import CVWorker
-from app.modules.cvs.workflow_worker import CVWorkflowWorker
-from app.modules.screening.models import ScoringItem, SemanticMatch
+from app.shared.applications.models import ApplicationCV
+from app.shared.auth.dependencies import COOKIE_NAME
+from app.modules.cv_workspace.workflow.models import CVWorkflowRun
+from app.modules.cv_workspace.collection.worker import CVWorker
+from app.modules.cv_workspace.workflow.worker import CVWorkflowWorker
+from app.modules.cv_workspace.screening.models import ScoringItem, SemanticMatch
 from test_auth import login
 from test_cvs import upload
 from test_documents import docx, pdf
@@ -51,7 +51,7 @@ def test_twenty_native_cvs_progress_with_signaling_alive_and_survive_reopen(clie
     provider = DeliveryProvider()
     app.dependency_overrides[get_providers] = lambda: provider
     call = session_setup(client, db)
-    call_path = "/api/v1/interview-sessions/" + call["id"]
+    call_path = "/api/v1/interviews/sessions/" + call["id"]
     client.post(call_path + "/join")
     host_token = client.cookies.get(COOKIE_NAME)
     job = make_job(client, "Python delivery verification")
@@ -69,7 +69,7 @@ def test_twenty_native_cvs_progress_with_signaling_alive_and_survive_reopen(clie
         files.append(("files", (f"fictional-{index}.{kind}", pdf(text) if kind == "pdf" else docx(text), "application/octet-stream")))
     response = upload(client, job["id"], files)
     assert response.status_code == 201 and response.json()["stored"] == 20, response.text
-    workflow = "/api/v1/cv-workflows/jobs/" + job["id"]
+    workflow = "/api/v1/cv-workspace/workflows/jobs/" + job["id"]
     response = client.post(workflow, json={"provider": "ollama", "model": "test-model"})
     assert response.status_code == 202, response.text
     identifier = UUID(response.json()["id"])

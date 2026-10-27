@@ -8,16 +8,16 @@ from app.main import app
 from app.integrations.ai import get_providers
 from app.modules.interviews.models import Interview, InterviewAudioChunk
 from app.modules.jobs.models import Job
-from app.modules.post_interview.analysis import validate_output
-from app.modules.post_interview.models import InterviewAnalysis
-from app.modules.post_interview.worker import AnalysisWorker
+from app.modules.analysis_reports.analysis.analysis import validate_output
+from app.modules.analysis_reports.analysis.models import InterviewAnalysis
+from app.modules.analysis_reports.analysis.worker import AnalysisWorker
 from test_interview_sessions import session_setup
 from test_auth import login
 
 
 @pytest.mark.parametrize("kind", ["qa", "claims", "scores", "quality"])
 def test_wire_schema_omits_array_bounds_but_retains_server_limits(kind):
-    from app.modules.post_interview.analysis import output_schema, OUTPUTS
+    from app.modules.analysis_reports.analysis.analysis import output_schema, OUTPUTS
     schema = json.dumps(output_schema(kind))
     assert '"maxItems"' not in schema and '"minItems"' not in schema
     assert '"maxItems"' in json.dumps(OUTPUTS[kind].model_json_schema())
@@ -64,7 +64,7 @@ def completed(client, db, mixed=True):
         offset_ms=0, duration_ms=3000, status="ready", result=[{"text": "How do you build Python APIs?", "start_ms": 0, "end_ms": 1000},
         {"text": "I use FastAPI and automated tests.", "start_ms": 1000, "end_ms": 3000}]))
     db.commit()
-    return "/api/v1/post-interview/" + value["id"], interview
+    return "/api/v1/analysis-reports/interviews/" + value["id"], interview
 
 
 def review(client, path):
@@ -102,7 +102,7 @@ def test_mixed_review_is_required_and_preserves_words_and_owner_access(client, d
     assert client.get(path).json()["review"]
     login(client, "candidate")
     assert client.get(path).status_code == 403
-    assert client.get("/api/v1/post-interview").status_code == 403
+    assert client.get("/api/v1/analysis-reports/interviews").status_code == 403
     assert client.post(path + "/qa", json={"provider": "ollama", "model": "text-model"}).status_code == 403
 
 
@@ -128,18 +128,20 @@ def test_queued_analysis_survives_logout_and_saves_grounded_pairs_and_gaps(clien
     assert db.get(InterviewAnalysis, identifier) is None
 
 
-def test_output_rejects_invented_evidence_and_wrong_speaker(client, db, analysis_provider):
+def test_qa_omits_invented_evidence_and_wrong_speaker_without_losing_valid_content(client, db, analysis_provider):
     path, _ = completed(client, db)
     review(client, path)
     source = db.get(InterviewAnalysis, queue(client, path)).source
     output = qa_result(source)
     output["pairs"][0]["accuracy"]["evidence"][0]["quote"] = "not in the transcript"
-    with pytest.raises(ValueError):
-        validate_output("qa", json.dumps(output), source)
+    result = validate_output("qa", json.dumps(output), source)
+    assert result["pairs"][0]["answer"] is None
+    assert result["pairs"][0]["accuracy"]["score"] is None
+    assert result["warnings"]
     output = qa_result(source)
     output["pairs"][0]["question_evidence"][0] = {"turn_id": source["turns"][1]["id"], "quote": source["turns"][1]["text"]}
-    with pytest.raises(ValueError):
-        validate_output("qa", json.dumps(output), source)
+    result = validate_output("qa", json.dumps(output), source)
+    assert result["pairs"] == [] and result["conversation_status"] == "uncertain"
 
 
 def test_source_change_prevents_publishing_stale_analysis(client, db, analysis_provider):
@@ -188,7 +190,7 @@ def test_split_review_keeps_original_words_and_order(client, db):
 
 
 def linked_cv(db, interview):
-    from app.modules.applications.models import ApplicationCV
+    from app.shared.applications.models import ApplicationCV
     cv = ApplicationCV(job_id=interview.job_id, filename="fictional.pdf", file_type="pdf", size_bytes=100,
         sections=[{"location": "Page 1", "text": "Five years of Python API experience. AWS certification. I use FastAPI.\nEmail: private@example.com"}])
     db.add(cv)
@@ -251,7 +253,7 @@ def test_claim_flags_require_valid_sources_and_neutral_followups(client, db, ana
 
 
 def scores_result(source):
-    from app.modules.post_interview.analysis import SCORE_DIMENSIONS
+    from app.modules.analysis_reports.analysis.analysis import SCORE_DIMENSIONS
     answer = source["turns"][1]
     return {"summary": "Relevant API implementation approach.", **{key: {"score": 80, "reason": "The stated approach is relevant.",
         "evidence": [{"turn_id": answer["id"], "quote": answer["text"]}]} for key in SCORE_DIMENSIONS}}
@@ -308,8 +310,41 @@ def test_quality_uses_grounded_questions_and_computes_balance(client, db, analys
     assert result["speaking_balance"]["estimated_duration_ms"]["candidate"] == 2000
 
 
+@pytest.mark.parametrize("greeting", ["Hello, wonderful!", ""])
+def test_quality_completes_with_limited_evidence_without_interviewer_speech(client, db, analysis_provider, greeting):
+    from sqlalchemy import select
+    from app.modules.analysis_reports.batches.service import review_state
+    path, interview = completed(client, db, mixed=False)
+    chunk = db.scalar(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == interview.id))
+    chunk.speaker = "candidate"
+    chunk.result = [{"text": greeting, "start_ms": 0, "end_ms": 1000}] if greeting else []
+    db.commit()
+    identifier = queue(client, path, "quality")
+    asyncio.run(AnalysisWorker(sessionmaker(bind=db.get_bind()), analysis_provider).run_one())
+    db.expire_all()
+    row = db.get(InterviewAnalysis, identifier)
+    assert row.status == "succeeded" and row.progress == 100
+    assert row.result["assessment_status"] == "insufficient_evidence"
+    assert row.result["questions"] == []
+    assert all(item["status"] == "unexplored" for item in row.result["coverage"])
+    assert "Low interview evidence" in row.result["summary"]
+    assert review_state(db, interview, "quality")["status"] == "analyzed"
+    assert not analysis_provider.closed
+
+
+def test_quality_accepts_no_substantive_questions_without_fabricating_question_evidence(client, db):
+    from app.modules.analysis_reports.analysis.service import snapshot
+    path, interview = completed(client, db)
+    review(client, path)
+    source = snapshot(db, interview, "quality")
+    output = quality_result(source)
+    output["questions"] = []
+    value = validate_output("quality", json.dumps(output), source)
+    assert value["assessment_status"] == "insufficient_evidence"
+
+
 def test_splitting_mixed_turns_does_not_fabricate_individual_speaking_time():
-    from app.modules.post_interview.analysis import speaking_balance
+    from app.modules.analysis_reports.analysis.analysis import speaking_balance
     source = {"turns": [{"source_id": "mixed-one", "speaker": "interviewer", "text": "Explain API testing", "start_ms": 0, "end_ms": 3000},
                         {"source_id": "mixed-one", "speaker": "candidate", "text": "আমি পরীক্ষা করি", "start_ms": 0, "end_ms": 3000}]}
     balance = speaking_balance(source)
@@ -350,8 +385,8 @@ def test_cancel_closes_active_provider_stream(client, db, analysis_provider):
 
 
 def test_analysis_sources_are_private_to_the_job_owner(client, db, analysis_provider):
-    from app.modules.auth.models import User
-    from app.modules.auth.security import hash_password
+    from app.shared.auth.models import User
+    from app.shared.auth.security import hash_password
     path, _ = completed(client, db)
     value = review(client, path)
     queue(client, path)
@@ -359,7 +394,7 @@ def test_analysis_sources_are_private_to_the_job_owner(client, db, analysis_prov
                 password_hash=hash_password("sample-password-123")))
     db.commit()
     login(client, email="another-interviewer@example.com")
-    assert client.get("/api/v1/post-interview").json() == []
+    assert client.get("/api/v1/analysis-reports/interviews").json() == []
     assert client.get(path).status_code == 404
     assert client.post(path + "/qa", json={"provider": "ollama", "model": "text-model"}).status_code == 404
     assert client.post(path + "/qa/cancel").status_code == 404
@@ -369,7 +404,7 @@ def test_analysis_sources_are_private_to_the_job_owner(client, db, analysis_prov
 
 def test_graph_passes_provider_cooldown_to_retry():
     from app.integrations.ai import ProviderError
-    from app.modules.post_interview.workflow import build_analysis_graph
+    from app.modules.analysis_reports.analysis.workflow import build_interview_analysis_graph
     class Context:
         attempts = 0
         saved = None
@@ -390,12 +425,12 @@ def test_graph_passes_provider_cooldown_to_retry():
         async def fail(self, error):
             raise AssertionError(error)
     context = Context()
-    asyncio.run(build_analysis_graph(context).ainvoke({"attempt": 0, "max_attempts": 2}))
+    asyncio.run(build_interview_analysis_graph(context).ainvoke({"attempt": 0, "max_attempts": 2}))
     assert context.attempts == 2 and context.retries == [(1, 3)] and context.saved == {"validated": True}
 
 
 def test_excessive_provider_cooldown_does_not_retry_early(client, db, analysis_provider):
-    from app.modules.post_interview.worker import AnalysisContext, AnalysisStopped
+    from app.modules.analysis_reports.analysis.worker import AnalysisContext, AnalysisStopped
     path, _ = completed(client, db)
     review(client, path)
     identifier = queue(client, path)

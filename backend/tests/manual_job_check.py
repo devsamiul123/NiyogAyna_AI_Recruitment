@@ -26,9 +26,9 @@ def main():
         from fastapi.testclient import TestClient
         from app.main import app
         from app.db.session import SessionLocal, engine
-        from app.modules.auth.models import User
-        from app.modules.auth.security import hash_password
-        from app.modules.documents.models import CompanyDocument, DocumentChunk
+        from app.shared.auth.models import User
+        from app.shared.auth.security import hash_password
+        from app.modules.admin.company_documents.models import CompanyDocument, DocumentChunk
         command.upgrade(Config("alembic.ini"), "head")
         with SessionLocal() as db:
             db.add(User(email="synthetic@example.com", full_name="Synthetic Interviewer", role="interviewer", password_hash=hash_password("synthetic-password-123")))
@@ -54,12 +54,12 @@ from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.db.session import SessionLocal, engine
 from app.integrations.ai import Providers
-from app.modules.ai.worker import Worker
+from app.shared.ai.worker import TextGenerationWorker
 async def check():
     setup_logging("worker")
     settings = get_settings()
     async with httpx.AsyncClient(timeout=settings.ai_timeout_seconds) as client:
-        await Worker(SessionLocal, Providers(client, settings, SessionLocal), settings).run_one()
+        await TextGenerationWorker(SessionLocal, Providers(client, settings, SessionLocal), settings).run_one()
     engine.dispose()
 asyncio.run(check())
 """

@@ -11,8 +11,8 @@ class DocumentBodyLimit:
         path = scope.get("path", "").rstrip("/")
         document_upload = path == "/api/v1/admin/documents"
         cv_upload = path.startswith("/api/v1/candidate/applications/") and path.endswith("/cv")
-        bulk_upload = path.startswith("/api/v1/cvs/jobs/") and path.endswith("/upload")
-        audio_upload = path.startswith("/api/v1/interview-sessions/") and path.endswith("/audio")
+        bulk_upload = path.startswith(("/api/v1/cv-workspace/jobs/", "/api/v1/cvs/jobs/")) and path.endswith("/upload")
+        audio_upload = path.startswith(("/api/v1/interviews/sessions/", "/api/v1/interview-sessions/")) and path.endswith("/audio")
         if scope["type"] != "http" or scope["method"] != "POST" or not (document_upload or cv_upload or bulk_upload or audio_upload):
             await self.app(scope, receive, send)
             return

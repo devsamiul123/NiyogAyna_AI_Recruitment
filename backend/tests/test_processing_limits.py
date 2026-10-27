@@ -2,12 +2,12 @@ import asyncio
 from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
-from app.modules.admin.models import ProcessingSettings
-from app.modules.ai.models import AIJob
-from app.modules.ai.worker import Worker
-from app.modules.cvs.models import SyntheticTranscriptBatch
-from app.modules.post_interview.models import InterviewAnalysis
-from app.modules.reviews.worker import ReviewWorker
+from app.shared.processing.models import ProcessingSettings
+from app.shared.ai.models import AIJob
+from app.shared.ai.worker import TextGenerationWorker
+from app.modules.interviews.synthetic.models import SyntheticTranscriptBatch
+from app.modules.analysis_reports.analysis.models import InterviewAnalysis
+from app.modules.analysis_reports.batches.worker import InterviewReviewWorker
 from test_auth import login
 from test_cvs import drain, profiles, queue_batch, upload, worker
 from test_foundation import make_job
@@ -64,7 +64,7 @@ def test_ai_jobs_and_retry_snapshot_admin_limits(client, db, processing_policy):
     assert response.status_code == 202, response.text
     identifier = UUID(response.json()["id"])
     processing_policy(timeout_seconds=80, max_attempts=4)
-    processor = Worker(sessionmaker(bind=db.get_bind()), None)
+    processor = TextGenerationWorker(sessionmaker(bind=db.get_bind()), None)
     state = processor.claim()
     assert state["timeout_seconds"] == 45 and state["max_attempts"] == 2
     row = db.get(AIJob, identifier)
@@ -87,7 +87,7 @@ def test_single_and_bulk_analysis_keep_submission_limits(client, db, assessment_
     response = client.post(bulk, json={"interview_ids": [str(values["interview"].id)], "settings": settings})
     assert response.status_code == 202, response.text
     processing_policy(timeout_seconds=80, max_attempts=4)
-    ReviewWorker(sessionmaker(bind=db.get_bind())).run_one()
+    InterviewReviewWorker(sessionmaker(bind=db.get_bind())).run_one()
     db.expire_all()
     for kind in ["claims", "quality"]:
         row = db.scalar(select(InterviewAnalysis).where(InterviewAnalysis.interview_id == values["interview"].id,
@@ -111,7 +111,7 @@ def test_scoring_uses_saved_admin_limits_and_rejects_overrides(client, db, scori
     processing_policy(timeout_seconds=45, max_attempts=2)
     job_id, identifiers = setup_job(client, db)
     workspace = search(client, db, job_id, scoring_provider)
-    path = f"/api/v1/screening/jobs/{job_id}"
+    path = f"/api/v1/cv-workspace/screening/jobs/{job_id}"
     payload = score_payload(workspace["search"]["id"], identifiers[:1])
     assert client.post(path + "/score", json={**payload, "timeout_seconds": 600}).status_code == 422
     response = client.post(path + "/score", json=payload)

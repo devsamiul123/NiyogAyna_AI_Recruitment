@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { useAISelection } from '../src/composables/useAISelection.js'
+import { useAISelection } from '../src/shared/ai/useAISelection.js'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { compileScript, parse } from '@vue/compiler-sfc'
@@ -21,24 +21,25 @@ async function compileComponent(path) {
   }
   return (await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))).default
 }
-const InvitationPanel = await compileComponent('interviews/InterviewPlanner.vue')
-const DiagramsPage = await compileComponent('admin/DiagramsPage.vue')
-const SyntheticCVPage = await compileComponent('cvs/SyntheticCVPage.vue')
+const InvitationPanel = await compileComponent('interviews/schedule/InterviewPlanner.vue')
+const WorkflowDiagramsPage = await compileComponent('admin/workflow_diagrams/WorkflowDiagramsPage.vue')
+const SyntheticCVPage = await compileComponent('cv_workspace/collection/SyntheticCVPage.vue')
 const CandidatesPage = await compileComponent('candidates/CandidatesPage.vue')
-const SyntheticTranscripts = await compileComponent('interviews/SyntheticTranscripts.vue')
-const OfficeCalendar = await compileComponent('admin/OfficeCalendarPage.vue')
-const AISelector = await compileComponent('../components/AISelector.vue')
-const ProcessingLimits = await compileComponent('admin/ProcessingLimitsPage.vue')
-const InterviewWorkflow = await compileComponent('post_interview/InterviewAnalysisWorkflow.vue')
-const InterviewSummary = await compileComponent('post_interview/InterviewAnalysisSummary.vue')
-const CVOverview = await compileComponent('cvs/CVOverview.vue')
-const WorkflowProgress = await compileComponent('../components/WorkflowProgress.vue')
+const SyntheticTranscripts = await compileComponent('interviews/schedule/SyntheticTranscripts.vue')
+const OfficeCalendar = await compileComponent('admin/office_calendar/OfficeCalendarPage.vue')
+const AISelector = await compileComponent('../shared/components/AISelector.vue')
+const ProcessingLimits = await compileComponent('admin/processing_limits/ProcessingLimitsPage.vue')
+const InterviewWorkflow = await compileComponent('analysis_reports/analysis/InterviewAnalysisWorkflow.vue')
+const InterviewSummary = await compileComponent('analysis_reports/analysis/InterviewAnalysisSummary.vue')
+const CVOverview = await compileComponent('cv_workspace/collection/CVOverview.vue')
+const ProcessingQueue = await compileComponent('cv_workspace/collection/ProcessingQueue.vue')
+const WorkflowProgress = await compileComponent('../shared/components/WorkflowProgress.vue')
 function node(type, text = '') {
   const element = { type, text, props: {}, children: [], parent: null, value: '', listeners: {},
     tagName: type.toUpperCase(), getRootNode: () => globalThis.document,
     addEventListener(name, fn) { (this.listeners[name] ||= []).push(fn) }, removeEventListener() {} }
   Object.defineProperty(element, 'options', { get: () => descendants(element).filter((child) => child.type === 'option') })
-  Object.defineProperty(element, 'selectedIndex', { set: (index) => element.options.forEach((option, i) => { option.selected = i === index }) })
+  Object.defineProperty(element, 'selectedIndex', { set: (index) => { element.options.forEach((option, i) => { option.selected = i === index }); element.value = element.options[index]?._value ?? '' } })
   return element
 }
 function descendants(root) { return root.children.flatMap((child) => [child, ...descendants(child)]) }
@@ -69,7 +70,7 @@ async function dispatch(el, name, value) {
   await el.props['on' + name[0].toUpperCase() + name.slice(1)]?.(event)
   await flush()
 }
-const candidate = { id: 'score', cv_id: 'cv', contact: { name: 'Alex', email: 'alex@example.com' }, filename: 'alex.pdf' }
+const candidate = { id: 'score', cv_id: 'cv', contact: { name: 'Alex', email: 'alex@example.com' }, filename: 'alex.pdf', result: { total_score: 80 }, match: { label: 'matching' } }
 
 test('one interview action queues all missing steps and prevents duplicate clicks', async () => {
   const original = globalThis.fetch, writes = []
@@ -81,7 +82,7 @@ test('one interview action queues all missing steps and prevents duplicate click
       queued = true
       return new Response('{}')
     }
-    if (url.endsWith('/history')) return new Response('[]')
+    if (url.endsWith('/batches')) return new Response(JSON.stringify(queued ? [{ id: 'run', kind: 'interview', status: 'running', stage: 'claims', total: 1, counts: { queued: 0, running: 1, succeeded: 0, failed: 0 } }] : []))
     return new Response(JSON.stringify({ entries: [], total: 0, interview_total: 2,
       ready: queued ? 0 : 1, counts: { analyzed: 1, processing: queued ? 1 : 0 }, step_counts: { qa: 1, claims: 1, scores: 1, quality: 1 } }))
   }
@@ -98,8 +99,9 @@ test('one interview action queues all missing steps and prevents duplicate click
     release()
     await pending
     await flush()
-    assert.deepEqual(writes, [{ url: '/api/v1/reviews/jobs/job/interview', body: { settings: { provider: 'gemini', model: 'test' } } }])
+    assert.deepEqual(writes, [{ url: '/api/v1/analysis-reports/jobs/job/reviews/interview', body: { settings: { provider: 'gemini', model: 'test' } } }])
     assert.equal(ui.button('Analyze ready interviews (1)'), undefined)
+    assert.match(content(ui.root), /Active analysis runsCV claim verification/)
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
@@ -137,7 +139,7 @@ test('CV overview combines extraction, match, score and personal information wit
       result: { total_score: 82, exceptional_highlight: 'Strong Python projects', profile: { skills: 'Python and SQL' }, dimensions: {} } } })
   try {
     for (const value of ['Alex', 'alex@example.com', 'Text extraction', 'AI summary', '83.5%', '82.0/100', 'Strong Python projects', 'Python and SQL']) assert.ok(content(ui.root).includes(value), value)
-    assert.equal(ui.find(el => el.type === 'a').props.href, '/api/v1/cvs/jobs/job/files/cv/download')
+    assert.equal(ui.find(el => el.type === 'a').props.href, '/api/v1/cv-workspace/jobs/job/files/cv/download')
     assert.match(content(ui.root), /Full extracted text/)
   } finally { ui.stop() }
 })
@@ -232,100 +234,97 @@ test('office calendar edits common hours once and accepts a shortened weekday wi
     assert(content(ui.root).includes('Office calendar saved'))
   } finally { ui.stop(); globalThis.fetch = original }
 })
-test('invitation form requires recipient review and scheduling before sending selected scores', async () => {
-  const original = globalThis.fetch
-  const actions = []
+test('scheduling hides selection after Next and previews editable personalized mail before submitting', async () => {
+  const original = globalThis.fetch, actions = []
   globalThis.fetch = async (url, options) => {
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false } }))
     if (options.method === 'POST') actions.push({ url, body: JSON.parse(options.body) })
-    return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }), { status: 200 })
-  }
-  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', candidates: [candidate] })
-  try {
-    await flush()
-    const choose = ui.find((el) => el.type === 'input' && el.props.type === 'checkbox' && el.props.onChange && el.props['aria-label'] !== 'Send invitation email')
-    await dispatch(choose, 'change')
-    assert.ok(ui.button('Schedule & send invitations').props.disabled)
-    await dispatch(ui.find((el) => el.props.type === 'datetime-local'), 'input', '2030-01-01T10:00')
-    await dispatch(ui.find((el) => el.props.type === 'url'), 'input', 'https://meet.example.com/room')
-    const review = ui.find((el) => el.type === 'input' && el.props['onUpdate:modelValue'] && el.props.type === 'checkbox' && el.props['aria-label'] === 'Confirm interview details' && el.props['aria-label'] === 'Confirm interview details' && el.props['aria-label'] !== 'Send invitation email')
-    review.checked = true
-    await dispatch(review, 'change')
-    assert.equal(ui.button('Schedule & send invitations').props.disabled, false)
-    assert.ok(content(ui.root).includes('Subject: Interview invitation: Engineer'))
-    await dispatch(ui.find((el) => el.type === 'form'), 'submit')
-    assert.equal(actions.length, 1)
-    assert.deepEqual(actions[0].body.score_ids, ['score'])
-    assert.equal(actions[0].body.contacts_reviewed, true)
-    assert.ok(actions[0].body.scheduled_at.endsWith('Z'))
-    assert.ok(content(ui.root).includes('invitations queued'))
-  } finally { ui.stop(); globalThis.fetch = original }
-})
-test('invalid interview links explain disabled sending and both HTTP and HTTPS links enable it', async () => {
-  const original = globalThis.fetch
-  const actions = []
-  globalThis.fetch = async (url, options) => {
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
-    if (options.method === 'POST') actions.push(JSON.parse(options.body))
     return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
   }
   const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', candidates: [candidate] })
   try {
     await flush()
-    await dispatch(ui.find((el) => el.type === 'input' && el.props.type === 'checkbox' && el.props.onChange), 'change')
-    const date = ui.find((el) => el.props.type === 'datetime-local')
-    const link = ui.find((el) => el.props.type === 'url')
-    await dispatch(date, 'input', '2030-01-01T10:00')
-    const review = ui.find((el) => el.type === 'input' && el.props['onUpdate:modelValue'] && el.props.type === 'checkbox' && el.props['aria-label'] === 'Confirm interview details' && el.props['aria-label'] === 'Confirm interview details')
-    review.checked = true
-    await dispatch(review, 'change')
-    await dispatch(link, 'input', 'ftp://localhost:8080/')
-    const send = ui.button('Schedule & send invitations')
-    assert.equal(send.props.disabled, true)
-    assert.ok(send.props.title.includes('Use an HTTP or HTTPS interview link'))
-    assert.equal(link.props['aria-invalid'], true)
-    assert.ok(content(ui.find((el) => el.props.id === link.props['aria-describedby'])).includes('Use an HTTP or HTTPS interview link'))
-    await dispatch(ui.find((el) => el.type === 'form'), 'submit')
+    assert.equal(ui.find(el => el.props['aria-label'] === 'Send invitation email'), undefined)
+    assert.equal(ui.button('Next'), undefined)
+    await ui.button('Select all').props.onClick(); await flush()
+    await ui.button('Next').props.onClick(); await flush()
+    assert.equal(ui.button('Select all'), undefined)
+    assert(ui.find(el => el.props['aria-label'] === 'Send invitation email'))
+    await dispatch(ui.find(el => el.props.type === 'datetime-local'), 'input', '2030-01-01T10:00')
+    await dispatch(ui.find(el => el.type === 'form'), 'submit'); await flush()
     assert.equal(actions.length, 0)
-    for (const value of ['https://user:password@meet.example.com/room', 'http://user:password@localhost:8080/candidate', 'https://meet.example.com/room with spaces', 'http://localhost:0/']) {
-      await dispatch(link, 'input', value)
-      assert.equal(send.props.disabled, true)
-      assert.equal(link.props['aria-invalid'], true)
-    }
-    await dispatch(link, 'input', 'https://meet.example.com/room')
-    assert.equal(send.props.disabled, true)
-    review.checked = true
-    await dispatch(review, 'change')
-    assert.equal(send.props.disabled, false)
-    assert.equal(link.props['aria-invalid'], false)
-    assert.equal(send.props.title, '')
-    await dispatch(link, 'input', 'http://localhost:8080/candidate')
-    review.checked = true
-    await dispatch(review, 'change')
-    assert.equal(send.props.disabled, false)
-    assert.equal(link.props['aria-invalid'], false)
-    await dispatch(date, 'input', '2000-01-01T10:00')
-    assert.equal(send.props.disabled, true)
-    assert.equal(date.props['aria-invalid'], true)
-    assert.ok(send.props.title.includes('Choose a future interview date and time'))
-    await dispatch(date, 'input', '2030-01-01T10:00')
-    review.checked = true
-    await dispatch(review, 'change')
-    assert.equal(send.props.disabled, false)
-    await dispatch(ui.find((el) => el.type === 'form'), 'submit')
+    assert(content(ui.root).includes('Hello Alex,'))
+    await ui.button('Edit email').props.onClick(); await flush()
+    const editor = ui.find(el => el.type === 'textarea')
+    await dispatch(editor, 'input', 'Dear {{candidate_name}},\nJoin {{job_title}}: {{meeting_url}}')
+    await ui.button('Save email').props.onClick(); await flush()
+    assert(content(ui.root).includes('Dear Alex,'))
+    await ui.button('Send invitation').props.onClick(); await flush()
     assert.equal(actions.length, 1)
-    assert.equal(actions[0].meeting_url, 'http://localhost:8080/candidate')
+    assert.deepEqual(actions[0].body.score_ids, ['score'])
+    assert.equal(actions[0].body.contacts_reviewed, true)
+    assert.match(actions[0].body.body_template, /candidate_name/)
+    assert(ui.button('Select all'))
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
-test('unconfigured mail and historical rankings cannot enable invitation sending', async () => {
+test('select all carries sixty applicants through session-only scheduling', async () => {
+  const original = globalThis.fetch, actions = []
+  const applicants = Array.from({ length: 60 }, (_, index) => ({ id: 'person-' + index, full_name: 'Candidate ' + index, email: index + '@example.com' }))
+  globalThis.fetch = async (url, options) => {
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false } }))
+    if (options.method === 'POST') actions.push(JSON.parse(options.body))
+    return new Response(JSON.stringify({ configured: false, invitations: [], total: 0, reserved_cv_ids: [] }))
+  }
+  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', manualCandidates: applicants, candidates: applicants.map(row => ({ id: 'score-' + row.id, candidate_id: row.id, cv_id: 'cv-' + row.id, result: { total_score: 80 }, match: { label: 'matching' } })) })
+  try {
+    await flush(); await ui.button('Select all').props.onClick(); await flush()
+    await ui.button('Next').props.onClick(); await flush()
+    ui.find(el => el.props['aria-label'] === 'Send invitation email').props['onUpdate:modelValue'](false)
+    await flush()
+    await dispatch(ui.find(el => el.props.type === 'datetime-local'), 'input', '2030-01-01T10:00')
+    await dispatch(ui.find(el => el.type === 'form'), 'submit')
+    assert.deepEqual(actions[0].candidate_ids, applicants.map(row => row.id))
+    assert.equal(ui.button('Send invitation'), undefined)
+  } finally { ui.stop(); globalThis.fetch = original }
+})
+
+test('scheduling defaults to score 70 and matching JD, and filters selection by score and semantic label', async () => {
   const original = globalThis.fetch
-  globalThis.fetch = async () => new Response(JSON.stringify({ configured: false, invitations: [], total: 0, reserved_cv_ids: [] }))
-  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', candidates: [candidate], stale: true })
+  globalThis.fetch = async url => new Response(JSON.stringify(url.includes('/office-calendar/calendar')
+    ? { version: 0, settings: { enabled: false } } : { configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
+  const candidates = [
+    ['strong', 100, 'matching'], ['boundary', 70, 'matching'], ['below', 69, 'matching'], ['zero', 0, 'matching'],
+    ['close', 90, 'close'], ['unmatched', 95, 'unmatched'],
+  ].map(([id, score, label]) => ({ ...candidate, id, cv_id: id, filename: id + '.pdf', contact: { name: id, email: id + '@example.com' },
+    result: { total_score: score }, match: { label } }))
+  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', candidates })
+  const visible = () => descendants(ui.root).filter(el => el.props.type === 'checkbox').map(el => el.props['aria-label'])
   try {
     await flush()
-    assert.ok(content(ui.root).includes('Email delivery is unavailable'))
-    assert.equal(ui.find((el) => el.type === 'form'), undefined)
+    const slider = ui.find(el => el.props.type === 'range')
+    const semantic = ui.find(el => el.type === 'select')
+    assert.equal(slider.value, 70)
+    assert.equal(slider.props.min, '0')
+    assert.equal(slider.props.max, '100')
+    assert.equal(semantic.value, 'matching')
+    assert.equal(content(ui.root).includes('Find candidate'), false)
+    assert.deepEqual(visible(), ['Select strong', 'Select boundary'])
+    await ui.button('Select all').props.onClick(); await flush()
+    assert(content(ui.root).includes('2 selected'))
+    await dispatch(slider, 'input', '100')
+    assert.deepEqual(visible(), ['Select strong'])
+    assert(content(ui.root).includes('1 selected'))
+    await dispatch(slider, 'input', '0')
+    assert.deepEqual(visible(), ['Select strong', 'Select boundary', 'Select below', 'Select zero'])
+    semantic.props['onUpdate:modelValue']('close'); await flush()
+    assert.deepEqual(visible(), ['Select close'])
+    assert(content(ui.root).includes('0 selected'))
+    semantic.props['onUpdate:modelValue']('all'); await flush()
+    assert.equal(visible().length, 6)
+    ui.props.jobId = 'another-job'; await flush()
+    assert.equal(slider.value, 70)
+    assert.equal(semantic.value, 'matching')
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
@@ -338,11 +337,11 @@ test('admin page renders LangGraph Mermaid source and downloads the generated im
     return '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
   }
   globalThis.fetch = async (url, options) => {
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     calls.push({ url, options })
     return new Response(JSON.stringify([{ id: 'job_description', title: 'Job description', mermaid: 'graph TD; prepare --> generate;' }]))
   }
-  const ui = mount(DiagramsPage)
+  const ui = mount(WorkflowDiagramsPage)
   try {
     await flush()
     assert.ok(ui.find((el) => el.type === 'img').props.src.startsWith('blob:'))
@@ -372,7 +371,7 @@ test('an older Mermaid render cannot replace a newly selected workflow', async (
     { id: 'old', title: 'Old', mermaid: 'graph TD; old --> end;' },
     { id: 'new', title: 'New', mermaid: 'graph TD; new --> end;' },
   ]))
-  const ui = mount(DiagramsPage)
+  const ui = mount(WorkflowDiagramsPage)
   try {
     await flush()
     const select = ui.find((el) => el.type === 'select')
@@ -391,7 +390,7 @@ test('synthetic generation submits the optional shared email and preserves the b
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') {
       actions.push({ url, body: JSON.parse(options.body) })
       return new Response(JSON.stringify({ stored: 2, distribution: { matching: 1, close: 1, unrelated: 0 }, image_based: 0, set_id: 'set', files: [] }))
@@ -414,7 +413,7 @@ test('synthetic generation submits the optional shared email and preserves the b
     await dispatch(ui.find((el) => el.props.id === 'synthetic-email'), 'input', ' demo@example.com ')
     await dispatch(ui.find((el) => el.type === 'form'), 'submit')
     assert.equal(actions[1].body.email, 'demo@example.com')
-    assert.equal(actions[1].url, '/api/v1/cvs/jobs/job/synthetic')
+    assert.equal(actions[1].url, '/api/v1/cv-workspace/jobs/job/synthetic')
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
@@ -422,10 +421,10 @@ test('each invitation candidate saves a separate email and missing emails can be
   const original = globalThis.fetch
   const actions = []
   const alex = { ...candidate, contact: { name: 'Alex', email: 'wrong@example.com', phone: '+880123' } }
-  const morgan = { id: 'score-two', cv_id: 'cv-two', filename: 'morgan.pdf', contact: { name: 'Morgan', email: null } }
+  const morgan = { ...candidate, id: 'score-two', cv_id: 'cv-two', filename: 'morgan.pdf', contact: { name: 'Morgan', email: null } }
   const rows = [alex, morgan]
   globalThis.fetch = async (url, options) => {
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method) {
       const body = JSON.parse(options.body)
       actions.push({ url, body, method: options.method })
@@ -445,39 +444,31 @@ test('each invitation candidate saves a separate email and missing emails can be
     const checkboxes = descendants(ui.root).filter((el) => el.props.type === 'checkbox' && el.props.onChange)
     assert.equal(checkboxes[1].props.disabled, true)
     await dispatch(checkboxes[0], 'change')
-    await dispatch(ui.find((el) => el.props.type === 'datetime-local'), 'input', '2030-01-01T10:00')
-    await dispatch(ui.find((el) => el.props.type === 'url'), 'input', 'http://localhost:8080/candidate')
-    const review = ui.find((el) => el.props['aria-label'] === 'Confirm interview details')
-    review.checked = true
-    await dispatch(review, 'change')
-    assert.equal(ui.button('Schedule & send invitations').props.disabled, false)
     await dispatch(ui.find((el) => el.props['aria-label'] === 'Edit email for Alex'), 'click')
     await dispatch(ui.find((el) => el.props['aria-label'] === 'Edit email for Morgan'), 'click')
-    assert.equal(ui.button('Schedule & send invitations').props.disabled, true)
-    assert.equal(review.props['onUpdate:modelValue'] instanceof Function, true)
+    assert.equal(ui.button('Next').props.disabled, true)
     const emailForms = () => descendants(ui.root).filter((el) => el.type === 'form' && el.props.class === 'invitation-email-editor')
     assert.equal(emailForms().length, 2)
     const inputs = () => descendants(ui.root).filter((el) => el.props.type === 'email')
     await dispatch(inputs()[0], 'input', 'correct@example.com')
     await dispatch(inputs()[1], 'input', 'morgan@example.com')
     await dispatch(emailForms()[0], 'submit')
-    assert.equal(actions[0].url, '/api/v1/screening/jobs/job/files/cv/contact')
+    assert.equal(actions[0].url, '/api/v1/cv-workspace/screening/jobs/job/files/cv/contact')
     assert.deepEqual(actions[0].body, { email: 'correct@example.com' })
     assert.equal(ui.props.candidates[0].contact.phone, '+880123')
     assert.equal(ui.props.candidates[1].contact.email, null)
     assert.equal(inputs()[0].value, 'morgan@example.com')
     await dispatch(emailForms()[0], 'submit')
-    assert.equal(actions[1].url, '/api/v1/screening/jobs/job/files/cv-two/contact')
+    assert.equal(actions[1].url, '/api/v1/cv-workspace/screening/jobs/job/files/cv-two/contact')
     assert.equal(ui.props.candidates[1].contact.email, 'morgan@example.com')
-    assert.equal(ui.button('Schedule & send invitations').props.disabled, true)
     const updatedCheckboxes = descendants(ui.root).filter((el) => el.props.type === 'checkbox' && el.props.onChange)
     assert.equal(updatedCheckboxes[1].props.disabled, false)
     await dispatch(updatedCheckboxes[1], 'change')
-    review.checked = true
-    await dispatch(review, 'change')
-    assert.equal(ui.button('Schedule & send invitations').props.disabled, false)
+    await ui.button('Next').props.onClick(); await flush()
+    await dispatch(ui.find(el => el.props.type === 'datetime-local'), 'input', '2030-01-01T10:00')
     const sendForm = ui.find((el) => el.type === 'form' && el.props.class === 'stack interview-plan-form')
-    await dispatch(sendForm, 'submit')
+    await dispatch(sendForm, 'submit'); await flush()
+    await ui.button('Send invitation').props.onClick()
     assert.deepEqual(actions[2].body.score_ids, ['score', 'score-two'])
   } finally { ui.stop(); globalThis.fetch = original }
 })
@@ -488,7 +479,7 @@ test('failed email saves retain the draft and late saves cannot change another j
   let slow = false
   const saved = []
   globalThis.fetch = async (url, options) => {
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'PATCH') return slow ? new Promise((resolve) => { release = resolve })
       : new Response(JSON.stringify({ detail: 'Email could not be saved' }), { status: 422 })
     return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
@@ -567,39 +558,11 @@ test('candidate erasure requires confirmation and submits only owned candidate r
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
-test('meeting link defaults to the candidate interview list and resets to it for another job', async () => {
-  const original = globalThis.fetch
-  const actions = []
-  globalThis.fetch = async (url, options) => {
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
-    if (options.method === 'POST') actions.push(JSON.parse(options.body))
-    return new Response(JSON.stringify({ configured: true, invitations: [], total: 0, reserved_cv_ids: [] }))
-  }
-  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer', candidates: [candidate] })
-  try {
-    await flush()
-    await dispatch(ui.find(el => el.type === 'input' && el.props.type === 'checkbox' && el.props.onChange), 'change')
-    const link = ui.find(el => el.props.type === 'url')
-    assert.equal(link.value, 'http://localhost:8080/candidate/interviews')
-    await dispatch(ui.find(el => el.props.type === 'datetime-local'), 'input', '2030-01-01T10:00')
-    const review = ui.find(el => el.type === 'input' && el.props['onUpdate:modelValue'] && el.props.type === 'checkbox' && el.props['aria-label'] === 'Confirm interview details' && el.props['aria-label'] === 'Confirm interview details')
-    review.checked = true
-    await dispatch(review, 'change')
-    await dispatch(ui.find(el => el.type === 'form'), 'submit')
-    assert.equal(actions[0].meeting_url, 'http://localhost:8080/candidate/interviews')
-    await dispatch(link, 'input', 'https://meet.example.com/room')
-    ui.props.jobId = 'another-job'
-    await flush()
-    await dispatch(ui.find(el => el.type === 'input' && el.props.type === 'checkbox' && el.props.onChange), 'change')
-    assert.equal(ui.find(el => el.props.type === 'url').value, 'http://localhost:8080/candidate/interviews')
-  } finally { ui.stop(); globalThis.fetch = original }
-})
-
 test('job-scoped dummy applications retain the job and reset count without transcript tools', async () => {
   const original = globalThis.fetch
   const actions = []
   globalThis.fetch = async (url, options) => {
-    if (url.includes('/scheduling/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false, timezone: 'Asia/Dhaka', week: [], holidays: [] } }), { status: 200 })
     if (options.method === 'POST') {
       actions.push(url)
       return new Response(JSON.stringify({ stored: 1, set_id: 'set', distribution: { matching: 1, close: 0, unrelated: 0 }, credentials: [] }))
@@ -612,10 +575,10 @@ test('job-scoped dummy applications retain the job and reset count without trans
     assert.equal(ui.find(el => el.props.id === 'synthetic-job').props.disabled, true)
     assert.ok(!content(ui.root).includes('Generate dummy interview transcripts'))
     await dispatch(ui.find(el => el.type === 'form'), 'submit')
-    assert.deepEqual(actions, ['/api/v1/cvs/jobs/job/synthetic'])
+    assert.deepEqual(actions, ['/api/v1/cv-workspace/jobs/job/synthetic'])
     assert.equal(ui.find(el => el.props.id === 'synthetic-count').value, '')
     assert.equal(ui.button('Generate dummy applications').props.disabled, true)
-    assert.equal(ui.find(el => el.type === 'a' && content(el) === 'Open Applied Jobs collection').props.href, '/cv-library/job')
+    assert.equal(ui.find(el => el.type === 'a' && content(el) === 'Open Applied Jobs collection').props.href, '/cv-workspace/job')
   } finally { ui.stop(); globalThis.fetch = original }
 })
 
@@ -630,8 +593,8 @@ test('synthetic transcript generator selects existing sessions and clears select
       history = [{ id: 'batch', status: 'succeeded', total: 1, provider: 'ollama', model: 'text-model', counts: { queued: 0, running: 0, succeeded: 1, failed: 0 }, items: [{ id: 'item', cv_id: 'cv', filename: 'alex.pdf', round_number: 1, scenario: { coverage: 'complete', answers: 'strong', claims: 'supported' }, status: 'succeeded', stage: 'complete', attempts: 1, interview_id: 'interview' }] }]
       return new Response(JSON.stringify(history[0]))
     }
-    if (url.includes('/dummy-transcript-sessions')) return new Response(JSON.stringify(!history.length && url.includes('/jobs/job/')
-      ? [{ interview_id: 'interview', cv_id: 'cv', filename: 'alex.pdf', candidate_name: 'Alex', scheduled_at: '2030-01-01T09:00:00Z', total_score: 80 }] : []))
+    if (url.includes('/interviews/synthetic/') && url.endsWith('/sessions')) return new Response(JSON.stringify(!history.length && url.includes('/jobs/job/')
+      ? [{ interview_id: 'interview', cv_id: 'cv', filename: 'alex.pdf', candidate_name: 'Alex', scheduled_at: '2030-01-01T09:00:00Z', total_score: 80 }, { interview_id: 'interview-two', cv_id: 'cv', filename: 'alex.pdf', candidate_name: 'Alex', scheduled_at: '2030-01-02T09:00:00Z', total_score: 80 }] : []))
     return new Response(JSON.stringify(url.includes('/jobs/job/') ? history : []))
   }
   const ai = useAISelection()
@@ -642,17 +605,17 @@ test('synthetic transcript generator selects existing sessions and clears select
   try {
     await flush()
     assert(ui.find(el => el.type === 'details' && el.props.id === 'synthetic-interviews'))
-    assert.equal(ui.button('Generate transcripts for 0 sessions').props.disabled, true)
+    assert.equal(ui.button('Generate transcript').props.disabled, true)
     assert(actions.length === 0)
     assert.equal(ui.find(el => el.type === 'select' && el.options.some(option => option._value === 'ollama')), undefined)
     const choose = ui.find(el => el.props['aria-label'] === 'Select session interview')
     choose.checked = true
     await dispatch(choose, 'change')
-    assert.equal(ui.button('Generate transcripts for 1 sessions').props.disabled, false)
-    await dispatch(ui.button('Generate transcripts for 1 sessions'), 'click')
-    assert.deepEqual(actions, [{ url: '/api/v1/cvs/jobs/job/dummy-transcripts', body: { interview_ids: ['interview'], provider: 'ollama', model: 'text-model', questions: 6, language: 'english', follow_ups: true } }])
-    assert.equal(ui.find(el => el.type === 'a').props.href, '/interview-analysis/interview')
-    assert.equal(ui.button('Generate transcripts for 0 sessions').props.disabled, true)
+    assert.equal(ui.button('Generate transcript').props.disabled, false)
+    await dispatch(ui.button('Generate transcript'), 'click')
+    assert.deepEqual(actions, [{ url: '/api/v1/interviews/synthetic/jobs/job/transcripts', body: { interview_ids: ['interview'], provider: 'ollama', model: 'text-model', questions: 6, language: 'english', follow_ups: true } }])
+    assert.equal(ui.find(el => el.type === 'a').props.href, '/analysis-reports/interview')
+    assert.equal(ui.button('Generate transcript').props.disabled, true)
     assert.deepEqual(updates, ['updated'])
     ui.props.jobId = 'another-job'
     await flush()
@@ -684,4 +647,36 @@ test('job-scoped dummy generation reports catalog failures and ignores another j
     assert.ok(!content(ui.root).includes('old-user') && !content(ui.root).includes('dummy CVs saved'))
     assert.equal(ui.find(el => el.props.id === 'synthetic-job').options.find(option => option.selected)._value, 'another-job')
   } finally { if (failed.root.children.length) failed.stop(); ui?.stop(); globalThis.fetch = original }
+})
+
+test('combined CV queue includes scoring and keeps history beneath active batches', async () => {
+  const ui = mount(ProcessingQueue, { batches: [{ id: 'score', operation: 'Scoring', status: 'running', total: 2, progress: 50, counts: { ready: 1, running: 1 }, items: [] }], runs: [{ id: 'run', total: 2, status: 'completed', steps: { scoring: { passed: 2 } }, created_at: '2030-01-01' }] })
+  try {
+    await flush()
+    const text = content(ui.root)
+    assert(text.includes('Scoring') && text.includes('1/2 finished'))
+    assert(text.indexOf('Processing history') > text.indexOf('Cancel batch'))
+    assert.equal(descendants(ui.root).filter(row => row.type === 'summary' && content(row) === 'Processing history').length, 1)
+  } finally { ui.stop() }
+})
+
+
+test('compact invitation history resends only retryable failed emails', async () => {
+  const original = globalThis.fetch, actions = []
+  globalThis.fetch = async (url, options) => {
+    if (url.includes('/office-calendar/calendar')) return new Response(JSON.stringify({ version: 0, settings: { enabled: false } }))
+    if (options.method === 'POST') actions.push(url)
+    return new Response(JSON.stringify({ configured: true, total: 1, reserved_cv_ids: [], invitations: [{ id: 'failed-mail', candidate_name: 'Alex', recipient: 'alex@example.invalid', scheduled_at: '2030-01-01T09:00:00Z', status: 'failed', attempts: 1 }, { id: 'sent-mail', candidate_name: 'Robin', scheduled_at: '2030-01-01T10:00:00Z', status: 'sent', attempts: 1 }, { id: 'exhausted-mail', candidate_name: 'Sam', scheduled_at: '2030-01-01T11:00:00Z', status: 'failed', attempts: 3 }] }))
+  }
+  const ui = mount(InvitationPanel, { jobId: 'job', jobTitle: 'Engineer' })
+  try {
+    await flush()
+    assert.equal(ui.button('Resend').props.disabled, false)
+    assert.equal(descendants(ui.root).filter(el => el.type === 'button' && content(el).trim() === 'Resend').length, 1)
+    assert(!content(ui.root).includes('Job version'))
+    assert.equal(ui.find(el => el.type === 'th' && content(el) === 'Actions'), undefined)
+    assert.equal(ui.find(el => el.type === 'a' && content(el) === 'Meeting link'), undefined)
+    await dispatch(ui.button('Resend'), 'click')
+    assert.deepEqual(actions, ['/api/v1/interviews/invitations/jobs/job/failed-mail/retry'])
+  } finally { ui.stop(); globalThis.fetch = original }
 })

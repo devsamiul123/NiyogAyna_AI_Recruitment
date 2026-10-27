@@ -3,9 +3,9 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
-from app.modules.cvs.models import DriveSync
+from app.modules.cv_workspace.collection.models import DriveSync
 from app.modules.jobs.models import Job
-from app.modules.publishing.forms import form_id
+from app.modules.jobs.publishing.forms import form_id
 from test_auth import login
 from test_drive_intake import credentials
 from test_foundation import make_job

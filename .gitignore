@@ -262,8 +262,6 @@ frontend/.npm-cache/
 /recordings/
 /transcripts/
 /backups/
-*.pdf
-*.docx
 *.wav
 *.webm
 *.mp4

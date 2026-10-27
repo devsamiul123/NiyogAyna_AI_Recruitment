@@ -44,10 +44,10 @@ class SyntheticProvider:
 def seed():
     from app.db.models import load_models
     from app.db.session import SessionLocal
-    from app.modules.auth.models import User
-    from app.modules.auth.security import hash_password
-    from app.modules.documents.models import CompanyDocument, DocumentChunk
-    from app.modules.documents.service import tokenize
+    from app.shared.auth.models import User
+    from app.shared.auth.security import hash_password
+    from app.modules.admin.company_documents.models import CompanyDocument, DocumentChunk
+    from app.modules.admin.company_documents.service import tokenize
     load_models()
     with SessionLocal() as db:
         db.add(User(full_name="Synthetic Reviewer", email="synthetic@example.com", role="interviewer", password_hash=hash_password("synthetic-password-123")))
@@ -63,10 +63,10 @@ def seed():
 def run_worker():
     from app.core.config import get_settings
     from app.db.session import SessionLocal
-    from app.modules.ai.worker import Worker
+    from app.shared.ai.worker import TextGenerationWorker
     async def no_sleep(delay):
         return None
-    asyncio.run(Worker(SessionLocal, SyntheticProvider(), get_settings(), no_sleep).run_one())
+    asyncio.run(TextGenerationWorker(SessionLocal, SyntheticProvider(), get_settings(), no_sleep).run_one())
 
 
 def verify(base_url):
@@ -74,7 +74,7 @@ def verify(base_url):
     from sqlalchemy import func, select
     from sqlalchemy.orm import Session
     from app.modules.jobs.models import JobVersion
-    from app.modules.ai.models import AIJob
+    from app.shared.ai.models import AIJob
     from alembic.autogenerate import compare_metadata
     from alembic.migration import MigrationContext
     from app.db.base import Base

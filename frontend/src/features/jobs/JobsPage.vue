@@ -1,24 +1,23 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import RequestState from '../../components/RequestState.vue'
-import JobDetail from './JobDetail.vue'
-import JobEditor from './JobEditor.vue'
-import JobWeights from './JobWeights.vue'
-import { request } from '../../services/api'
-import { useAISelection } from '../../composables/useAISelection.js'
-import { useJobWorkspace } from '../../composables/useJobWorkspace'
-import { statusLabel, activeStatuses } from '../ai/status'
+import RequestState from '../../shared/components/RequestState.vue'
+import JobWorkspace from './workspace/JobWorkspace.vue'
+import JobEditor from './workspace/JobEditor.vue'
+import { request } from '../../shared/services/api'
+import { useAISelection } from '../../shared/ai/useAISelection.js'
+import { useJobWorkspace } from './useJobWorkspace'
+import { statusLabel, activeStatuses } from '../../shared/ai/status'
 
 const route = useRoute()
 const router = useRouter()
 const ai = useAISelection()
 const { ready: aiReady } = ai
-const { documents, jobs, selected, events, eventsHasMore, historyLoading, workerStatus, loading, detailLoading, saving, error, connectionError, selectJob, load, submit, retryJob, refreshSelected, loadOlderHistory, loadOlderEvents, stop } = useJobWorkspace()
+const { documents, jobs, selected, workerStatus, loading, detailLoading, saving, error, connectionError, selectJob, load, submit, retryJob, refreshSelected, stop } = useJobWorkspace()
 const form = reactive({ title: '', requirements: '', document_ids: [] })
 const detailId = computed(() => route.params.jobId || '')
 const view = computed(() => route.meta.jobView || (detailId.value ? 'detail' : 'list'))
-const backTo = computed(() => ['edit', 'weights'].includes(view.value) ? '/jobs/' + detailId.value : '/jobs')
+const backTo = computed(() => view.value === 'edit' ? '/jobs/' + detailId.value : '/jobs')
 const deleteTarget = ref(null)
 const deleting = ref(false)
 const deleteError = ref('')
@@ -119,7 +118,7 @@ onUnmounted(stop)
         <p class="muted field-help">Leave unselected to search all ready company documents.</p>
         <p v-if="!documents.length" class="notice">Ask an administrator to upload and process company documents before creating a draft.</p>
         <div class="actions">
-          <button :disabled="!form.title.trim() || !form.requirements.trim() || !aiReady || !documents.length">{{ saving ? 'Starting generation…' : 'Generate job description' }}</button>
+          <button :disabled="!form.title.trim() || !form.requirements.trim() || !aiReady || !documents.length">{{ saving ? 'Starting draft…' : 'Create job draft' }}</button>
           <RouterLink to="/jobs" class="button secondary">Cancel</RouterLink>
         </div>
       </fieldset>
@@ -164,8 +163,7 @@ onUnmounted(stop)
     <p v-if="detailLoading" class="notice" role="status">Loading job details…</p>
     <template v-else-if="selected">
       <JobEditor v-if="view === 'edit'" :key="selected.id + '-edit'" :job="selected" @saved="saved" @cancel="router.push('/jobs/' + selected.id)" />
-      <JobWeights v-else-if="view === 'weights'" :key="selected.id + '-weights'" :job="selected" @updated="refreshSelected" />
-      <JobDetail v-else :key="selected.id" :job="selected" :events="events" :busy="saving" :history-loading="historyLoading" :events-has-more="eventsHasMore" :workspace-error="error" @retry="retryJob" @updated="refreshSelected" @older-history="loadOlderHistory" @older-events="loadOlderEvents" />
+      <JobWorkspace v-else :key="selected.id" :job="selected" :busy="saving" :workspace-error="error" @retry="retryJob" @updated="refreshSelected" />
     </template>
   </template>
 </template>

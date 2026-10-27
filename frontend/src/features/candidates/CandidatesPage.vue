@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue'
-import { listRecords, request } from '../../services/api.js'
+import { listRecords, request } from '../../shared/services/api.js'
 const jobs = ref([]),
   jobId = ref(''),
   candidates = ref([]),
@@ -66,7 +66,7 @@ onUnmounted(() => {
     <h1>Candidates</h1>
     <p class="muted">Applications, eligibility and interview participation in one place.</p>
   </header>
-  <section class="panel">
+  <section class="panel candidates-list-panel">
     <div class="compact-heading">
       <h2>
         All candidates <span class="count">{{ total }}</span>
@@ -87,7 +87,7 @@ onUnmounted(() => {
       <div class="actions"><button class="danger" :disabled="deleting" @click="removeCandidate">{{ deleting ? 'Deleting...' : 'Delete candidate records' }}</button><button class="secondary" :disabled="deleting" @click="pendingDeletion = null">Cancel</button></div>
     </section>
     <p v-if="loading" role="status">Loading candidates...</p>
-    <div class="compact-table-wrap">
+    <div class="compact-table-wrap candidates-list-scroll">
       <table class="compact-table">
         <thead>
           <tr>
@@ -126,9 +126,23 @@ onUnmounted(() => {
       ><span class="muted">{{ total ? offset + 1 : 0 }}–{{ Math.min(offset + 50, total) }} of {{ total }}</span
       ><button class="secondary" :disabled="loading || deleting || offset + 50 >= total" @click="page(1)">Next</button>
     </div>
-    <p class="muted field-help">
-      Counts cover your jobs. Eligibility uses current semantic matches; a score is shown only for the selected job.
-      Participation means the candidate joined a session.
-    </p>
   </section>
 </template>
+<style scoped>
+.candidates-list-panel {
+  display: flex;
+  flex-direction: column;
+  height: 560px;
+  overflow: hidden;
+}
+.candidates-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.candidates-list-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+</style>

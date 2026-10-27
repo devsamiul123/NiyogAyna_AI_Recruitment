@@ -1,6 +1,6 @@
 import json
 import pytest
-from app.modules.cvs.profile import CVProfile, generation_schema, validate_profile
+from app.modules.cv_workspace.collection.profile import CVProfile, generation_schema, validate_profile
 
 
 def test_flat_schema_accepts_non_cv_with_all_null_categories():

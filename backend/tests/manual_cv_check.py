@@ -17,10 +17,10 @@ from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from sqlalchemy import select
 from app.core.config import get_settings
 from app.db.session import SessionLocal
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
 from app.modules.jobs.models import Job
-from app.modules.cvs.worker import CVWorker
+from app.modules.cv_workspace.collection.worker import CVWorker
 
 PASSWORD = "synthetic-password-123"
 
@@ -106,9 +106,9 @@ def verify():
     from alembic.migration import MigrationContext
     from app.db.base import Base
     from app.db.session import engine
-    from app.modules.applications.service import cv_path
-    from app.modules.applications.worker import ApplicationWorker
-    from app.modules.applications.models import ApplicationCV
+    from app.shared.applications.service import cv_path
+    from app.shared.applications.worker import ApplicationWorker
+    from app.shared.applications.models import ApplicationCV
     with engine.connect() as db:
         assert compare_metadata(MigrationContext.configure(db), Base.metadata) == []
     with httpx.Client(base_url="http://127.0.0.1:8000", headers={"X-Requested-With": "NiyogAyna"}, timeout=30) as client:
@@ -116,8 +116,8 @@ def verify():
             response = client.post("/api/v1/auth/login", json={"email": f"{role}@cv-check.example.com", "password": PASSWORD})
             assert response.status_code == 200, response.text
         login("interviewer")
-        job = client.get("/api/v1/cvs/jobs").json()[0]
-        prefix = "/api/v1/cvs/jobs/" + job["id"]
+        job = client.get("/api/v1/cv-workspace/jobs").json()[0]
+        prefix = "/api/v1/cv-workspace/jobs/" + job["id"]
         scan = io.BytesIO()
         scanned_image().save(scan, "PDF", resolution=150)
         files = [("files", ("scan.pdf", scan.getvalue(), "application/pdf")),

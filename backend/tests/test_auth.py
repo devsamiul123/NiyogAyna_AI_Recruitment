@@ -11,11 +11,11 @@ from sqlalchemy.orm import sessionmaker
 from app.main import app
 from app.api.router import interviewer_router as hiring_router
 from app.db.session import get_db
-from app.modules.auth import create_admin
-from app.modules.auth.dependencies import COOKIE_NAME
-from app.modules.auth.models import AuthSession, User
-from app.modules.auth.schemas import UserCreate
-from app.modules.auth.security import hash_password, hash_token, verify_password
+from app.shared.auth import create_admin
+from app.shared.auth.dependencies import COOKIE_NAME
+from app.shared.auth.models import AuthSession, User
+from app.shared.auth.schemas import UserCreate
+from app.shared.auth.security import hash_password, hash_token, verify_password
 from test_foundation import make_candidate, make_job
 
 def login(client, account_role="interviewer", **payload):
@@ -95,7 +95,7 @@ def test_sensitive_routes_inherit_interviewer_policy(client):
     for resource in resources:
         protected.add_api_route(f"/{resource}", lambda: {"private": True}, methods=["GET"])
     test_app = FastAPI()
-    test_app.include_router(protected)
+    test_app.include_router(protected, prefix="/api/v1")
     test_app.dependency_overrides[get_db] = app.dependency_overrides[get_db]
     with TestClient(test_app) as boundary:
         for resource in resources:

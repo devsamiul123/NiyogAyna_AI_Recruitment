@@ -2,408 +2,186 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { compileScript, parse } from '@vue/compiler-sfc'
-import { createRenderer, h, nextTick, reactive } from 'vue'
+import { createRenderer, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { useAISelection } from '../src/composables/useAISelection.js'
+import { useAISelection } from '../src/shared/ai/useAISelection.js'
 
 globalThis.Document = class {}
 globalThis.document = Object.assign(new Document(), { activeElement: null })
-async function compileComponent(url) {
+
+async function compile(url) {
   const { descriptor } = parse(await readFile(url, 'utf8'), { filename: url.pathname })
   let source = compileScript(descriptor, { id: url.pathname, inlineTemplate: true }).content
   source = source.replace(/^import ['"][^'"]+\.css['"];?$/gm, '')
   for (const match of [...source.matchAll(/from ['"]([^'"]+)['"]/g)]) {
-    const name = match[1]
-    let target
-    if (!name.startsWith('.')) target = import.meta.resolve(name)
-    else {
-      const dependency = new URL(name.endsWith('.vue') || name.endsWith('.js') ? name : name + '.js', url)
-      target = name.endsWith('.vue') ? await compileComponent(dependency) : dependency.href
-    }
-    source = source.replace(match[0], 'from ' + JSON.stringify(target))
+    const path = match[1]
+    const dependency = path.startsWith('.') ? new URL(path.endsWith('.vue') || path.endsWith('.js') ? path : path + '.js', url) : null
+    source = source.replace(match[0], 'from ' + JSON.stringify(!dependency ? import.meta.resolve(path) : path.endsWith('.vue') ? await compile(dependency) : dependency.href))
   }
   return 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 }
-const loadComponent = async name => (await import(await compileComponent(new URL('../src/features/jobs/' + name + '.vue', import.meta.url)))).default
-const JobDetail = await loadComponent('JobDetail')
-const JobEditor = await loadComponent('JobEditor')
-const JobWeights = await loadComponent('JobWeights')
-const JobsPage = await loadComponent('JobsPage')
 
-function node(type, text = '') {
-  const value = { type, tagName: type.toUpperCase(), text, value: '', props: {}, children: [], parent: null, listeners: {},
-    getRootNode() { return globalThis.document },
-    addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback) }, removeEventListener() {} }
-  Object.defineProperty(value, 'options', { get() { return descendants(this).filter(child => child.type === 'option') } })
-  Object.defineProperty(value, 'selectedIndex', { set(index) { this.options.forEach((option, position) => { option.selected = position === index }) } })
-  return value
+const component = async name => (await import(await compile(new URL('../src/features/jobs/workspace/' + name + '.vue', import.meta.url)))).default
+const Workspace = await component('JobWorkspace')
+const Weights = await component('ScoreWeightsPanel')
+const Publishing = await component('PublishingPanel')
+
+function element(type, text = '') {
+  const item = { type, text, value: '', props: {}, children: [], parent: null, listeners: {},
+    getRootNode() { return globalThis.document }, addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback) }, removeEventListener() {} }
+  Object.defineProperty(item, 'options', { get() { return descendants(this).filter(child => child.type === 'option') } })
+  return item
 }
+const descendants = item => item.children.flatMap(child => [child, ...descendants(child)])
+const content = item => item.type === '#comment' ? '' : item.text + item.children.map(content).join('')
+const response = value => new Response(JSON.stringify(value))
+const job = (values = {}) => ({ id: 'job', title: 'Developer', description: '## Role\nBuild applications.', current_version: 2,
+  approved_version: 2, score_weights: { technical_skills: 50, relevant_experience: 30, qualifications: 20 },
+  generation_status: 'succeeded', generation_stage: 'save', generation_progress: 100, intake_status: 'open', ...values })
 
-function descendants(root) {
-  return root.children.flatMap(child => [child, ...descendants(child)])
-}
-
-function content(root) {
-  return root.type === '#comment' ? '' : root.text + root.children.map(content).join('')
-}
-
-function mount(job, values = {}, Component = JobDetail, router = null) {
-  const renderer = createRenderer({
-    createElement: type => node(type), createText: text => node('#text', text), createComment: text => node('#comment', text),
-    setText: (element, text) => { element.text = text }, setElementText: (element, text) => { element.text = text; element.children = [] },
-    patchProp: (element, key, previous, value) => { element.props[key] = value; if (key === 'value') { element.value = value; element._value = value } if (key === 'type') element.typeAttribute = value },
-    insert(element, parent, anchor) {
-      if (element.parent) element.parent.children.splice(element.parent.children.indexOf(element), 1)
-      element.parent = parent
-      const index = anchor ? parent.children.indexOf(anchor) : -1
-      parent.children.splice(index < 0 ? parent.children.length : index, 0, element)
-    },
-    remove(element) { element.parent?.children.splice(element.parent.children.indexOf(element), 1) },
-    parentNode: element => element.parent, nextSibling: element => element.parent?.children[element.parent.children.indexOf(element) + 1] || null,
-  })
-  const root = node('root')
-  const props = reactive([JobDetail, JobEditor, JobWeights].includes(Component) ? { job, events: [], providers: [{ id: 'ollama', label: 'Local', configured: true }, { id: 'gemini', label: 'Gemini', configured: true }], ...values } : { ...values })
+function mount(Component, props) {
+  const renderer = createRenderer({ createElement: type => element(type), createText: text => element('#text', text), createComment: text => element('#comment', text),
+    setText: (item, text) => { item.text = text }, setElementText: (item, text) => { item.text = text; item.children = [] },
+    patchProp: (item, key, previous, value) => { item.props[key] = value; if (key === 'value') item.value = value },
+    insert(item, parent, anchor) { if (item.parent) item.parent.children.splice(item.parent.children.indexOf(item), 1); item.parent = parent; const index = anchor ? parent.children.indexOf(anchor) : -1; parent.children.splice(index < 0 ? parent.children.length : index, 0, item) },
+    remove: item => item.parent?.children.splice(item.parent.children.indexOf(item), 1),
+    parentNode: item => item.parent, nextSibling: item => item.parent?.children[item.parent.children.indexOf(item) + 1] || null })
+  const root = element('root')
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/jobs/:jobId', component: { render: () => h('div') } }, { path: '/jobs/:jobId/edit', component: { render: () => h('div') } }, { path: '/jobs/:jobId/feasibility', component: { render: () => h('div') } }] })
   const app = renderer.createApp({ render: () => h(Component, props) })
-  if (router) app.use(router)
+  app.use(router)
   app.mount(root)
-  return { root, props, stop: () => app.unmount(), find: predicate => descendants(root).find(predicate),
-    button: label => descendants(root).find(element => element.type === 'button' && content(element).trim() === label) }
+  return { root, stop: () => app.unmount(), find: predicate => descendants(root).find(predicate),
+    button: label => descendants(root).find(item => item.type === 'button' && content(item).trim() === label) }
 }
-
-async function flush() {
-  await nextTick()
-  await new Promise(resolve => setImmediate(resolve))
-  await nextTick()
-}
-
-async function dispatch(element, name, value) {
-  assert.ok(element, 'Expected UI control')
-  if (value !== undefined) element.value = value
-  const event = { target: element, preventDefault() {}, stopPropagation() {} }
-  for (const listener of element.listeners[name] || []) await listener(event)
-  await element.props['on' + name[0].toUpperCase() + name.slice(1)]?.(event)
+async function flush() { await nextTick(); await new Promise(resolve => setImmediate(resolve)); await nextTick() }
+async function dispatch(item, name, value) {
+  assert.ok(item)
+  if (value !== undefined) item.value = value
+  const event = { target: item, preventDefault() {}, stopPropagation() {} }
+  for (const listener of item.listeners[name] || []) await listener(event)
+  await item.props['on' + name[0].toUpperCase() + name.slice(1)]?.(event)
   await flush()
 }
 
-function savedJob(values = {}) {
-  return { id: 'job', title: 'Saved title', description: 'Saved body', current_version: 2, approved_version: null,
-    score_weights: { technical_skills: 50, relevant_experience: 30, qualifications: 20 }, generation_status: 'succeeded',
-    generation_progress: 100, versions: [], generation_history: [], sources: [], ...values }
-}
-
-test('manual editor has exactly title and body fields, preserves conflicts, and supports Cancel', async () => {
-  const calls = []
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = async (path, options) => { calls.push({ path, payload: JSON.parse(options.body) }); return new Response(JSON.stringify({ detail: 'The saved JD changed; reload it before continuing' }), { status: 409 }) }
-  let cancelled = false
-  const ui = mount(savedJob(), { onCancel: () => { cancelled = true } }, JobEditor)
-  try {
-    const form = ui.find(element => element.type === 'form')
-    const fields = descendants(form).filter(element => ['input', 'textarea', 'select'].includes(element.type))
-    assert.deepEqual(fields.map(field => field.props.id), ['edit-jd-title', 'edit-jd-body'])
-    await dispatch(fields[0], 'input', 'My title')
-    await dispatch(fields[1], 'input', 'My unsaved body')
-    ui.props.job = savedJob({ current_version: 3, description: 'Concurrent edit' })
-    await flush()
-    await dispatch(form, 'submit')
-    assert.deepEqual(calls[0].payload, { title: 'My title', description: 'My unsaved body', base_version: 2 })
-    assert.equal(fields[1].value, 'My unsaved body')
-    assert.ok(content(ui.root).includes('The saved JD changed'))
-    await dispatch(ui.button('Cancel'), 'click')
-    assert.equal(cancelled, true)
-  } finally { ui.stop(); globalThis.fetch = originalFetch }
-})
-
-test('document detail is read-only and refinement uses current saved version with selected provider/model', async () => {
-  const calls = []
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = async (path, options) => {
-    if (path.endsWith('/ai/providers')) return new Response(JSON.stringify([{ id: 'gemini', configured: true }, { id: 'ollama', configured: true }]))
-    if (!options?.method || options.method === 'GET') return new Response(JSON.stringify([{ id: path.includes('gemini') ? 'cloud-model' : 'local-model', label: 'Model' }]))
-    calls.push({ path, payload: options.body ? JSON.parse(options.body) : null })
-    return new Response(JSON.stringify({ status: 'queued' }))
-  }
-  const ai = useAISelection()
-  await ai.initialize('detail-test')
-  ai.chooseModel('cloud-model')
-  const ui = mount(savedJob({ description: '## Responsibilities\n- Maintain the full application.\n\nComplete paragraph.', missing_information: [{ kind: 'missing', message: 'Confirm salary.' }] }))
+test('JD workspace shows five horizontal steps, one history, and combined controls', async t => {
+  t.mock.method(globalThis, 'fetch', async path => path.endsWith('/workspace')
+    ? response({ history: [{ id: 'event', kind: 'intake', summary: 'Applications opened', status: 'complete', version: 2, created_at: '2026-10-26T10:00:00Z' }], postings: [], public_link: { status: 'stopped', url: '' } })
+    : path.includes('posting-preview') ? response({ text: 'Developer', configured: true, application_url: 'https://example.com/apply' }) : response([]))
+  const ui = mount(Workspace, { job: job(), busy: false, workspaceError: '' })
   try {
     await flush()
-    assert.equal(ui.button('Edit JD'), undefined)
-    assert.equal(ui.button('Delete JD'), undefined)
-    assert.equal(ui.find(element => element.props.id === 'edit-jd-title'), undefined)
-    assert.equal(ui.find(element => element.props.id === 'weight-technical_skills'), undefined)
-    assert.ok(content(ui.root).includes('Missing or Recommended Information') && content(ui.root).includes('Confirm salary.'))
-    assert.ok(ui.find(element => element.type === 'h2' && content(element) === 'Responsibilities'))
-    assert.equal(ui.find(element => element.type === 'select'), undefined)
-    await dispatch(ui.find(element => element.props.id === 'revision-prompt'), 'input', 'Salary: BDT 80,000')
-    ui.props.job = savedJob({ current_version: 3, description: 'Latest saved body' })
-    await flush()
-    const form = ui.find(element => element.type === 'form')
-    await dispatch(form, 'submit')
-    assert.deepEqual(calls[0].payload, { prompt: 'Salary: BDT 80,000', provider: 'gemini', model: 'cloud-model', base_version: 3 })
-    assert.equal(ui.find(element => element.props.id === 'revision-prompt').value, 'Salary: BDT 80,000')
-    ui.props.job = savedJob({ current_version: 4, description: 'Full revised body', missing_information: [] })
-    await flush()
-    assert.ok(content(ui.root).includes('Full revised body'))
-    await dispatch(ui.find(element => element.props.id === 'revision-prompt'), 'input', 'Clarify responsibilities')
-    await ai.chooseProvider('ollama')
-    await dispatch(form, 'submit')
-    assert.equal(calls[1].payload.base_version, 4)
-    assert.equal(calls[1].payload.prompt, 'Clarify responsibilities')
-    assert.equal(calls[1].payload.provider, 'ollama')
-    assert.equal(calls[1].payload.model, 'local-model')
-  } finally { ui.stop(); globalThis.fetch = originalFetch }
-})
-
-test('request version history omits JD snapshots, attempts are visible, and new execution messages prepend with original numbers', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = async () => new Response(JSON.stringify([{ id: 'local-model', label: 'Model' }]))
-  const ui = mount(savedJob({ generation: { id: 'latest', workflow: 'job_revision', attempts: 1, max_attempts: 3 }, generation_status: 'running', generation_stage: 'prepare',
-    missing_information: [{ kind: 'missing', message: 'Confirm salary.' }],
-    versions: [{ id: 'old-snapshot', version: 2, description: 'Unwanted old JD body' }],
-    generation_history: [
-      { id: 'new-request', workflow: 'job_revision', version: 3, status: 'succeeded', prompt: 'My new correction', provider: 'ollama', model: 'sample', created_at: '2026-10-08T10:00:00Z' },
-      { id: 'old-request', workflow: 'job_description', version: 1, status: 'succeeded', prompt: 'Original request', provider: 'ollama', model: 'sample', created_at: '2026-10-08T09:00:00Z' },
-    ],
-  }), { events: [{ id: 'waiting', job_id: 'latest', sequence: 1, message: 'Waiting for the JD revision worker', stage: 'queued', created_at: '2026-10-08T09:00:00Z', attempt: 0 }] })
-  try {
-    await flush()
-    assert.ok(content(ui.root).includes('Attempts 1/3'))
-    const newEvent = { id: 'started', job_id: 'latest', sequence: 2, message: 'AI worker started', stage: 'prepare', created_at: '2026-10-08T09:01:00Z', attempt: 0 }
-    ui.props.events = [newEvent, ...ui.props.events]
-    await flush()
-    assert.ok(content(ui.root).indexOf('AI worker started') < content(ui.root).indexOf('Waiting for the JD revision worker'))
-    ui.props.events = [{ id: 'checking', job_id: 'latest', sequence: 3, message: 'Checking job requirements', stage: 'prepare', created_at: '2026-10-08T09:02:00Z', attempt: 1 }, ...ui.props.events]
-    ui.props.job = { ...ui.props.job, generation: { ...ui.props.job.generation, attempts: 3 } }
-    await flush()
-    assert.ok(content(ui.root).includes('Attempts 3/3'))
-    const messages = ui.find(element => element.props.class === 'jd-progress-messages')
-    assert.deepEqual(descendants(messages).filter(element => element.type === 'li').map(element => element.props.value), [3, 2, 1])
-    const workflow = ui.find(element => element.props['aria-labelledby'] === 'workflow-heading')
-    const history = ui.find(element => element.props['aria-labelledby'] === 'revision-history-heading')
-    const left = ui.find(element => element.props.class === 'jd-main-column')
-    assert.ok(!content(left).includes('Missing or Recommended Information') && !content(left).includes('Confirm salary.'))
-    const right = ui.find(element => element.props.class === 'jd-workflow-column')
-    const refinement = ui.find(element => element.props.class === 'jd-refinement')
-    assert.equal(refinement.parent, left.parent)
-    assert.equal(refinement.parent.children.at(-1), refinement)
-    assert.equal(ui.find(element => element.props.class === 'jd-document-scroll').props.tabindex, '0')
-    assert.ok(content(right).includes('Missing or Recommended Information') && content(right).includes('Confirm salary.'))
-    assert.ok(content(right).indexOf('Version history') < content(right).indexOf('Missing or Recommended Information'))
-    assert.ok(!content(workflow).includes('Confirm salary.') && !content(history).includes('Confirm salary.'))
-    assert.ok(content(history).includes('Version history') && content(history).includes('Generation requests'))
-    assert.ok(content(history).indexOf('My new correction') < content(history).indexOf('Original request'))
-    assert.ok(!content(ui.root).includes('Unwanted old JD body'))
-    const numbers = descendants(workflow).filter(element => element.props.class === 'step-number')
-    assert.deepEqual(numbers.map(content), ['1', '2', '3', '4', '5', '6', '7'])
-  } finally { ui.stop(); globalThis.fetch = originalFetch }
-})
-
-test('separate weight screen validates totals and preserves input during polling', async () => {
-  const ui = mount(savedJob(), {}, JobWeights)
-  try {
-    await dispatch(ui.find(element => element.props.id === 'weight-technical_skills'), 'input', '60')
-    assert.equal(ui.button('Save score weights').props.disabled, true)
-    ui.props.job = savedJob({ current_version: 3 })
-    await flush()
-    assert.equal(ui.find(element => element.props.id === 'weight-technical_skills').value, '60')
-    assert.ok(content(ui.root).includes('Keep a copy of these weights'))
-    assert.equal(ui.button('Approve saved version for publication').props.disabled, true)
+    assert.equal(descendants(ui.root).filter(item => item.type === 'li' && item.parent?.props.class === 'workspace-steps').length, 5)
+    assert.ok(content(ui.root).includes('Generate & save JD') && content(ui.root).includes('Approve JD'))
+    assert.ok(content(ui.root).includes('Open applications') && content(ui.root).includes('Start live link') && content(ui.root).includes('Publish JD'))
+    assert.ok(content(ui.root).includes('Score weights') && content(ui.root).includes('Applications & publishing'))
+    assert.ok(content(ui.root).includes('Applications opened'))
+    assert.ok(!content(ui.root).includes('Execution messages'))
+    const document = ui.find(item => item.props.class === 'panel workspace-document')
+    const aside = ui.find(item => item.props.class === 'workspace-aside')
+    const bottom = ui.find(item => item.props.class === 'workspace-bottom-grid')
+    assert.ok(descendants(document).some(item => item.props.id === 'job-instruction'))
+    assert.ok(descendants(aside).some(item => item.props.id === 'weights'))
+    assert.ok(descendants(bottom).some(item => item.props.id === 'publishing'))
+    assert.ok(descendants(bottom).some(item => item.props.class === 'panel workspace-history'))
+    assert.ok(!content(ui.root).includes('Candidate applications'))
   } finally { ui.stop() }
 })
 
-test('failed regeneration keeps saved document and instructions visible', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = async (path, options) => options?.method === 'POST' ? new Response(JSON.stringify({ detail: 'Provider unavailable' }), { status: 503 }) : new Response(JSON.stringify(path.endsWith('/ai/providers') ? [{ id: 'gemini', configured: true }] : [{ id: 'gemini-3.5-flash-lite', label: 'Model' }]))
-  await useAISelection().initialize('failed-detail-test')
-  const ui = mount(savedJob())
+test('a failed JD attempt marks generation as needing attention', async t => {
+  t.mock.method(globalThis, 'fetch', async path => path.endsWith('/workspace')
+    ? response({ history: [], postings: [], public_link: { status: 'stopped', url: '' } })
+    : path.includes('posting-preview') ? response({ text: '', configured: false }) : response([]))
+  const ui = mount(Workspace, { job: job({ description: '', generation_status: 'failed', generation_stage: 'failed', generation_progress: 35 }), busy: false, workspaceError: '' })
   try {
     await flush()
-    await dispatch(ui.find(element => element.props.id === 'revision-prompt'), 'input', 'My correction')
-    await dispatch(ui.find(element => element.type === 'form'), 'submit')
-    assert.ok(content(ui.root).includes('Saved body') && content(ui.root).includes('Provider unavailable'))
-    assert.equal(ui.find(element => element.props.id === 'revision-prompt').value, 'My correction')
-  } finally { ui.stop(); globalThis.fetch = originalFetch }
+    const steps = descendants(ui.root).filter(item => item.type === 'li' && item.parent?.props.class === 'workspace-steps')
+    assert.equal(steps.length, 5)
+    assert.ok(steps[0].props.class.includes('attention'))
+    assert.ok(!steps[1].props.class.includes('attention'))
+  } finally { ui.stop() }
 })
 
-test('manual update history appears in details while the editor saves only title and body', async () => {
-  const originalFetch = globalThis.fetch
+test('combined job history loads older activity on demand', async t => {
+  const paths = []
+  t.mock.method(globalThis, 'fetch', async path => {
+    paths.push(path)
+    if (path.includes('workspace?offset=')) return response({ history: [{ id: 'older', kind: 'jd', summary: 'Earlier JD revision', status: 'succeeded', version: 1, created_at: '2026-10-25T10:00:00Z' }], history_has_more: false })
+    if (path.endsWith('/workspace')) return response({ history: [{ id: 'newer', kind: 'intake', summary: 'Applications opened', status: 'complete', version: 2, created_at: '2026-10-26T10:00:00Z' }], history_has_more: true, postings: [], public_link: { status: 'stopped', url: '' } })
+    return response(path.includes('posting-preview') ? { text: '', configured: false } : [])
+  })
+  const ui = mount(Workspace, { job: job(), busy: false, workspaceError: '' })
+  try {
+    await flush()
+    await dispatch(ui.button('Load older'), 'click')
+    assert.ok(paths.some(path => path.includes('workspace?offset=1&limit=40')))
+    assert.ok(content(ui.root).includes('Earlier JD revision'))
+    assert.equal(ui.button('Load older'), undefined)
+  } finally { ui.stop() }
+})
+
+test('one score edit and publishing use versioned MCP actions from the JD page', async t => {
   const calls = []
-  globalThis.fetch = async (path, options) => {
-    if (options?.method === 'PATCH') {
-      calls.push(JSON.parse(options.body))
-      return new Response(JSON.stringify(savedJob({ current_version: 3 })))
+  t.mock.method(globalThis, 'fetch', async (path, options = {}) => {
+    if (options.method === 'POST') { calls.push(JSON.parse(options.body)); return response({ message: 'Action queued.' }) }
+    return response(path.includes('posting-preview') ? { text: 'Developer', configured: true, application_url: 'https://example.com/apply' } : [])
+  })
+  const weights = mount(Weights, { job: job({ approved_version: null }) })
+  const publishing = mount(Publishing, { job: job(), workspace: { postings: [], public_link: { status: 'stopped', url: '' } } })
+  try {
+    await flush()
+    await dispatch(weights.button('Edit'), 'click')
+    await dispatch(weights.find(item => item.props.id === 'single-weight'), 'input', '60')
+    await dispatch(weights.find(item => item.type === 'form'), 'submit')
+    assert.deepEqual(calls[0], { action: 'edit_score_weights', base_version: 2, dimension: 'technical_skills', percentage: 60 })
+    assert.ok(content(weights.root).includes('Approve JD'))
+    await dispatch(publishing.button('Publish'), 'click')
+    assert.deepEqual(calls[1], { action: 'publish_application', base_version: 2, platform: 'blogger' })
+  } finally { weights.stop(); publishing.stop() }
+})
+
+test('instruction box sends the selected text model and current JD version', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, options = {}) => {
+    if (path.endsWith('/ai/providers')) return response([{ id: 'gemini', configured: true }])
+    if (path.includes('/ai/models')) return response([{ id: 'gemini-3.5-flash-lite' }])
+    if (options.method === 'POST') { calls.push(JSON.parse(options.body)); return response({ action: 'open_applications', message: 'Applications are open.' }) }
+    if (path.endsWith('/workspace')) return response({ history: [], postings: [], public_link: { status: 'stopped', url: '' } })
+    return response(path.includes('posting-preview') ? { text: 'Developer', configured: true, application_url: 'https://example.com/apply' } : [])
+  })
+  const ai = useAISelection()
+  await ai.initialize('workspace-ui-test')
+  const ui = mount(Workspace, { job: job(), busy: false, workspaceError: '' })
+  try {
+    await flush()
+    await dispatch(ui.find(item => item.props.id === 'job-instruction'), 'input', 'Open applications')
+    await dispatch(ui.find(item => item.type === 'form'), 'submit')
+    assert.deepEqual(calls[0], { message: 'Open applications', provider: 'gemini', model: 'gemini-3.5-flash-lite', base_version: 2 })
+    assert.ok(content(ui.root).includes('Applications are open.'))
+  } finally { ui.stop(); ai.reset() }
+})
+
+test('saving a link through the JD instruction refreshes the publishing form', async t => {
+  let previewReads = 0
+  t.mock.method(globalThis, 'fetch', async (path, options = {}) => {
+    if (path.endsWith('/ai/providers')) return response([{ id: 'gemini', configured: true }])
+    if (path.includes('/ai/models')) return response([{ id: 'gemini-3.5-flash-lite' }])
+    if (options.method === 'POST') return response({ action: 'save_application_links', message: 'Application links saved.' })
+    if (path.includes('posting-preview')) {
+      previewReads++
+      return response({ text: 'Developer', configured: true, google_form_url: previewReads > 1 ? 'https://forms.gle/new-form' : '' })
     }
-    return new Response(JSON.stringify([{ id: 'local-model', label: 'Model' }]))
-  }
-  const history = [{ id: 'manual', workflow: 'manual_update', version: 3, status: 'succeeded', prompt: 'Manual update', provider: null, model: null, created_at: '2026-10-08T10:00:00Z' }]
-  const editor = mount(savedJob({ generation_history: history }), {}, JobEditor)
-  let detail
-  try {
-    assert.ok(!content(editor.root).includes('Version history') && !content(editor.root).includes('Manual update'))
-    await dispatch(editor.find(element => element.props.id === 'edit-jd-body'), 'input', 'Manually edited body')
-    await dispatch(editor.find(element => element.type === 'form'), 'submit')
-    assert.deepEqual(calls[0], { title: 'Saved title', description: 'Manually edited body', base_version: 2 })
-    detail = mount(savedJob({ description: 'Manually edited body', current_version: 3, generation_history: history }))
-    await flush()
-    const panel = detail.find(element => element.props['aria-labelledby'] === 'revision-history-heading')
-    assert.ok(content(panel).includes('Manual update') && content(panel).includes('Version 3'))
-    assert.ok(!content(panel).includes('Manually edited body') && !content(panel).includes('null'))
-  } finally { editor.stop(); detail?.stop(); globalThis.fetch = originalFetch }
-})
-
-function pageRouter() {
-  const component = { render: () => h('div') }
-  return createRouter({ history: createMemoryHistory(), routes: [
-    { path: '/jobs', component },
-    { path: '/jobs/new', component, meta: { jobView: 'create' } },
-    { path: '/jobs/:jobId/edit', component, meta: { jobView: 'edit' } },
-    { path: '/jobs/:jobId/weights', component, meta: { jobView: 'weights' } },
-    { path: '/jobs/:jobId/publish', component },
-    { path: '/jobs/:jobId', component },
-  ] })
-}
-
-function pageFetch(calls) {
-  let deleted = false
-  return async (path, options) => {
-    calls.push({ path, options })
-    if (options?.method === 'PATCH') return new Response(JSON.stringify(savedJob({ current_version: 3 })))
-    if (options?.method === 'DELETE') { deleted = true; return new Response(null, { status: 204 }) }
-    if (path.endsWith('/jobs/generate')) return new Response(JSON.stringify({ id: 'job', title: 'Developer', generation_status: 'queued' }), { status: 202 })
-    if (path.endsWith('/ai/providers')) return new Response(JSON.stringify([{ id: 'ollama', label: 'Local', configured: true, local: true }]))
-    if (path.includes('/ai/models?')) return new Response(JSON.stringify([{ id: 'local-model', label: 'Local model' }]))
-    if (path.endsWith('/jobs/company-documents')) return new Response(JSON.stringify([{ id: 'document', filename: 'Company.docx' }]))
-    if (path.endsWith('/ai/worker-status')) return new Response(JSON.stringify({ online: true }))
-    if (path.endsWith('/jobs?limit=20')) return new Response(JSON.stringify(deleted ? [] : [savedJob()]))
-    if (path.endsWith('/jobs/job/detail')) return new Response(JSON.stringify(savedJob()))
-    throw Error('Unexpected route ' + path)
-  }
-}
-
-test('job list keeps actions in job details and retains explicit deletion', async () => {
-  const originalFetch = globalThis.fetch
-  const calls = []
-  globalThis.fetch = pageFetch(calls)
-  const router = pageRouter()
-  await router.push('/jobs')
-  await router.isReady()
-  const ui = mount(null, {}, JobsPage, router)
-  try {
-    await flush()
-    assert.equal(ui.find(element => element.props.id === 'job-title'), undefined)
-    const edit = ui.find(element => element.type === 'a' && content(element) === 'Edit')
-    const weights = ui.find(element => element.type === 'a' && content(element) === 'Score weights')
-    assert.equal(edit, undefined)
-    assert.equal(weights, undefined)
-    const card = ui.find(element => element.type === 'article' && element.props.class === 'job-card')
-    await dispatch(card, 'click')
-    assert.equal(router.currentRoute.value.path, '/jobs/job')
-    assert.equal(ui.find(element => element.props.class === 'jobs-card-list'), undefined)
-    assert.ok(content(ui.root).includes('Back to Jobs') && content(ui.root).includes('Saved body'))
-    assert.equal(ui.find(element => element.type === 'a' && content(element) === 'Edit').props.href, '/jobs/job/edit')
-    assert.equal(ui.find(element => element.type === 'a' && content(element) === 'Score weights').props.href, '/jobs/job/weights')
-    await router.push('/jobs')
-    await flush()
-    await dispatch(ui.button('Delete'), 'click')
-    assert.equal(calls.some(call => call.options?.method === 'DELETE'), false)
-    await dispatch(ui.button('Confirm deletion'), 'click')
-    const deletion = calls.find(call => call.options?.method === 'DELETE')
-    assert.deepEqual(JSON.parse(deletion.options.body), { base_version: 2 })
-    assert.ok(content(ui.root).includes('Your next hire starts here'))
-  } finally { ui.stop(); globalThis.fetch = originalFetch }
-})
-
-test('dedicated creation form submits once and navigates to the progress/details screen', async () => {
-  const originalFetch = globalThis.fetch
-  const calls = []
-  globalThis.fetch = pageFetch(calls)
-  const router = pageRouter()
-  await router.push('/jobs/new')
-  await router.isReady()
+    return response({ history: [], postings: [], public_link: { status: 'stopped', url: '' } })
+  })
   const ai = useAISelection()
-  await ai.initialize('creation-test')
-  await ai.chooseProvider('ollama')
-  const ui = mount(null, {}, JobsPage, router)
+  await ai.initialize('workspace-link-refresh')
+  const ui = mount(Workspace, { job: job(), busy: false, workspaceError: '' })
   try {
     await flush()
-    assert.equal(ui.find(element => element.props.class === 'jobs-card-list'), undefined)
-    await dispatch(ui.find(element => element.props.id === 'job-title'), 'input', 'Developer')
-    await dispatch(ui.find(element => element.props.id === 'job-requirements'), 'input', 'Build complete accessible applications')
-    await dispatch(ui.find(element => element.type === 'form'), 'submit')
-    const generation = calls.filter(call => call.path.endsWith('/jobs/generate'))
-    assert.equal(generation.length, 1)
-    assert.deepEqual(JSON.parse(generation[0].options.body), { title: 'Developer', requirements: 'Build complete accessible applications', provider: 'ollama', model: 'local-model', document_ids: null })
-    assert.equal(router.currentRoute.value.path, '/jobs/job')
-    assert.ok(content(ui.root).includes('Workflow progress'))
-    assert.equal(ui.find(element => element.props.id === 'job-title'), undefined)
-  } finally { ui.stop(); globalThis.fetch = originalFetch }
-})
-
-
-const PublishingPage = (await import(await compileComponent(new URL('../src/features/publishing/PublishingPage.vue', import.meta.url)))).default
-const ProcessingStep = (await import(await compileComponent(new URL('../src/features/cvs/ProcessingStep.vue', import.meta.url)))).default
-const ExtractionBatch = (await import(await compileComponent(new URL('../src/features/cvs/ExtractionBatch.vue', import.meta.url)))).default
-
-test('job child screens return to the same job description, including edit cancel and save', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = pageFetch([])
-  const router = pageRouter()
-  await router.push('/jobs/job/edit')
-  await router.isReady()
-  const ui = mount(null, {}, JobsPage, router)
-  let publishing
-  try {
+    await dispatch(ui.find(item => item.props.id === 'job-instruction'), 'input', 'save Google Form https://forms.gle/new-form')
+    await dispatch(ui.find(item => item.type === 'form'), 'submit')
     await flush()
-    assert.equal(ui.find(element => element.props.class === 'jobs-back').props.href, '/jobs/job')
-    await dispatch(ui.button('Cancel'), 'click')
-    assert.equal(router.currentRoute.value.path, '/jobs/job')
-    await router.push('/jobs/job/edit')
-    await flush()
-    await dispatch(ui.find(element => element.type === 'form'), 'submit')
-    await flush()
-    assert.equal(router.currentRoute.value.path, '/jobs/job')
-    await router.push('/jobs/job/weights')
-    await flush()
-    assert.equal(ui.find(element => element.props.class === 'jobs-back').props.href, '/jobs/job')
-    await router.push('/jobs/job/publish')
-    globalThis.fetch = async path => new Response(JSON.stringify(path.endsWith('/jobs/job') ? savedJob() : []))
-    publishing = mount(null, {}, PublishingPage, router)
-    await flush()
-    assert.equal(publishing.find(element => element.props.class === 'jobs-back').props.href, '/jobs/job')
-  } finally { publishing?.stop(); ui.stop(); globalThis.fetch = originalFetch }
-})
-
-test('shared CV step keeps run and failed retry separate and disables unavailable actions', async () => {
-  const events = []
-  const ui = mount(null, { number: '04', title: 'Semantic matching', caption: 'Compare CVs', count: 2,
-    readyLabel: 'CVs ready to match', action: 'Semantic matching', retryCount: 1,
-    onRun: () => events.push('run'), onRetry: () => events.push('retry') }, ProcessingStep)
-  try {
-    await dispatch(ui.button('Semantic matching'), 'click')
-    await dispatch(ui.button('Retry failed CVs (1)'), 'click')
-    assert.deepEqual(events, ['run', 'retry'])
-    ui.props.disabled = true
-    ui.props.retryCount = 0
-    await flush()
-    assert.equal(ui.button('Semantic matching').props.disabled, true)
-    assert.equal(ui.button('Retry failed CVs (0)').props.disabled, true)
-  } finally { ui.stop() }
-})
-
-test('semantic batch uses shared stage, progress and cancellation UI without invented per-file progress', async () => {
-  let cancelled
-  const ui = mount(null, { batch: { id: 'semantic', sequence: 1, operation: 'semantic', status: 'running',
-    stage: 'indexing_cvs', progress: 50, total: 4, counts: { matching: 1, close: 1, unmatched: 0, failed: 0, cancelled: 0 },
-    embedding_model: 'embedding-model' }, onCancel: id => { cancelled = id } }, ExtractionBatch)
-  try {
-    assert.ok(content(ui.root).includes('Semantic matching'))
-    assert.ok(content(ui.root).includes('2 of 4 finished'))
-    assert.ok(content(ui.root).includes('Indexing and matching CVs'))
-    assert.equal(ui.find(element => element.type === 'progress').props.value, 50)
-    assert.ok(!content(ui.root).includes('undefined') && !content(ui.root).includes('Attempt'))
-    await dispatch(ui.button('Cancel batch'), 'click')
-    assert.equal(cancelled, 'semantic')
-  } finally { ui.stop() }
+    assert.ok(previewReads >= 2)
+    assert.equal(ui.find(item => item.props.id === 'workspace-form-url').value, 'https://forms.gle/new-form')
+  } finally { ui.stop(); ai.reset() }
 })

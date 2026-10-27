@@ -2,7 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from app.modules.ai.schemas import Provider
+from app.shared.ai.schemas import Provider
 
 
 class JobCreate(BaseModel):

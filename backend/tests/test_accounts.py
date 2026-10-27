@@ -6,9 +6,9 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select
-from app.modules.ai.models import AIJob, AIJobEvent, WorkerHeartbeat
-from app.modules.auth.models import AuthSession, User
-from app.modules.auth.security import hash_password
+from app.shared.ai.models import AIJob, AIJobEvent, WorkerHeartbeat
+from app.shared.auth.models import AuthSession, User
+from app.shared.auth.security import hash_password
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview
 from app.modules.jobs.models import Job, JobManualUpdate
@@ -35,13 +35,13 @@ def test_standalone_worker_executes_without_api_import(client):
     script = """
 import asyncio
 from app.db.session import SessionLocal, engine
-from app.modules.ai.worker import Worker
+from app.shared.ai.worker import TextGenerationWorker
 
 class Provider:
     async def generate(self, provider, model, prompt):
         return 'Standalone worker result'
 
-assert asyncio.run(Worker(SessionLocal, Provider()).run_one())
+assert asyncio.run(TextGenerationWorker(SessionLocal, Provider()).run_one())
 engine.dispose()
 """
     process = subprocess.run([sys.executable, "-c", script], env=os.environ.copy(), capture_output=True, text=True, timeout=20)

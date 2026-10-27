@@ -8,15 +8,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 from app.core.config import get_settings
 from app.integrations.publishing import PostingPlatforms, PublishingError, bluesky_identifier, record_key
-from app.modules.applications.models import ApplicationCV, CVFileCleanup, JobApplication
-from app.modules.applications.service import cv_path
-from app.modules.applications.worker import ApplicationWorker
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
+from app.shared.applications.models import ApplicationCV, CVFileCleanup, JobApplication
+from app.shared.applications.service import cv_path
+from app.shared.applications.worker import ApplicationWorker
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
 from app.modules.jobs.models import Job
-from app.modules.publishing.models import JobPosting, PostingCleanup
-from app.modules.publishing.worker import PostingWorker
-from app.modules.publishing.service import blogger_content
+from app.modules.jobs.publishing.models import JobPosting, PostingCleanup
+from app.modules.jobs.publishing.worker import PostingWorker
+from app.modules.jobs.publishing.service import blogger_content
 from test_auth import login
 from test_documents import pdf
 from test_foundation import make_job

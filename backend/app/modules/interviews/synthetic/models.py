@@ -1,0 +1,28 @@
+from uuid import UUID
+from sqlalchemy import ForeignKey, Integer, JSON, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+from app.db.base import Base, Record
+
+
+class SyntheticTranscriptBatch(Record, Base):
+    __tablename__ = "synthetic_transcript_batches"
+    job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    settings: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+
+
+class SyntheticTranscriptItem(Record, Base):
+    __tablename__ = "synthetic_transcript_items"
+    __table_args__ = (UniqueConstraint("batch_id", "cv_id", "round_number"),)
+    batch_id: Mapped[UUID] = mapped_column(ForeignKey("synthetic_transcript_batches.id", ondelete="CASCADE"), index=True)
+    cv_id: Mapped[UUID] = mapped_column(ForeignKey("application_cvs.id", ondelete="CASCADE"), index=True)
+    round_number: Mapped[int] = mapped_column(Integer)
+    scenario: Mapped[dict] = mapped_column(JSON)
+    source: Mapped[dict] = mapped_column(JSON)
+    source_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    stage: Mapped[str] = mapped_column(String(20), default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    interview_id: Mapped[UUID | None] = mapped_column(ForeignKey("interviews.id", ondelete="SET NULL"))
+    error_message: Mapped[str | None] = mapped_column(String(300))

@@ -4,13 +4,13 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select
-from app.modules.applications.models import ApplicationCV, CVFileCleanup, JobApplication
-from app.modules.applications.service import cv_path
-from app.modules.applications.worker import ApplicationWorker
-from app.modules.auth.models import User
-from app.modules.auth.security import hash_password
+from app.shared.applications.models import ApplicationCV, CVFileCleanup, JobApplication
+from app.shared.applications.service import cv_path
+from app.shared.applications.worker import ApplicationWorker
+from app.shared.auth.models import User
+from app.shared.auth.security import hash_password
 from app.modules.candidates.models import Candidate
-from app.modules.cvs.temporary import purge_temporary_media, scratch_directory
+from app.modules.cv_workspace.collection.temporary import purge_temporary_media, scratch_directory
 from app.modules.interviews.models import Interview, InterviewAudioChunk
 from test_assessments import assessment_sources, save
 from test_auth import login

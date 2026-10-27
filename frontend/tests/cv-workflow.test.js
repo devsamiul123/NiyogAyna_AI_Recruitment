@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { useCVWorkflow } from '../src/composables/useCVWorkflow.js'
+import { useCVWorkflow } from '../src/features/cv_workspace/useCVWorkflow.js'
 
 function clock() {
   const calls = new Map()
@@ -21,7 +21,7 @@ test('one CV workflow request persists all stage progress without polling resubm
   assert.equal(writes.length, 0)
   assert.equal(await flow.start({ provider: 'gemini', model: 'text-model' }), true)
   await timer.tick(); await timer.tick()
-  assert.deepEqual(writes, [{ path: '/cv-workflows/jobs/job', body: { provider: 'gemini', model: 'text-model' } }])
+  assert.deepEqual(writes, [{ path: '/cv-workspace/workflows/jobs/job', body: { provider: 'gemini', model: 'text-model' } }])
   assert.equal(flow.active.value.steps.text.passed, 8)
   flow.stop()
   assert.equal(timer.calls.size, 0)
@@ -52,7 +52,7 @@ test('cancel targets only the active durable workflow and failures stay visible'
   }, timer.schedule, timer.cancel)
   await flow.load('job')
   assert.equal(await flow.cancel(), true)
-  assert.deepEqual(writes, ['/cv-workflows/jobs/job/run/cancel'])
+  assert.deepEqual(writes, ['/cv-workspace/workflows/jobs/job/run/cancel'])
   assert.equal(flow.active.value, undefined)
   flow.stop()
 })

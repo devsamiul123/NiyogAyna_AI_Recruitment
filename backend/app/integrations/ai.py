@@ -14,7 +14,7 @@ from app.db.session import get_db
 from app.core.config import get_settings
 from app.core.logging import log_event
 from app.integrations.model_catalog import collapse_aliases, distinct_models, eligible
-from app.modules.ai.models import UnavailableModel
+from app.shared.ai.models import UnavailableModel
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert

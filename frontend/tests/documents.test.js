@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { request } from '../src/services/api.js'
+import { request } from '../src/shared/services/api.js'
 
 test('document multipart uploads keep session protections and browser boundary', async () => {
   const original = globalThis.fetch

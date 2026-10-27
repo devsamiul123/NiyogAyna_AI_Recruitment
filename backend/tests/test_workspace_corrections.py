@@ -5,14 +5,14 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
-from app.modules.auth.models import User
-from app.modules.auth.security import verify_password
-from app.modules.applications.models import ApplicationCV, JobApplication
+from app.shared.auth.models import User
+from app.shared.auth.security import verify_password
+from app.shared.applications.models import ApplicationCV, JobApplication
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview, InterviewAudioChunk
-from app.modules.post_interview.models import InterviewAnalysis
-from app.modules.post_interview.worker import AnalysisWorker
-from app.modules.post_interview.analysis import validate_output
+from app.modules.analysis_reports.analysis.models import InterviewAnalysis
+from app.modules.analysis_reports.analysis.worker import AnalysisWorker
+from app.modules.analysis_reports.analysis.analysis import validate_output
 from test_foundation import make_job
 from test_auth import login
 from test_interview_analysis import completed, review, qa_result, analysis_provider
@@ -21,7 +21,7 @@ from test_interview_transcripts import setup_capture, audio
 
 def test_host_can_upload_labelled_remote_track_but_candidate_cannot_claim_roles(client, db):
     _, path = setup_capture(client, db)
-    payload = {"client_id": str(uuid4()), "offset_ms": "0", "speaker_label": "candidate"}
+    payload = {"transcription_provider": "assemblyai", "client_id": str(uuid4()), "offset_ms": "0", "speaker_label": "candidate"}
     response = client.post(path + "/audio", data=payload, files={"file": ("audio.wav", audio(), "audio/wav")})
     assert response.status_code == 202, response.text
     assert db.get(InterviewAudioChunk, UUID(response.json()["id"])).speaker == "candidate"
@@ -33,7 +33,7 @@ def test_host_can_upload_labelled_remote_track_but_candidate_cannot_claim_roles(
 def test_saved_room_labels_enable_analysis_and_invalidate_saved_sources(client, db, analysis_provider):
     path, interview = completed(client, db)
     rows = client.get(path).json()["turns"]
-    room = "/api/v1/interview-sessions/" + str(interview.id)
+    room = "/api/v1/interviews/sessions/" + str(interview.id)
     for row, speaker in zip(rows, ["interviewer", "candidate"]):
         chunk, index = row["id"].split(":")
         assert client.patch(room + "/transcript/" + chunk + "/" + index, json={"speaker": speaker}).status_code == 200
@@ -51,19 +51,19 @@ def test_bulk_scheduling_is_atomic_staggered_and_rejects_duplicate_slots(client,
     db.add_all(candidates); db.commit()
     payload = {"job_id": job["id"], "candidate_ids": [str(row.id) for row in candidates], "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(), "interval_minutes": 45}
     invalid = {**payload, "candidate_ids": [str(candidates[0].id), str(uuid4())]}
-    assert client.post("/api/v1/interview-sessions/bulk", json=invalid).status_code == 422
+    assert client.post("/api/v1/interviews/sessions/bulk", json=invalid).status_code == 422
     assert not db.scalars(select(Interview)).all()
-    response = client.post("/api/v1/interview-sessions/bulk", json=payload)
+    response = client.post("/api/v1/interviews/sessions/bulk", json=payload)
     assert response.status_code == 201, response.text
     rows = response.json()
     assert (datetime.fromisoformat(rows[1]["scheduled_at"]) - datetime.fromisoformat(rows[0]["scheduled_at"])).total_seconds() == 2700
-    assert client.post("/api/v1/interview-sessions/bulk", json=payload).status_code == 409
+    assert client.post("/api/v1/interviews/sessions/bulk", json=payload).status_code == 409
     later = {**payload, "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()}
-    assert client.post("/api/v1/interview-sessions/bulk", json=later).status_code == 201
+    assert client.post("/api/v1/interviews/sessions/bulk", json=later).status_code == 201
     assert len(db.scalars(select(Interview)).all()) == 4
-    assert client.post("/api/v1/interview-sessions/bulk", json={**payload, "scheduled_at": "2000-01-01T00:00:00Z"}).status_code == 422
+    assert client.post("/api/v1/interviews/sessions/bulk", json={**payload, "scheduled_at": "2000-01-01T00:00:00Z"}).status_code == 422
     login(client, "candidate")
-    assert client.post("/api/v1/interview-sessions/bulk", json=payload).status_code == 403
+    assert client.post("/api/v1/interviews/sessions/bulk", json=payload).status_code == 403
 
 
 def test_directory_groups_explicit_accounts_and_counts_applications_and_participation(client, db):
@@ -87,7 +87,7 @@ def test_directory_groups_explicit_accounts_and_counts_applications_and_particip
 
 def test_dummy_accounts_password_hashes_and_queued_marked_transcripts(client, db, monkeypatch, analysis_provider):
     job = make_job(client)
-    path = "/api/v1/cvs/jobs/" + job["id"]
+    path = "/api/v1/cv-workspace/jobs/" + job["id"]
     response = client.post(path + "/synthetic", json={"count": 1, "create_accounts": True, "sections": ["skills"]})
     assert response.status_code == 201, response.text
     data = response.json(); credential = data["credentials"][0]
@@ -96,48 +96,49 @@ def test_dummy_accounts_password_hashes_and_queued_marked_transcripts(client, db
     candidate_response = client.get("/api/v1/candidates")
     assert candidate_response.status_code == 200, candidate_response.text
     assert any(row["email"] == credential["username"] for row in candidate_response.json())
-    assert client.get("/api/v1/interview-sessions").status_code == 200
+    assert client.get("/api/v1/interviews/sessions").status_code == 200
     cv = db.get(ApplicationCV, UUID(data["files"][0]["id"]))
     assert cv.application_id and credential["password"] not in str(cv.synthetic_details)
     cv.sections = [{"text": "Build Python APIs", "location": "Page 1"}]; db.commit()
     application = db.get(JobApplication, cv.application_id)
-    session = client.post("/api/v1/interview-sessions", json={"job_id": job["id"], "candidate_id": str(application.candidate_id),
+    session = client.post("/api/v1/interviews/sessions", json={"job_id": job["id"], "candidate_id": str(application.candidate_id),
         "cv_id": str(cv.id), "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()})
     assert session.status_code == 201, session.text
     payload = {"interview_ids": [session.json()["id"]], "questions": 2, "provider": "ollama", "model": "text-model"}
-    assert client.post(path + "/dummy-transcripts", json=payload).status_code == 409
-    monkeypatch.setattr("app.modules.cvs.transcript_generation.eligible_cvs", lambda db, job: [{"cv_id": cv.id, "filename": cv.filename, "result": {"total_score": 80}}])
-    result = client.post(path + "/dummy-transcripts", json=payload)
+    assert client.post(path.replace("/cv-workspace/", "/interviews/synthetic/") + "/transcripts", json=payload).status_code == 409
+    monkeypatch.setattr("app.modules.interviews.synthetic.service.eligible_cvs", lambda db, job: [{"cv_id": cv.id, "filename": cv.filename, "result": {"total_score": 80}}])
+    result = client.post(path.replace("/cv-workspace/", "/interviews/synthetic/") + "/transcripts", json=payload)
     assert result.status_code == 202, result.text
-    from app.modules.cvs.transcript_generation_worker import TranscriptGenerationWorker
+    from app.modules.interviews.synthetic.worker import TranscriptGenerationWorker
     analysis_provider.output = {"exchanges": [{"question": "Explain Python APIs.", "answer": "I use FastAPI."},
         {"question": "How do you test?", "answer": "I use pytest."}]}
     asyncio.run(TranscriptGenerationWorker(sessionmaker(bind=db.get_bind()), analysis_provider).run_one())
     db.expire_all()
-    interview_id = client.get(path + "/dummy-transcripts").json()[0]["items"][0]["interview_id"]
+    interview_id = client.get(path.replace("/cv-workspace/", "/interviews/synthetic/") + "/transcripts").json()[0]["items"][0]["interview_id"]
     interview = db.get(Interview, UUID(interview_id))
     assert interview.synthetic and interview.status == "completed" and interview.cv_id == cv.id
     assert len(db.scalars(select(InterviewAudioChunk).where(InterviewAudioChunk.interview_id == interview.id)).all()) == 4
     assert interview_id == session.json()["id"]
-    assert client.post(path + "/dummy-transcripts", json=payload).status_code == 409
+    assert client.post(path.replace("/cv-workspace/", "/interviews/synthetic/") + "/transcripts", json=payload).status_code == 409
     assert login(client, email=credential["username"], password=credential["password"]).status_code == 200
     assert client.get("/api/v1/auth/me").json()["email"] == credential["username"]
     login(client, "candidate")
-    assert client.get("/api/v1/post-interview/" + interview_id).status_code == 403
+    assert client.get("/api/v1/analysis-reports/interviews/" + interview_id).status_code == 403
 
 
-def test_unique_exact_quote_can_repair_wrong_turn_id_but_fabrication_still_fails(client, db):
+def test_unique_exact_quote_repairs_id_and_fabricated_answer_is_left_unassessed(client, db):
     path, interview = completed(client, db)
     review(client, path)
-    from app.modules.post_interview.service import snapshot
+    from app.modules.analysis_reports.analysis.service import snapshot
     source = snapshot(db, interview)
     result = qa_result(source)
     result["pairs"][0]["answer_evidence"][0]["turn_id"] = "shortened-wrong-id"
     repaired = validate_output("qa", json.dumps(result), source)
     assert repaired["pairs"][0]["answer_evidence"][0]["turn_id"] == source["turns"][1]["id"]
     result["pairs"][0]["answer_evidence"][0]["quote"] = "Invented evidence"
-    with pytest.raises(ValueError):
-        validate_output("qa", json.dumps(result), source)
+    repaired = validate_output("qa", json.dumps(result), source)
+    assert repaired["pairs"][0]["answer"] is None
+    assert all(repaired["pairs"][0][key]["score"] is None for key in ["relevance", "accuracy", "completeness", "clarity"])
 
 
 def test_invalid_grounding_retry_includes_validation_feedback(client, db, analysis_provider, processing_policy):
@@ -153,7 +154,8 @@ def test_invalid_grounding_retry_includes_validation_feedback(client, db, analys
         prompts.append(prompt)
         result = json.loads(json.dumps(valid))
         if len(prompts) == 1:
-            result["pairs"][0]["answer_evidence"][0]["quote"] = "Invented answer"
+            result["pairs"][0]["question_evidence"][0]["quote"] = "Invented question"
+            result["coverage"] = []
         yield json.dumps(result)
     analysis_provider.stream_text = generate
     asyncio.run(AnalysisWorker(sessionmaker(bind=db.get_bind()), analysis_provider).run_one())

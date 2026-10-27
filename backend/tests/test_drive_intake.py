@@ -9,14 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 from app.core.config import get_settings
 from app.integrations.publishing import PostingPlatforms
-from app.modules.applications.models import ApplicationCV
-from app.modules.applications.service import cv_path
+from app.shared.applications.models import ApplicationCV
+from app.shared.applications.service import cv_path
 from app.integrations.google_drive import DriveError, GoogleDrive
-from app.modules.cvs.drive_worker import DriveWorker
-from app.modules.cvs.models import DriveImport, DriveSync
+from app.modules.cv_workspace.collection.drive_worker import DriveWorker
+from app.modules.cv_workspace.collection.models import DriveImport, DriveSync
 from app.modules.jobs.models import Job
-from app.modules.publishing.models import JobPosting
-from app.modules.publishing.service import blogger_content
+from app.modules.jobs.publishing.models import JobPosting
+from app.modules.jobs.publishing.service import blogger_content
 from test_auth import login
 from test_documents import pdf
 from test_foundation import make_job

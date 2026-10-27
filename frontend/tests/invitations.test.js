@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { useInvitations } from '../src/composables/useInvitations.js'
+import { useInvitations } from '../src/features/interviews/schedule/useInvitations.js'
 
 function clock() {
   const callbacks = new Map()
@@ -41,7 +41,7 @@ test('sending queues only explicitly reviewed selected scores and interview deta
   }
   assert.equal(await mail.send(payload), true)
   assert.equal(actions.length, 1)
-  assert.equal(actions[0].path, '/invitations/jobs/job')
+  assert.equal(actions[0].path, '/interviews/invitations/jobs/job')
   assert.deepEqual(JSON.parse(actions[0].options.body), payload)
   mail.stop()
 })
@@ -55,7 +55,7 @@ test('retry and cancel target saved invitations without constructing another mai
   await mail.load('job')
   await mail.retry('failed')
   await mail.cancelInvitation('queued')
-  assert.deepEqual(actions, ['/invitations/jobs/job/failed/retry', '/invitations/jobs/job/queued/cancel'])
+  assert.deepEqual(actions, ['/interviews/invitations/jobs/job/failed/retry', '/interviews/invitations/jobs/job/queued/cancel'])
   mail.stop()
 })
 

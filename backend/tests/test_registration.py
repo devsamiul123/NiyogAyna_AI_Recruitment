@@ -9,10 +9,10 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.main import app
-from app.modules.auth import create_admin
-from app.modules.auth.dependencies import COOKIE_NAME
-from app.modules.auth.models import AuthSession, User
-from app.modules.auth.security import hash_password, hash_token, verify_password
+from app.shared.auth import create_admin
+from app.shared.auth.dependencies import COOKIE_NAME
+from app.shared.auth.models import AuthSession, User
+from app.shared.auth.security import hash_password, hash_token, verify_password
 from test_auth import login
 
 def account(**values):
@@ -90,7 +90,7 @@ def test_terminal_does_not_accept_other_roles(monkeypatch, role):
     with pytest.raises(SystemExit) as exc:
         create_admin.main()
     assert exc.value.code == 2
-    assert find_spec("app.modules.auth.create_user") is None
+    assert find_spec("app.shared.auth.create_user") is None
 
 def test_migration_preserves_existing_users_and_sessions(tmp_path, monkeypatch):
     database_url = f"sqlite:///{tmp_path / 'upgrade.db'}"

@@ -1,9 +1,9 @@
 <script setup>
 import { onMounted } from 'vue'
-import RequestState from '../../components/RequestState.vue'
-import { useFoundation } from '../../composables/useFoundation'
+import RequestState from '../../shared/components/RequestState.vue'
+import { useOverviewData } from './useOverviewData'
 
-const { jobs, candidates, interviews, loading, error, load } = useFoundation()
+const { jobs, candidates, interviews, loading, error, load } = useOverviewData()
 onMounted(load)
 </script>
 

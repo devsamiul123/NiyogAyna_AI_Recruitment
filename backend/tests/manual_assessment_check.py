@@ -11,19 +11,19 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db.base import Base
 from app.db.models import load_models
-from app.modules.applications.models import ApplicationCV
-from app.modules.assessments.models import CandidateAssessment
-from app.modules.assessments.service import assessment_read, build_assessment, compare_assessments, save_assessment
-from app.modules.assessments.reports import report_html
-from app.modules.auth.models import User
+from app.shared.applications.models import ApplicationCV
+from app.modules.analysis_reports.assessments.models import CandidateAssessment
+from app.modules.analysis_reports.assessments.service import assessment_read, build_assessment, compare_assessments, save_assessment
+from app.modules.analysis_reports.assessments.reports import report_html
+from app.shared.auth.models import User
 from app.modules.candidates.models import Candidate
 from app.modules.interviews.models import Interview, InterviewAudioChunk
 from app.modules.jobs.models import Job
-from app.modules.post_interview.analysis import validate_output
-from app.modules.post_interview.models import InterviewAnalysis
-from app.modules.post_interview.service import fingerprint, snapshot
-from app.modules.screening.analysis import validate_score
-from app.modules.screening.models import ScoringBatch, ScoringItem, SemanticSearch, SemanticMatch
+from app.modules.analysis_reports.analysis.analysis import validate_output
+from app.modules.analysis_reports.analysis.models import InterviewAnalysis
+from app.modules.analysis_reports.analysis.service import fingerprint, snapshot
+from app.modules.cv_workspace.screening.analysis import validate_score
+from app.modules.cv_workspace.screening.models import ScoringBatch, ScoringItem, SemanticSearch, SemanticMatch
 
 url = get_settings().db_url
 if make_url(url).database != "niyogayna_module5_check" or make_url(url).get_backend_name() != "postgresql":

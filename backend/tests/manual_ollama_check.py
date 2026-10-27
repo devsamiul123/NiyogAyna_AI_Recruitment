@@ -27,8 +27,8 @@ def main():
         from app.db.session import SessionLocal, engine
         cleanup.callback(engine.dispose)
         from app.main import app
-        from app.modules.auth.models import User
-        from app.modules.auth.security import hash_password
+        from app.shared.auth.models import User
+        from app.shared.auth.security import hash_password
 
         command.upgrade(Config("alembic.ini"), "head")
         with SessionLocal() as db:
@@ -40,12 +40,12 @@ import httpx
 from app.core.logging import setup_logging
 from app.db.session import SessionLocal, engine
 from app.integrations.ai import Providers
-from app.modules.ai.worker import Worker
+from app.shared.ai.worker import TextGenerationWorker
 
 async def check():
     setup_logging('worker')
     async with httpx.AsyncClient(timeout=120) as client:
-        assert await Worker(SessionLocal, Providers(client)).run_one()
+        assert await TextGenerationWorker(SessionLocal, Providers(client)).run_one()
     engine.dispose()
 
 asyncio.run(check())
