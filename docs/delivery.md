@@ -30,5 +30,5 @@ The advisor walkthrough, exact six-record calculation example, MCP login/demo/lo
 - Review `.env.example`, migration head and installed provider settings. Never commit `.env`, session tokens, dumps or real CV/media.
 - Run the checks in [verification.md](verification.md) and the tracked-file checker. Retain the controlled benchmark's provider/database qualifications.
 - On the isolated target, verify database/private-file persistence after restart and cascade deletion while workers are active.
-- Rehearse [the presentation](slide/NiyogAyna_Presentation_Guide.pptx) and the sequence above with fictional data. Follow [the capture checklist](slide/README.md) to replace its blank spaces with component crops, horizontal steppers, drawers and architecture diagrams. Record the actual presentation date and outcome afterward.
+- Rehearse [the reviewed presentation](slide/NiyogAyna_Presentation_Guide.pptx) and the sequence above with fictional data. Its eleven required sections include the supplied screenshots and architecture diagrams; [the slide guide](slide/README.md) maps their final slide numbers and retains the original capture reference. Record the actual presentation date and outcome afterward.
 - Keep [WBS actuals](wbs-actuals.md) accurate. A prepared helper, slide deck or local tag is not evidence of a live presentation or cold-machine installation.

@@ -1,5 +1,17 @@
 # Implementation progress
 
+## 6.4.1 / 8.1.2 SRS baseline synchronization (2026-10-27)
+
+Updated the Markdown SRS and template-based Word SRS to revision 1.3 after comparing current implementation and project records. Added FR-JD-09 for the unified instruction input and authenticated job-workspace MCP actions; revised advisor eligibility, AI drafting, custom simulations, interview-quality completion, repeated-round comparison, UI inventory and portable Ollama deployment. Retained explicit confirmation, ownership/version checks, evidence limitations and separate runtime acceptance requirements. The updated baseline contains 163 requirement IDs and 18 acceptance scenarios.
+
+Verification: rendered the Word document to 61 pages and visually reviewed the content, tables and pagination; pixel comparisons confirmed unchanged reviewed pages after local layout fixes. All 163 requirement descriptions match the Markdown source, all 59 contents references match actual heading pages, and text-boundary checks passed. Original styles, section geometry, headers, footers and embedded media remain unchanged. Native Microsoft Word rendering and new application/runtime acceptance were not performed. No application code, credentials or stored recruitment data changed.
+
+## 6.4.4 Required presentation coverage review (2026-10-27)
+
+Created `docs/slide/NiyogAyna_Presentation_Reviewed.pptx` from the user's illustrated 25-slide deck, preserving the original file. The 29-slide revision covers all eleven requested sections in sequence, adding Project Overview, Project Objectives, Key Functionalities and Challenges and Solutions. Existing content supplies title/presenter, problem, architecture, technologies, workflow and UI demonstrations; the closing slide is now Q&A. Updated advisor wording for current simulation limits and the removed bottleneck panel, retained screenshots and both architecture diagrams, and refreshed presentation notes and section mapping. Updated active delivery links.
+
+Verification: all 29 final slides were rendered and visually reviewed. Package integrity, slide geometry, Arial-reference typography and Artifact Tool re-import passed with zero geometry warnings. Coverage checks verify all eleven sections and the presenter; all 27 source images retain identical embedded bytes, placement and crop. Repaired missing namespace declarations in a private working copy before import, leaving the source unchanged. The final copied file matches its validation SHA-256. Native PowerPoint application rendering and the actual presentation remain unverified. No application code, live data or provider operation changed.
+
 ## 8.1.2 / 8.2.5 Advisor bottleneck section removal (2026-10-27)
 
 Removed the requested Requirement bottlenecks panel, its automatic-scenario cards and empty message from the advisor page. Requirement coverage now uses the full panel width; removed the unused two-column layout rules. Custom simulation, evidence inspection and JD-change review remain available. The existing MCP calculations and saved reports are unchanged. Updated current workspace guidance. Production frontend build and whitespace checks passed; the build retains the existing bundle-size warning. Browser visual interaction and Docker deployment were not verified.

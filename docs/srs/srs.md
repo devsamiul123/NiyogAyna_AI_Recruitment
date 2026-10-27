@@ -8,7 +8,7 @@ default headers/footers. This file contains its own print styles and page breaks
 @page {
   size: A4;
   margin: 18mm 16mm 19mm;
-  @top-right { content: "NA-SRS-001  |  Version 1.2"; font: 8pt Arial, sans-serif; color: #65758b; }
+  @top-right { content: "NA-SRS-001  |  Version 1.3"; font: 8pt Arial, sans-serif; color: #65758b; }
   @bottom-left { content: "NiyogAyna  |  Software Requirements Specification"; font: 8pt Arial, sans-serif; color: #65758b; }
   @bottom-right { content: counter(page); font: 8pt Arial, sans-serif; color: #65758b; }
 }
@@ -82,11 +82,11 @@ hr { margin: 20pt 0; border: 0; border-top: 1px solid #d2dde7; }
   </div>
   <div class="details">
     <p><strong>Document ID:</strong> NA-SRS-001</p>
-    <p><strong>Version:</strong> 1.2</p>
-    <p><strong>Date:</strong> 26 October 2026</p>
+    <p><strong>Version:</strong> 1.3</p>
+    <p><strong>Date:</strong> 27 October 2026</p>
     <p><strong>Status:</strong> Draft for stakeholder review</p>
     <p><strong>Audience:</strong> Product stakeholders, developers, testers and evaluators</p>
-    <p class="baseline">Source baseline: commit 405e602 with the AssemblyAI working-tree update; database migrations through 0037.<br>Requirements describe intended behaviour. Verification limits are stated separately.</p>
+    <p class="baseline">Source baseline: commit ca919f2 and subsequent documentation updates; database migrations through 0038.<br>Requirements describe intended behaviour. Verification limits are stated separately.</p>
   </div>
 </div>
 
@@ -99,7 +99,7 @@ hr { margin: 20pt 0; border: 0; border-top: 1px solid #d2dde7; }
 | Product | NiyogAyna: Agentic AI From Job Creation to Hiring Decision |
 | Specification owner | NiyogAyna project maintainer |
 | Document purpose | Define the product's scope, externally observable behaviour, constraints and acceptance conditions. |
-| Baseline date | 26 October 2026, Asia/Dhaka |
+| Baseline date | 27 October 2026, Asia/Dhaka |
 | Approval state | Review pending; no stakeholder approval is implied. |
 | Source of implementation status | `docs/progress.md` and `docs/verification.md` |
 | Change control | Review changes to requirements, dependent workflows, data, interfaces and acceptance tests together. |
@@ -111,6 +111,7 @@ hr { margin: 20pt 0; border: 0; border-top: 1px solid #d2dde7; }
 | 1.0 | 25 October 2026 | Initial full-project SRS incorporating the current workspaces, public interview access, integrations and unified Job Requirement Feasibility Advisor. |
 | 1.1 | 26 October 2026 | Source review: add synthetic interview, office-calendar, session-management, shared AI-selection and directory requirements; clarify semantic calculations, advisor safeguards, guest links and acceptance coverage. |
 | 1.2 | 26 October 2026 | Replace local/Groq speech recognition with AssemblyAI streaming, provider-specific consent and bounded final-turn processing. |
+| 1.3 | 27 October 2026 | Synchronize extracted-CV advisor scope, AI requirement drafts, full-set simulations, unified JD tools, completed-round comparison, low-evidence quality handling and portable Ollama setup. |
 
 ### Review and approval
 
@@ -167,7 +168,7 @@ The specification covers the current product baseline, including implemented opt
 
 NiyogAyna supports an interviewer in preparing and publishing job descriptions, collecting applications and CVs, inspecting job-specific rankings, scheduling interviews, conducting calls, analysing interview evidence and reviewing consolidated assessments. Administrators manage access, company documents and operational settings. Candidates manage their own applications and participate in authorized interviews.
 
-The advisor examines requirements against **all CVs saved for the selected job**. It identifies requirement bottlenecks and evaluates bounded changes. It does not predict application volume or automatically rewrite the JD, alter scores, publish a post or select a candidate.
+The advisor examines requirements against **the selected job's CVs with successfully extracted nonempty text**. It shows requirement coverage and evaluates explicit custom changes. It does not predict application volume or automatically rewrite the JD, alter scores, publish a post or select a candidate.
 
 ## 1.3 Intended outcomes
 
@@ -213,7 +214,7 @@ Approved scope changes recorded in the current design supersede older implementa
 
 NiyogAyna is a browser-based application with a Python API, background processing and persistent relational/vector storage. It is designed for one company workspace with interviewer-owned jobs, not as a general multi-tenant recruitment service.
 
-The browser communicates with the API through the application origin. A separate worker performs queued AI, parsing, transcription, publication, email and cleanup operations. The advisor's application host invokes the same local stdio MCP server available to compatible independent clients.
+The browser communicates with the API through the application origin. A separate worker performs queued AI, parsing, transcription, publication, email and cleanup operations. Authenticated stdio MCP services expose advisor calculations and job-workspace commands with separate authorization and tool contracts.
 
 ## 2.2 User classes and access
 
@@ -276,7 +277,7 @@ Email verification, password recovery, login throttling, built-in malware scanni
 | UC-04 Schedule interviews | Interviewer filters the scored roster, selects applicants and chooses office-valid times. Sessions are saved or reviewed invitation emails are queued. |
 | UC-05 Conduct an interview | Authorized participants join and the owner starts the round. Media controls work, consented text is saved, and the owner completes the session. |
 | UC-06 Review interview evidence | Interviewer analyses completed rounds. Current findings and assessments are available with traceable sources and explicit missing information. |
-| UC-07 Review requirements | Interviewer confirms JD criteria, builds evidence and analyses all job CVs. Coverage and bounded scenarios support a recruiter decision. |
+| UC-07 Review requirements | Interviewer confirms JD criteria and analyses extracted CV text. Coverage and custom simulations support a recruiter decision. |
 | UC-08 Erase candidate data | Interviewer confirms an owned selection. Associated records are deleted transactionally and private-file cleanup is queued. |
 
 ## 3.3 Failure and alternate flows
@@ -309,15 +310,17 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-JD-03.** An interviewer shall be able to create an owned job draft using a title, role information, selected company documents and an available text model.
 
-**FR-JD-04.** JD generation and prompted refinement shall use explicit LangGraph stages, persist progress and save the resulting body with source/model provenance. Generation shall not treat retrieved text as executable instructions.
+**FR-JD-04.** JD generation and prompted refinement shall use explicit LangGraph stages, persist progress and save source/model provenance. Retrieved text shall not act as executable instructions. One JD workspace shall contain the saved document, instruction input, score weights, application/publication controls and unified history. Its visible stages shall be Generate and Save JD, Approve JD, Open Applications, Start Live Link and Publish JD.
 
 **FR-JD-05.** The system shall permit manual editing of the saved title/body, keep version history and reject a save based on a changed version.
 
 **FR-JD-06.** A new JD version shall retain its relevant prompt, processing state and provenance. Missing-information suggestions shall remain separate from the public job body.
 
-**FR-JD-07.** The interviewer shall set technical-skill, relevant-experience and qualification weights totalling 100 before approving the current JD for dependent operations.
+**FR-JD-07.** The interviewer shall set technical-skill, relevant-experience and qualification weights totalling 100 before approving the current JD. An instruction may specify one, two or all three weights: unspecified categories shall rebalance to 100, while three explicit weights must total 100. Invalid values and stale job versions shall be rejected.
 
 **FR-JD-08.** Changing relevant JD content or evaluation settings shall require renewed review and shall make dependent results or publication snapshots outdated as applicable.
+
+**FR-JD-09.** The unified instruction input shall use the selected LLM and authenticated job-workspace MCP tools to revise or approve a JD, adjust weights, control application intake, save application links, start a configured live tunnel or request publication. An explicit prompt may invoke up to five supported actions in dependency order. Tools shall recheck role, ownership, current version and operation prerequisites. Publication shall require explicit user intent; failed tools shall fail visibly. A configured valid external application or Google Form link may be saved before publication without starting a tunnel.
 
 ## 4.3 Publishing and candidate applications - P1/P2
 
@@ -467,7 +470,7 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-ANA-05.** Interview scoring shall independently assess six nullable dimensions: technical skill, textual communication, problem solving, response relevance, demonstrated experience and job alignment. An overall mean shall require all six assessable dimensions. This analysis is P2.
 
-**FR-ANA-06.** Interview quality review shall report evidenced question value, competency coverage, speaking balance and improvement suggestions, with word-count-derived balance distinguished from measured speaking duration. This analysis is P2.
+**FR-ANA-06.** Interview quality review shall report evidenced question value, competency coverage, speaking balance and improvement suggestions, distinguishing word-count balance from measured speaking duration. Greeting-only evidence shall permit a completed low-evidence review without fabricated questions or competency scores. When no interviewer speech was captured, the system shall save a deterministic insufficient-evidence result without an LLM call. This analysis is P2.
 
 **FR-ANA-07.** One explicit start shall run Q&A, claims, interview scores, quality and assessment across the selected rounds. Each stage shall finish for all selected rounds before the next stage begins; records that fail prerequisites shall not advance. Failures shall remain visible, and explicit resume shall target missing, failed or outdated stages while reusing current results.
 
@@ -485,7 +488,7 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-ASM-03.** Saving an assessment shall recheck its sources. The saved round snapshot shall retain separate components, strengths, gaps, coverage and source references without issuing a hiring decision.
 
-**FR-ASM-04.** Comparison shall use current saved assessments from the same job, with at most one selected round per candidate and an option to choose an alternative round.
+**FR-ASM-04.** Comparison shall allow all eligible completed interview rounds from the same job, including multiple rounds of one candidate and mixed real/synthetic rounds with visible labels. Each selectable round shall have all four current analyses and a current saved assessment. Select All shall include every eligible round in the loaded job scope; stale or incomplete rounds shall be excluded and rejected on submission. At least two distinct rounds shall be required.
 
 **FR-ASM-05.** Differing model provenance and synthetic interview context shall remain visible where relevant to interpretation. Comparison shall not declare an automatic winner.
 
@@ -493,7 +496,7 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 ## 4.13 Job Requirement Feasibility Advisor and MCP - P1
 
-**FR-ADV-01.** The interviewer shall access the advisor from the owned job or its Applied Jobs workspace. All CVs saved for that job shall be included without a live/synthetic selector or source-based exclusion.
+**FR-ADV-01.** The interviewer shall access the advisor from an owned job or its Applied Jobs workspace. Only CVs with successfully extracted nonempty text shall enter readiness counts, evidence pages, extraction dispatch and calculations, regardless of upload source. Stored, queued, failed or empty text extractions shall be excluded.
 
 **FR-ADV-02.** The interviewer shall explicitly confirm up to ten job-related criteria using exact current-JD excerpts, a criterion type, mandatory/desirable status and optional essential lock. Experience thresholds shall be explicitly present in the cited JD text.
 
@@ -505,7 +508,7 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-ADV-06.** Custom simulations shall support changes to any unlocked mandatory criteria within the maximum ten confirmed criteria, by making them desirable and/or lowering an explicit experience threshold. At least one mandatory criterion shall remain. Selecting a criterion shall default to making it desirable without an additional action dropdown; experience criteria shall offer an optional lower-threshold control.
 
-**FR-ADV-07.** Results shall expose affected criteria, evidence-supported gain, unresolved records and retained essential criteria. A paired scenario shall distinguish its gain from the better single change.
+**FR-ADV-07.** Results shall expose affected criteria, evidence-supported gain, unresolved records and retained essential criteria. The workspace shall show full-width requirement coverage and custom simulations without an automatic Requirement Bottlenecks panel. The MCP calculation contract shall retain single/pair scenarios and their gain relative to the better single change.
 
 **FR-ADV-08.** Source inspection shall provide bounded evidence pages. An authorized manual correction shall require the current source/snapshot and valid saved evidence; a correction shall invalidate affected analyses.
 
@@ -517,11 +520,11 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 **FR-ADV-12.** Review JD Change shall pass a source/version-scoped review note to the existing manual editor. Simulations shall leave the saved JD and scores unchanged; only an explicit JD edit/save shall create a new version. Approval, rescoring and republication shall remain separate actions.
 
-**FR-ADV-13.** The system shall retain bounded report history and safe tool-call metadata. Changed sources and pre-unification separate-pool reports shall be marked outdated rather than presented as current analyses.
+**FR-ADV-13.** The system shall retain bounded report history and safe tool-call metadata. Changed eligible sources and pre-unification separate-pool reports shall be marked outdated. Newly extracted nonempty CV text shall change pool membership and invalidate previous snapshots; an unextracted upload alone shall not change the denominator or invalidate a report.
 
-**FR-ADV-14.** Initial criterion drafts shall be a local editing aid, not an automatic semantic interpretation or confirmation of the JD. The recruiter shall review compound requirements, exact excerpts and criterion types. Protected-trait criteria and duplicate identifiers shall be rejected; version/revision conflicts shall require refresh before saving.
+**FR-ADV-14.** Draft from JD shall explicitly call the selected text model with the saved JD and admin timeout to propose up to ten candidate qualifications, excluding company background, location, salary and employment conditions. Exact excerpts, explicit experience years and protected-criterion rules shall be validated. Drafts shall remain editable and unsaved until confirmation. Invalid rows shall produce warnings; failed or empty drafts shall preserve editor content. Changed JD or requirement revisions shall require refresh.
 
-**FR-ADV-15.** Readiness shall include every saved job CV, including unprocessed, failed or outdated evidence. Evidence extraction shall not require the CV to pass semantic matching or scoring. Analysis shall require at least one current evidence-ready CV. Fewer than five evidence-ready CVs shall trigger an exploratory-result warning, and incomplete evidence shall remain explicit rather than being removed from the denominator.
+**FR-ADV-15.** Readiness shall include only the extracted-text pool defined in FR-ADV-01. Within that pool, missing, failed or outdated AI evidence shall remain unknown rather than removing the CV from the denominator. Semantic matching or scoring shall not be prerequisites for evidence extraction. Analysis shall require at least one current evidence-ready CV; fewer than five shall trigger an exploratory warning. Cancellation shall still reach active evidence work if its CV becomes ineligible.
 
 ## 4.14 Administration, erasure and background operations - P1
 
@@ -573,12 +576,12 @@ For uncertain external writes, the system shall distinguish reconciliation from 
 
 ## 5.1 User interfaces
 
-The interface shall use consistent navigation, terminology, native-sized controls, responsive layouts and a shared model selector for supported interviewer text operations. Dependent actions shall display why they are unavailable. Confirmation shall be explicit for sending, publishing and destructive actions.
+The interface shall use consistent navigation, responsive native-sized controls and a shared text-model selector. Unavailable actions shall explain their prerequisites. Sending, publishing and destructive actions shall require explicit confirmation.
 
 | Workspace | Principal route / interface responsibility |
 | --- | --- |
-| Jobs | `/jobs`; create, inspect, edit, approve and manage owned JDs. |
-| Publishing | `/jobs/:jobId/publish`; intake, links, previews and platform history. |
+| Jobs | `/jobs` and `/jobs/:jobId`; unified JD, instruction input, approval, weights, applications, publishing and history. |
+| Publishing | Inside `/jobs/:jobId`; intake, links, previews and publication history. The legacy publish route redirects to this workspace. |
 | CV Extract (Applied Jobs) | `/cv-workspace/:jobId`; collect, process and review job CVs and scores. |
 | Requirement advisor | `/jobs/:jobId/feasibility`; confirm criteria, inspect evidence and simulate changes. |
 | Interviews Schedule | `/interviews`; scored roster, scheduling, synthetic transcripts, sessions and delivery. |
@@ -588,7 +591,7 @@ The interface shall use consistent navigation, terminology, native-sized control
 | Candidate portal | `/candidate/*`; own jobs, applications, account and interviews. |
 | Administration | `/admin/*`; accounts, processing policy, calendar, documents, public access and diagrams. |
 
-The CV and analysis workspaces shall open the first available job without requiring a job-card selection. One reusable result drawer shall consolidate CV details/scores; interview analysis and report details shall use a closable right-side drawer, approximately 70% of desktop width and full width on small screens. Primary workflow panels shall use concise stage counts and a central start action; history and technical details shall be expandable.
+CV and analysis workspaces shall open the first available job. A reusable drawer shall consolidate CV details and scores. Analysis and reports shall use a closable right-side drawer at approximately 70% desktop width or full width on small screens. Primary panels shall show concise stage counts and one start action, with expandable history and technical details.
 
 Canonical and supported legacy routes shall enforce the same access rules. A direct URL shall not bypass authorization.
 
@@ -613,7 +616,7 @@ Canonical and supported legacy routes shall enforce the same access rules. A dir
 | SMTP | Server-configured SSL or certificate-validated STARTTLS; bounded delivery, per-recipient history and explicit uncertain outcomes. |
 | WebRTC/LiveKit | Authorized media transport; environment-dependent ICE/TURN or managed connectivity; no promise that application tunneling alone solves media connectivity. |
 | Cloudflare | Conditional application HTTPS exposure; lifecycle and temporary-origin limitations remain visible to operators. |
-| MCP client | Local stdio transport with typed, bounded read-only advisor tools and an interviewer session. No additional public MCP listener is required. |
+| MCP client | Local stdio SDK transport with an interviewer session: guarded job-workspace actions and bounded read-only advisor tools. No public MCP listener is required. |
 
 ## 5.4 Hardware interfaces
 
@@ -761,13 +764,13 @@ Specific production latency/throughput service levels require measured target-en
 | Workflow orchestration | LangGraph with explicit state, nodes, transitions and error paths where applicable; durable coordinators manage bulk stages. |
 | Frontend | Vue 3 Composition API with feature-owned components and shared UI/authentication/services. |
 | Storage | PostgreSQL and pgvector for persistent relational/vector data; private named file volumes. |
-| Packaging | Docker images and Docker Compose services for frontend, API, worker and database. |
-| MCP | One local stdio server and a real SDK client path shared by the application and independent demonstration host. |
+| Packaging | Docker Compose services for frontend, API, worker, PostgreSQL and Ollama, with persistent private-file and model volumes. |
+| MCP | Separate authenticated stdio services for job-workspace actions and read-only advisor calculations, using real SDK clients; independent clients share the advisor contract. |
 | Repository | Git version history, ignored private data/secrets, reproducible configuration examples and documentation. |
 
 ## 9.2 Deployment requirements
 
-The operator shall be able to build/start the configured stack using the documented Compose command. Database readiness and migrations shall precede API service readiness. The API and worker shall share compatible code and private volumes, and normal recreation shall retain named-volume data.
+The operator shall build/start the stack with the documented Compose command. Database readiness, migrations and configured Ollama model setup shall precede API readiness. The API and worker shall use compatible code, Docker service addresses and private volumes. A one-shot setup shall reuse installed models and pull missing nomic-embed-text:latest, llama3.2:3b, qwen2.5:3b and qwen2.5:0.5b models when automatic downloads are enabled; failed setup shall block dependent startup. Normal recreation shall preserve named-volume data. CPU operation is the default, with an optional NVIDIA GPU overlay. Managed cloudflared runs in the backend image; cloud AI, speech, mail and LiveKit Cloud remain external services.
 
 The supported architecture uses one API process for in-memory signaling and one background-worker deployment. Horizontal scaling, shared signaling state, distributed locks/checkpointing and high-availability guarantees require additional design and acceptance.
 
@@ -794,7 +797,7 @@ Each acceptance record shall identify the tested revision, environment, input da
 | Scenario | Required outcome and principal coverage |
 | --- | --- |
 | AC-01 Access isolation | Anonymous, wrong-role, other-owner and wrong-candidate requests cannot read or modify protected data; logout/expiry revokes later access. Covers FR-AUTH and NFR-SEC. |
-| AC-02 JD lifecycle | Create/generate/edit/approve a JD; retain sources/history; reject outdated saves and weights that do not total 100. Covers FR-JD and BR-02. |
+| AC-02 JD lifecycle | Create/generate/edit/approve a JD; retain source/history; reject stale saves. Exercise one/two/three-weight instructions, dependent multi-tool actions, explicit publication and external links without a tunnel. Verify job-workspace MCP ownership, version and failure checks. Covers FR-JD, FR-PUB and BR-02. |
 | AC-03 Intake and publication | Apply explicitly once per account/job, validate own CV upload, preview current saved links, enforce publishing prerequisites and duplicate protection. Covers FR-PUB. |
 | AC-04 CV pipeline | Process a representative 20-CV set; verify stage barriers, pass-forward eligibility, successful-result reuse, later-upload isolation and retry/cancel/restart behaviour. Covers FR-CV, FR-SCR and NFR-PERF. |
 | AC-05 Drive/form connection | Discover an accessible initialized upload question; save its private source; import supported new files once; reject invalid links and preserve valid configuration on failure. Covers FR-DRIVE. |
@@ -803,18 +806,18 @@ Each acceptance record shall identify the tested revision, environment, input da
 | AC-08 Live room and guest access | Verify assigned participants, single-use grant scope, lifecycle, media controls and revocation. Complete a two-device call on the target network. Covers FR-INT and NFR-PERF-03. |
 | AC-09 Consent and transcript | Block capture without AssemblyAI consent/key; reject retired or untagged provider uploads; preserve speaker/text/timestamps and saved history; deduplicate formatted finals; bound/terminate streams, expose gaps, stop on withdrawal and enforce raw-audio retention. Verify actual recognition latency and language quality separately. Covers FR-STT. |
 | AC-10 Optional identity | Verify consent, descriptor validation/encryption/expiry, withdrawal and unknown states without changing authorization. Covers FR-ID. |
-| AC-11 Analysis and report | Reject ineligible sources, ground retained findings, preserve missing dimensions, save current assessments, compare same-job rounds and print a readable source-backed report. Covers FR-ANA and FR-ASM. |
-| AC-12 Advisor calculation | Include mixed-source job CVs and unscored/unprocessed records; verify small/incomplete-pool warnings; verify exact baseline/unknown/gap counts, pair gain, locks, numeric bounds, source corrections and no implicit JD/score change. Covers FR-ADV-01 through FR-ADV-08 and FR-ADV-12/13. |
-| AC-13 MCP execution | Discover/call all four tools through real stdio; compare web/independent-client results; reject unauthorized/stale/oversized requests; fail visibly without a direct calculation fallback. Covers FR-ADV-09 through FR-ADV-11. |
-| AC-14 Protection and deployment | Verify transactional erasure, cascades, cleanup retries, safe logs, populated migration/rollback, persistence and isolated clean startup. Covers FR-OPS, DR and deployment constraints. |
+| AC-11 Analysis and report | Assess complete rounds and compare all eligible same-job rounds, including repeated candidates and mixed synthetic/real context. Reject partial or stale results, preserve unassessed dimensions and print a readable source-backed report. Covers FR-ANA and FR-ASM. |
+| AC-12 Advisor calculation | Use mixed-source CVs with extracted nonempty text; exclude unextracted files while retaining missing AI evidence as unknown. Verify AI drafts/exact excerpts, explicit save, snapshot changes after extraction, baseline counts, full-set simulations, locks, numeric bounds and source corrections. Keep the bottleneck panel absent and saved JD/scores unchanged. Covers FR-ADV-01 through FR-ADV-08 and FR-ADV-12 through FR-ADV-15. |
+| AC-13 MCP execution | Discover/call all four advisor tools through real stdio and compare web/independent results. Exercise the separate job-workspace client with authorized explicit actions. Reject unauthorized, stale and oversized requests; fail visibly without a direct fallback. Covers FR-ADV-09 through FR-ADV-11 and FR-JD-09. |
+| AC-14 Protection and deployment | Verify erasure/cascades, cleanup retries, safe logs, populated migrations, persistence and isolated clean startup. Check Ollama first setup, cached models, disabled downloads, failure propagation and optional GPU configuration. Covers FR-OPS, DR and deployment constraints. |
 | AC-15 Office and session management | Exercise disabled rules, common/short-day hours, inherited breaks, weekly and dated holidays, date overrides, range exhaustion and concurrent calendar edits. Verify repeated rounds, status/order/search and selected session cascades. Covers FR-OPS-07 through FR-OPS-09, FR-SCH-10/11 and BR-14. |
 | AC-16 Synthetic interviews | Queue different rounds of one candidate; verify request bounds, varied fictional output, late source/activity rejection, cancellation, same-session saving, synthetic labels, invitation cancellation and no attendance inflation. Covers FR-TST. |
 | AC-17 Shared selection and directory | Verify per-account model selection, unavailable defaults, logout isolation and queued snapshots; inspect owned directory counts, job-only scores and overview isolation. Covers FR-AI and FR-DIR. |
-| AC-18 Edge evidence and communication | Compare a CV alone versus in a larger semantic batch with unchanged inputs; retain its label while allowing ranking changes. Exercise nullable/no-interview Q&A, automatically discarded recognition gaps, safe invitation placeholders and failed-only bounded Resend. Covers BR-13, FR-ANA-09, FR-STT-07 and FR-SCH-08/09. |
+| AC-18 Edge evidence and communication | Keep per-CV semantic labels stable when adding unrelated CVs. Exercise nullable/no-interview Q&A and completed low-evidence quality when interviewer speech is absent; do not fabricate competency scores. Verify recognition-gap discard, safe invitation placeholders and failed-only bounded Resend. Covers BR-13, FR-ANA-06/09, FR-STT-07 and FR-SCH-08/09. |
 
 ## 10.3 Evidence state at this baseline
 
-This 26 October SRS revision is a documentation/source audit, not a new runtime acceptance run. The latest advisor refinement records 36 scoped backend checks, 178 frontend checks, production-image builds and disposable PostgreSQL migration/ORM/evidence lifecycle checks. A preceding broader revision recorded 606 backend cases. These are dated repository records, not a new test execution or a claim that all environments have passed.
+This 27 October SRS revision synchronizes requirements with the current implementation and dated repository verification records. Recent focused checks cover extracted-only advisor membership, selected-model requirement drafting, multi-criterion MCP simulations, low-evidence quality completion and comparison of completed rounds. Earlier full-suite and deployment records remain historical evidence. Updating this specification does not constitute a new runtime acceptance run or prove every environment has passed.
 
 Remaining external acceptance includes browser visual/print review of application reports, real-model extraction and scoring interpretation, sustained two-device media/transcription behaviour, live SMTP/platform/Google integrations as configured, deployment-specific concurrent mutation/restart behaviour and a true cold-machine installation. Detailed evidence and qualifications remain in [verification.md](docs/verification.md) and [progress.md](docs/progress.md).
 
